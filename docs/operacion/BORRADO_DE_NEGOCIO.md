@@ -130,6 +130,19 @@ borrado entero**, y nadie la vigilaba. La guarda ahora recorre cada `references 
 de las migraciones y falla si alguna es `restrict` o `no action` sin declararse en
 `BLOCKING_FK_ALLOWED` (hoy vacío). Se comprobó que falla sin esta migración.
 
+**Evidencia de que el arreglo funciona** (producción, el mismo 2026-12-14, al borrar los 4
+negocios que se mudan al entorno de pruebas — Prodeseg Test, Test 100, Test 4 y testpayhone):
+
+| Comprobación | Resultado |
+|---|---|
+| Aprobaciones `delete_organization` ejecutadas | 4 |
+| Negocios restantes | 5, los esperados |
+| Referido de Prodeseg Test | conservado: `paid`, US$120, `organization_id` en null y `organization_name = 'Prodeseg Test'` |
+| Filas huérfanas en las 116 tablas con `organization_id` de `public`/`cw`/`bre` | **0** del borrado de hoy |
+
+Las 11 huérfanas que sigue habiendo en `trial_cleanup_events` son todas anteriores (la más
+reciente del 2026-11-13) y son el caso de §5.3, no de este borrado.
+
 ## 5. Hallazgos secundarios (los que costaron tiempo)
 
 ### 5.1 `legal_acceptances` no se alcanza por `organization_id`

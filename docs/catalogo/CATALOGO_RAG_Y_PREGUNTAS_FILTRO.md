@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 1.8 |
-| **Fecha** | 2026-12-10 (1.8: los sinónimos también llevan directo a la rama, §5.4.3) |
+| **Versión** | 1.9 |
+| **Fecha** | 2026-12-21 (1.9: árbol obligatorio, sedes y producto dentro de las respuestas, §5.4.4; 1.8: los sinónimos también llevan directo a la rama, §5.4.3) |
 | **Estado** | Cambios de recorrido y UX implementados en el repositorio; requieren migración, despliegue y republicación de prompts para entrar en producción. |
 | **Alcance** | Onboarding, Ajustes → Asistente de Ventas, compilador de prompt, los dos workflows de n8n |
 
@@ -135,7 +135,7 @@ analítico. Ese coste se atribuye en el OpenAI Project propio del negocio.
 
 ## 5. El árbol de preguntas filtro
 
-Opcional (un sí/no) y disponible para **los dos objetivos**. Cada nodo es una
+Obligatorio (al menos una pregunta, §5.4.4) en **los dos objetivos**. Cada nodo es una
 pregunta; cada opción puede encadenar con otra pregunta, terminar la rama o
 descalificar. Una opción puede guardar su respuesta en una variable — sobre todo
 `producto_interes`.
@@ -223,7 +223,7 @@ El motor todavía acepta `«2»`, `«la 2»`, el texto exacto, abreviaturas o fr
 equivalentes cuando el visitante los escribe espontáneamente. Un número fuera
 de rango es `SIN COINCIDENCIA`.
 
-**Opción múltiple.** Una respuesta con varias opciones puede activar transiciones
+**Opción múltiple** (ya no se puede guardar, §5.4.4; el motor la sigue leyendo en las instantáneas publicadas antes). Una respuesta con varias opciones puede activar transiciones
 incompatibles, así que hay tres reglas explícitas: se guardan las capturas de
 todas las elegidas separadas por `", "`; solo descalifica si **todas** las
 elegidas descalifican; entre las opciones que no descalifican manda la
@@ -248,8 +248,8 @@ diciendo que no reemplaza a los gates de sede, datos y disponibilidad.
 
 **Desactivado ⇒ el bloque no existe.** No se emite un bloque diciendo "no hay
 preguntas": eso gastaría tokens y ensuciaría el diff de publicación. Esa
-ausencia es justo lo que hace posible "sin preguntas filtro" en los dos
-objetivos.
+ausencia es lo que mantiene funcionando a un negocio ya publicado sin árbol hasta que
+vuelva a publicar.
 
 ### 5.1.1 Donde acaba cada captura (2026-08-24)
 
@@ -519,6 +519,18 @@ Comprar y Vender tienen casi los mismos instrumentos. «Papel Comercial» solo e
 «Notas de crédito» y los bonos están en las dos ramas, así que preguntan «¿comprar o vender?» y luego bajan solos.
 Sinónimos que el dueño aprobó: «invertir» en Comprar y «bono del estado» en Bonos de Jubilados, en las dos ramas.
 Resultado de la prueba en vivo: `docs/qa/REPORTE_QA_SALTO_DIRECTO_A_LA_RAMA_METROVALORES_2026-12-10.md`.
+
+### 5.4.4 Árbol obligatorio, sedes y producto dentro de las respuestas (2026-12-21)
+
+Detalle de producto y modelo de datos en [`../onboarding-cliente/PREGUNTAS_Y_DATOS_POR_RUTA.md`](../onboarding-cliente/PREGUNTAS_Y_DATOS_POR_RUTA.md) §1 (puntos 3 y 15 a 20). Lo que importa para el prompt y el motor:
+
+- **Obligatorio.** Terminar el onboarding y publicar exigen al menos una pregunta, en citas y en reuniones (`validateQualifyingTreeForSave`, `QUALIFYING_REQUIRED_MESSAGE`). El runtime no cambió: un negocio publicado sin árbol sigue como estaba hasta que republique.
+- **Sin «Varias opciones»** al guardar: un tipo de respuesta es `single_choice` o `free_text`.
+- **Sedes (solo citas).** Una respuesta puede ser una sede; sus datos viajan en la instantánea (`tree_snapshot`) y se proyectan a `bre.locations`, de donde el compilador toma el bloque de sedes como siempre. Una instantánea sin esos campos se lee exactamente como antes.
+- **El bloque del árbol** (`buildQualifyingTreeBlock`): si hay al menos una sede completa, abre con una línea «SEDES» y debajo de cada opción-sede van sus líneas (Nombre, Ubicación, Horario de atención, Google maps, Referencias); el texto de una respuesta con saltos de línea se respeta. Sin sedes el bloque es **byte a byte el de antes**: las pruebas y n8n dependen de ello.
+- **Producto relacionado** solo en salidas que pasan a una persona, por nombre del catálogo.
+- **Resumen de publicación:** sede, horario, producto y salidas entran en `describeRuntimeRules` (bloque `runtime_rules`), porque ninguno cambia el texto del prompt de forma que el diff lo note por sí solo.
+- **Se quitó la IA que generaba zonas y referencias por sede** (Geo Enricher, `BRE_GEO_ENRICHER_MODEL`): las sedes que el negocio escribe son las que usa el asistente.
 
 ### 5.5 Correcciones del prompt pendientes de prueba conversacional (2026-10-08)
 

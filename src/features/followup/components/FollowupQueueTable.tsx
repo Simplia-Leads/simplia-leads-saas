@@ -1,19 +1,25 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import type { LucideIcon } from "lucide-react";
 import {
     CheckCircle2,
-    Clock,
-    ExternalLink,
     ListTodo,
-    Loader2,
     MessageSquareText,
-    Phone,
-    RefreshCw,
     Search,
     UserCircle,
-    UserX,
 } from "lucide-react";
+import { channelSlugFromName, describeLeadChannel } from "@/domain/channels/leadChannel";
+import {
+    EMPTY_CONVERSATION_LIST_FILTERS,
+    NO_CAMPAIGN_LABEL,
+    collectConversationFilterOptions,
+    filterBarChoices,
+    hasConversationListFilters,
+    matchesConversationListFilters,
+    type ConversationFilterSubject,
+    type ConversationListFilters,
+} from "@/domain/conversation/conversationListFilters";
+import { useCatalogProducts, useLeadAdCampaigns } from "@/hooks/useLeadAdCampaigns";
+import { LeadFilterBar } from "@/shared/ui/lead-filters/LeadFilterBar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,7 +27,6 @@ import { Input } from "@/components/ui/input";
 import {
     formatDateTime,
     getChatwootUrl,
-    getInitials,
     getLeadExternalUrl,
     getLeadName,
     getLeadPhone,
@@ -29,6 +34,7 @@ import {
     getMessageTimestamp,
     getAttrs,
 } from "@/lib/leadDisplay";
+import { LeadChannelCell, LeadHistoryCell, LeadNameCell, LeadUrlCell } from "@/shared/ui/lead-table/LeadTableCells";
 import {
     buildWindowedListState,
     WINDOWED_TABLE_MAX_HEIGHT_PX,
@@ -36,6 +42,7 @@ import {
 import { TablePaginationControls } from "@/shared/ui/dashboard/TablePaginationControls";
 import { formatBusinessLabel } from "@/lib/displayCopy";
 import { getEmptyQueueMessage } from "../model/leadActionQueueModel";
+import { FOLLOWUP_QUEUE_COLUMNS } from "../model/followupActionsModel";
 
 type DisplayLead = Parameters<typeof getLeadName>[0];
 
@@ -49,24 +56,15 @@ type FollowupQueueTableProps<TLead extends FollowupQueueTableLead> = {
     description: string;
     configuredTags: string[];
     leads: TLead[];
-    primaryActionLabel: string;
-    primaryActionIcon: LucideIcon;
-    primaryActionClassName: string;
-    onPrimaryAction: (lead: TLead) => void;
-    onChangeStatus: (lead: TLead) => void;
+    /**
+     * Los botones de la fila (fase 6, 2026-12-15): cada tabla pinta los suyos según el rol. La tabla solo pone al
+     * final «Abrir conversación», que es de las dos.
+     */
+    renderRowActions: (lead: TLead) => ReactNode;
     onOpenHistory: (lead: TLead) => void;
     getChannelName: (lead: TLead) => string;
     searchValue: string;
     onSearchChange: (value: string) => void;
-    /**
-     * "¿Llegó el cliente?" — solo tiene sentido para la cola de citas ya
-     * agendadas, así que es opcional: la cola de trabajo diaria no lo pasa.
-     */
-    appointmentStatusActions?: {
-        onMarkCompleted: (lead: TLead) => void;
-        onMarkNoShow: (lead: TLead) => void;
-        markingLeadId: number | null;
-    };
 };
 
 export const FollowupQueueTable = <TLead extends FollowupQueueTableLead>({
@@ -74,22 +72,45 @@ export const FollowupQueueTable = <TLead extends FollowupQueueTableLead>({
     description,
     configuredTags,
     leads,
-    primaryActionLabel,
-    primaryActionIcon: PrimaryActionIcon,
-    primaryActionClassName,
-    onPrimaryAction,
-    onChangeStatus,
+    renderRowActions,
     onOpenHistory,
     getChannelName,
     searchValue,
     onSearchChange,
-    appointmentStatusActions,
 }: FollowupQueueTableProps<TLead>) => {
     const [page, setPage] = useState(1);
     const configuredTagsKey = configuredTags.join("|");
+    // Campaña = el anuncio por el que llegó (decisión del dueño, 2026-12-26); productos = los que creó el negocio.
+    const { campaignOf } = useLeadAdCampaigns(leads);
+    const catalogProducts = useCatalogProducts();
+    const [filters, setFilters] = useState<ConversationListFilters>(EMPTY_CONVERSATION_LIST_FILTERS);
+    const subjectOf = useMemo(() => {
+        // Por objeto, no por id: cuando llegan datos nuevos el lead es otro objeto y su producto se vuelve a leer.
+        const cache = new WeakMap<TLead, ConversationFilterSubject>();
+        return (lead: TLead): ConversationFilterSubject => {
+            const cached = cache.get(lead);
+            if (cached) return cached;
+            const product = getAttrs(lead).producto;
+            const subject: ConversationFilterSubject = {
+                labels: lead.labels || [],
+                lastMessageRole: null,
+                campaign: campaignOf(lead.id),
+                product: typeof product === "string" || typeof product === "number" ? String(product).trim() : "",
+                channel: channelSlugFromName(getChannelName(lead)),
+            };
+            cache.set(lead, subject);
+            return subject;
+        };
+    }, [campaignOf, getChannelName]);
+    const filterOptions = useMemo(
+        () => collectConversationFilterOptions(leads.map(subjectOf), catalogProducts),
+        [leads, subjectOf, catalogProducts]
+    );
     const orderedLeads = useMemo(
-        () => [...leads].sort((a, b) => Number(b.timestamp || b.created_at || 0) - Number(a.timestamp || a.created_at || 0)),
-        [leads]
+        () => leads
+            .filter((lead) => matchesConversationListFilters(subjectOf(lead), filters))
+            .sort((a, b) => Number(b.timestamp || b.created_at || 0) - Number(a.timestamp || a.created_at || 0)),
+        [leads, subjectOf, filters]
     );
     const windowedLeads = buildWindowedListState(orderedLeads, page);
     const filteredLabel = `${windowedLeads.total} lead${windowedLeads.total === 1 ? "" : "s"} filtrado${windowedLeads.total === 1 ? "" : "s"}`;
@@ -99,7 +120,7 @@ export const FollowupQueueTable = <TLead extends FollowupQueueTableLead>({
 
     useEffect(() => {
         setPage(1);
-    }, [searchValue, configuredTagsKey]);
+    }, [searchValue, configuredTagsKey, filters]);
 
     useEffect(() => {
         if (page !== windowedLeads.page) setPage(windowedLeads.page);
@@ -147,6 +168,18 @@ export const FollowupQueueTable = <TLead extends FollowupQueueTableLead>({
                         </div>
                     </div>
                 </div>
+                {/* Canal, campaña del anuncio y producto (2026-12-26). Sin etiquetas: cada tabla ya es una etiqueta. */}
+                <div className="pt-3">
+                    <LeadFilterBar
+                        filters={filters}
+                        onChange={setFilters}
+                        {...filterBarChoices(filterOptions)}
+                        canClear={hasConversationListFilters(filters)}
+                        onClear={() => setFilters(EMPTY_CONVERSATION_LIST_FILTERS)}
+                        showListadoChecks={false}
+                        showLabels={false}
+                    />
+                </div>
             </CardHeader>
             <CardContent>
                 <div className="relative overflow-hidden rounded-xl border bg-background">
@@ -154,19 +187,14 @@ export const FollowupQueueTable = <TLead extends FollowupQueueTableLead>({
                         className={windowedLeads.hasVerticalScroll ? "overflow-auto overscroll-contain" : "overflow-x-auto"}
                         style={windowedLeads.hasVerticalScroll ? { maxHeight: `${WINDOWED_TABLE_MAX_HEIGHT_PX}px` } : undefined}
                     >
-                        <table className="w-full min-w-[1480px] text-left text-sm">
+                        <table className="w-full min-w-[1280px] text-left text-sm">
                             <thead className="sticky top-0 z-10 border-b bg-muted/95 text-[10px] font-bold uppercase tracking-wider text-muted-foreground backdrop-blur supports-[backdrop-filter]:bg-muted/80">
                                 <tr>
-                                    <th className="px-6 py-4">Nombre del lead</th>
-                                    <th className="px-6 py-4">Canal</th>
-                                    <th className="px-6 py-4">{"N\u00famero"}</th>
-                                    <th className="px-6 py-4">Producto</th>
-                                    <th className="px-6 py-4">Historial de mensajes</th>
-                                    <th className="px-6 py-4">URL</th>
-                                    <th className="px-6 py-4">Cambiar estado</th>
-                                    <th className="px-6 py-4 text-right">Acciones</th>
-                                    <th className="px-6 py-4">Fecha de ingreso</th>
-                                    <th className="px-6 py-4">{"\u00daltima interacci\u00f3n"}</th>
+                                    {FOLLOWUP_QUEUE_COLUMNS.map((column) => (
+                                        <th key={column} className={`px-6 py-4${column === "Acciones" ? " text-right" : ""}`}>
+                                            {column}
+                                        </th>
+                                    ))}
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-muted/20">
@@ -174,156 +202,67 @@ export const FollowupQueueTable = <TLead extends FollowupQueueTableLead>({
                                     const displayName = getLeadName(lead);
                                     const channelDisplay = getChannelName(lead);
                                     const phoneDisplay = getLeadPhone({ ...lead, channel: channelDisplay }, channelDisplay);
-                                    const lastMessage = getMessagePreview(lead);
-                                    const lastMessageDate = formatDateTime(getMessageTimestamp(lead));
-                                    const externalUrl = getLeadExternalUrl(lead, channelDisplay);
                                     const chatwootUrl = getChatwootUrl(lead);
-                                    const createdDate = formatDateTime(lead.created_at || lead.timestamp);
-                                    const lastInteractionDate = formatDateTime(lead.timestamp || lead.created_at);
+                                    const campaign = campaignOf(lead.id) || NO_CAMPAIGN_LABEL;
 
                                     return (
                                         <tr key={`${title}-${lead.id}`} className="bg-background transition-colors hover:bg-muted/10">
                                             <td className="px-6 py-4">
-                                                <div className="flex items-center gap-3">
-                                                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-xs font-bold uppercase text-primary">
-                                                        {getInitials(displayName)}
-                                                    </div>
-                                                    <div className="flex min-w-0 flex-col">
-                                                        <span className="truncate font-semibold text-foreground">{displayName}</span>
-                                                        <span className="text-[10px] text-muted-foreground">ID {lead.id}</span>
+                                                <LeadNameCell
+                                                    name={displayName}
+                                                    conversationId={lead.id}
+                                                    contact={phoneDisplay}
+                                                    extra={lead.owner ? (
                                                         <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
                                                             <UserCircle className="h-3 w-3" />
                                                             {lead.owner}
                                                         </span>
-                                                    </div>
-                                                </div>
+                                                    ) : null}
+                                                />
                                             </td>
                                             <td className="px-6 py-4">
-                                                <Badge variant="secondary" className="px-2 py-0 text-[10px] font-bold uppercase">
-                                                    {channelDisplay}
-                                                </Badge>
+                                                <LeadChannelCell channel={describeLeadChannel(channelDisplay)} />
                                             </td>
-                                            <td className="px-6 py-4">
-                                                <div className="flex flex-col gap-1 text-xs">
-                                                    <span className="flex items-center gap-1.5 font-medium italic text-muted-foreground">
-                                                        <Phone className="h-3 w-3" />
-                                                        {phoneDisplay || "Sin n\u00famero"}
-                                                    </span>
-                                                </div>
-                                            </td>
+                                            <td className="px-6 py-4 text-xs font-medium text-foreground">{campaign}</td>
                                             <td className="px-6 py-4 text-xs font-medium text-foreground">
                                                 {String(getAttrs(lead).producto || "-")}
                                             </td>
                                             <td className="px-6 py-4">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => onOpenHistory(lead)}
-                                                    className="flex max-w-[300px] flex-col text-left hover:text-primary"
-                                                >
-                                                    <span className="truncate text-xs font-medium text-foreground">
-                                                        {lastMessage}
-                                                    </span>
-                                                    <span className="mt-1 flex items-center gap-1 text-[10px] text-muted-foreground">
-                                                        <Clock className="h-3 w-3" />
-                                                        {lastMessageDate}
-                                                    </span>
-                                                    <span className="mt-1.5 inline-flex items-center gap-1 self-start rounded-md bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
-                                                        <MessageSquareText className="h-3.5 w-3.5" />
-                                                        Ver historial de conversación
-                                                    </span>
-                                                </button>
+                                                <LeadHistoryCell
+                                                    onOpen={() => onOpenHistory(lead)}
+                                                    preview={getMessagePreview(lead)}
+                                                    previewAt={formatDateTime(getMessageTimestamp(lead))}
+                                                />
                                             </td>
                                             <td className="px-6 py-4">
-                                                {externalUrl ? (
-                                                    <a href={externalUrl} target="_blank" rel="noreferrer">
-                                                        <Button size="sm" variant="outline" className="h-8 gap-2 text-xs">
-                                                            <ExternalLink className="h-3.5 w-3.5" />
-                                                            Abrir URL
-                                                        </Button>
-                                                    </a>
-                                                ) : (
-                                                    <span className="text-xs text-muted-foreground">Sin URL</span>
-                                                )}
+                                                <LeadUrlCell url={getLeadExternalUrl(lead, channelDisplay)} />
                                             </td>
-                                            <td className="px-6 py-4">
-                                                <Button
-                                                    size="sm"
-                                                    variant="outline"
-                                                    className="h-8 gap-2 border-primary/30 text-xs text-primary hover:bg-primary/5"
-                                                    onClick={() => onChangeStatus(lead)}
-                                                >
-                                                    <RefreshCw className="h-3.5 w-3.5" />
-                                                    Cambiar estado
-                                                </Button>
-                                            </td>
+                                            <td className="whitespace-nowrap px-6 py-4 text-xs text-muted-foreground">{formatDateTime(lead.created_at || lead.timestamp)}</td>
+                                            <td className="whitespace-nowrap px-6 py-4 text-xs text-muted-foreground">{formatDateTime(lead.timestamp || lead.created_at)}</td>
                                             <td className="px-6 py-4 text-right">
-                                                <div className="flex justify-end gap-2">
-                                                    <Button
-                                                        size="sm"
-                                                        variant="outline"
-                                                        className={`h-8 gap-2 text-xs ${primaryActionClassName}`}
-                                                        onClick={() => onPrimaryAction(lead)}
-                                                    >
-                                                        <PrimaryActionIcon className="h-3.5 w-3.5" />
-                                                        {primaryActionLabel}
-                                                    </Button>
-                                                    {appointmentStatusActions && (
-                                                        <>
-                                                            <Button
-                                                                size="sm"
-                                                                variant="outline"
-                                                                className="h-8 gap-1.5 border-emerald-300 px-2 text-xs text-emerald-700 hover:bg-emerald-50"
-                                                                disabled={appointmentStatusActions.markingLeadId === lead.id}
-                                                                onClick={() => appointmentStatusActions.onMarkCompleted(lead)}
-                                                                title="El cliente sí llegó a la cita"
-                                                            >
-                                                                {appointmentStatusActions.markingLeadId === lead.id ? (
-                                                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                                                ) : (
-                                                                    <CheckCircle2 className="h-3.5 w-3.5" />
-                                                                )}
-                                                                Completada
-                                                            </Button>
-                                                            <Button
-                                                                size="sm"
-                                                                variant="outline"
-                                                                className="h-8 gap-1.5 border-rose-300 px-2 text-xs text-rose-700 hover:bg-rose-50"
-                                                                disabled={appointmentStatusActions.markingLeadId === lead.id}
-                                                                onClick={() => appointmentStatusActions.onMarkNoShow(lead)}
-                                                                title="El cliente no se presentó a la cita"
-                                                            >
-                                                                {appointmentStatusActions.markingLeadId === lead.id ? (
-                                                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                                                ) : (
-                                                                    <UserX className="h-3.5 w-3.5" />
-                                                                )}
-                                                                No se presentó
-                                                            </Button>
-                                                        </>
-                                                    )}
+                                                <div className="flex flex-wrap justify-end gap-2">
+                                                    {renderRowActions(lead)}
                                                     {chatwootUrl ? (
                                                         <Link to={`/?tab=chats&conversation=${lead.id}`}>
                                                             <Button size="sm" variant="ghost" className="h-8 gap-2 px-2 text-xs text-muted-foreground hover:text-primary">
                                                                 <MessageSquareText className="h-4 w-4" />
-                                                                {"Abrir conversaci\u00f3n"}
+                                                                {"Abrir conversación"}
                                                             </Button>
                                                         </Link>
                                                     ) : (
                                                         <Button size="sm" variant="ghost" className="h-8 gap-2 px-2 text-xs text-muted-foreground" disabled>
                                                             <MessageSquareText className="h-4 w-4" />
-                                                            {"Sin conversaci\u00f3n"}
+                                                            {"Sin conversación"}
                                                         </Button>
                                                     )}
                                                 </div>
                                             </td>
-                                            <td className="px-6 py-4 text-xs text-muted-foreground">{createdDate}</td>
-                                            <td className="px-6 py-4 text-xs text-muted-foreground">{lastInteractionDate}</td>
                                         </tr>
                                     );
                                 })}
                                 {windowedLeads.visibleItems.length === 0 && (
                                     <tr>
-                                        <td colSpan={10} className="px-6 py-20 text-center">
+                                        <td colSpan={FOLLOWUP_QUEUE_COLUMNS.length} className="px-6 py-20 text-center">
                                             <div className="flex flex-col items-center gap-2 opacity-40">
                                                 <CheckCircle2 className="h-12 w-12 text-muted-foreground" />
                                                 <span className="text-sm font-medium italic">{getEmptyQueueMessage(title, configuredTags)}</span>

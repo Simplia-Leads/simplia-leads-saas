@@ -8,6 +8,7 @@ import {
     parseDateToUnix,
 } from "../conversation/ConversationMapper";
 import { CW_DATA_PLANE } from "./cwDataPlane";
+import { readAllPages } from "./readAllPages";
 
 export interface HistoricalFilters {
     organizationId: string;
@@ -89,8 +90,10 @@ export const supabaseHistoricalClient = {
                 query = query.lte("created_at_chatwoot", params.until);
             }
 
+            // El id desempata: con solo la fecha, una conversación del borde de la página salía en dos o en ninguna.
             const { data, error, count } = await query
                 .order("created_at_chatwoot", { ascending: false })
+                .order("chatwoot_conversation_id", { ascending: false })
                 .range(from, to);
 
             if (error) throw error;
@@ -113,17 +116,19 @@ export const supabaseHistoricalClient = {
     async getHistoricalMessages(organizationId: string, conversationId: number): Promise<ConversationMessage[]> {
         if (!organizationId) throw new Error("organizationId is required to load historical messages");
         try {
-            const { data, error } = await supabase
+            // Completa y en orden fijo: una conversación larga pasa de 1000 mensajes (el asistente parte sus respuestas)
+            // y sin paginar se perdían los más nuevos, justo los que se leen.
+            const rows = await readAllPages<UnknownRecord>((from, to) => supabase
                 .schema("cw")
                 .from(CW_DATA_PLANE.messages)
                 .select("*")
                 .eq("organization_id", organizationId)
                 .eq("chatwoot_conversation_id", conversationId)
-                .order("created_at_chatwoot", { ascending: true });
+                .order("created_at_chatwoot", { ascending: true })
+                .order("chatwoot_message_id", { ascending: true })
+                .range(from, to));
 
-            if (error) throw error;
-
-            return mapHistoricalMessages(data || []);
+            return mapHistoricalMessages(rows);
         } catch (error) {
             console.error(`Error fetching historical messages for ${conversationId}:`, error);
             return [];

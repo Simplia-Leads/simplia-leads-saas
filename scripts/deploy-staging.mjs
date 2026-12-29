@@ -2,8 +2,9 @@
  * Publica la app de PRUEBAS: Worker `simplia-leads-saas-pruebas` en su dominio
  * de `wrangler.staging.jsonc` (docs/operacion/ENTORNO_DE_PRUEBAS.md §13).
  *
- *   npm run deploy:staging               compila, revisa y publica
- *   npm run deploy:staging -- --dry-run  compila y revisa, sin publicar
+ *   npm run deploy:staging                  compila, revisa y publica
+ *   npm run deploy:staging -- --dry-run     compila y revisa, sin publicar
+ *   npm run deploy:staging -- --verificar   corre la verificación aquí aunque GitHub ya la haya aprobado
  *
  * Reglas:
  * - nunca toca producción: compila en dist-staging/ y publica con
@@ -12,7 +13,9 @@
  *   origin/staging y conteniendo origin/main: lo publicado es exactamente un
  *   commit que está en GitHub, y pruebas nunca corre algo sin lo que ya está en
  *   producción (política 1 del plan; regla única en scripts/lib/environment.mjs);
- * - pasa por `npm run check`, igual que producción;
+ * - pasa por la verificación completa: si la «Verificación» de GitHub ya aprobó exactamente este código (el PR
+ *   que se acaba de unir), no la repite (scripts/lib/ci-verified.mjs); si no, corre `npm run check:sin-build`
+ *   aquí. La compilación de producción de `npm run check` sobra en pruebas: después se compila la de pruebas;
  * - anota el commit en /version.json y en la versión del Worker (--tag, --message).
  */
 import { execFileSync, execSync } from "node:child_process";
@@ -34,9 +37,11 @@ import {
     waitForServed,
 } from "./lib/build-environment.mjs";
 import { branchProblems, readGitState, STAGING } from "./lib/environment.mjs";
+import { findHeadVerification, ghRunner, gitCoverageFunctions } from "./lib/ci-verified.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dryRun = process.argv.includes("--dry-run");
+const forceCheck = process.argv.includes("--verificar");
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 const run = (command) => execSync(command, { cwd: root, stdio: "inherit" });
 
@@ -50,7 +55,18 @@ const commit = git("rev-parse", "HEAD");
 const shortCommit = git("rev-parse", "--short", "HEAD");
 const branch = git("branch", "--show-current") || "sin-rama";
 
-run("npm run check");
+const ciVerification = () => {
+    if (forceCheck) return { reason: "se pidió --verificar" };
+    return findHeadVerification({ head: commit, functions: gitCoverageFunctions(root), runGh: ghRunner(root) });
+};
+
+const verified = ciVerification();
+if (verified.runId) {
+    console.log(`La «Verificación» de GitHub ya aprobó este mismo código (${verified.sha.slice(0, 8)}, ejecución ${verified.runId}): no se repite aquí.`);
+} else {
+    console.log(`Se verifica aquí: ${verified.reason}.`);
+    run("npm run check:sin-build");
+}
 run("npm run build:staging");
 
 const stagingHost = supabaseHostOf(loadEnv(STAGING_MODE, root, "VITE_").VITE_SUPABASE_URL);

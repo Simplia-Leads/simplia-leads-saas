@@ -17,6 +17,16 @@ import { memberCardReturnMessage } from '@/features/billing/model/memberPaymentN
 import { keepsCardReturnForRetry } from '@/features/payments-onboarding/model/payphoneCajitaStorage';
 import { InvoicesSection } from '@/features/billing/ui/InvoicesSection';
 import { PageHeader } from '@/shared/ui/brand';
+import { SectionModuleContent, SectionModules } from '@/shared/ui/navigation/SectionModules';
+import { useModuleParam } from '@/shared/navigation/useModuleParam';
+import {
+    BILLING_MODULES,
+    billingPreferredModule,
+    isPaymentReturnSearch,
+    moduleIds,
+    openChargesCount,
+    payableItemsCount,
+} from '@/features/settings/model/settingsModules';
 import { money, fmtDate } from '@/features/billing/ui/billingFormat';
 import {
     paymentsOnboardingClient,
@@ -39,6 +49,11 @@ const EMPTY_CHARGES: MyOneTimeCharge[] = [];
  * (WS3 — comprobantes de cobro / facturas) — see
  * docs/billing/FACTURACION_AL_CLIENTE.md. All three read from the same
  * ['my-billing-periods'] query; only the invoice list has its own query key.
+ *
+ * Módulos (2026-12-28): «Plan y consumo», «Pagos», «Facturas» y «Datos de facturación», uno a la vez (`?modulo=`).
+ * Lo que confirma un pago con tarjeta y el resumen de lo pendiente quedan arriba de los módulos, a la vista siempre;
+ * los módulos están siempre montados (`SectionModuleContent`), así que el regreso de PayPhone se confirma aunque se
+ * esté mirando otro. Abre en «Pagos» si hay algo que pagar o se vuelve de pagar.
  */
 const FacturacionPage = () => {
     const { organizationId } = useAuth();
@@ -59,6 +74,10 @@ const FacturacionPage = () => {
         payphoneBox: false,
     };
     const charges = periodsQuery.data?.oneTimeCharges ?? EMPTY_CHARGES;
+    // Se lee al abrir, antes de que el retorno de PayPhone limpie la dirección: ese regreso abre en «Pagos».
+    const [returningFromPayment] = useState(
+        () => isPaymentReturnSearch(window.location.search) || pendingMemberCajitaReports().length > 0,
+    );
 
     // Retorno de la Cajita de PayPhone: PayPhone vuelve aquí con ?id=&clientTransactionId=. Solo se confirma si este
     // navegador preparó ese pago (la entrada guardada), y se limpia la dirección para no repetirlo al recargar. Si el
@@ -125,6 +144,18 @@ const FacturacionPage = () => {
         ? periodDeadline(oldestPending, paymentPolicy, new Date(), subscription?.status, { periods, charges })
         : null;
 
+    const [activeModule, setActiveModule] = useModuleParam(
+        moduleIds(BILLING_MODULES),
+        billingPreferredModule({
+            outstandingTotal,
+            openCharges: openChargesCount(charges),
+            subscriptionStatus: subscription?.status,
+            returningFromPayment,
+        }),
+    );
+    const payableCount = payableItemsCount({ periods, charges });
+    const modules = BILLING_MODULES.map((module) => (module.id === 'pagos' ? { ...module, badge: payableCount } : module));
+
     const subscriptionTone = subscription?.status === 'suspended'
         ? 'destructive'
         : subscription?.status === 'past_due'
@@ -164,8 +195,6 @@ const FacturacionPage = () => {
                 </Alert>
             )}
 
-            <PendingChargesSection charges={charges} bank={bank} paymentMethods={paymentMethods} />
-
             {(subscriptionTone || estimate) && (
                 <Alert variant={subscriptionTone === 'destructive' ? 'destructive' : 'default'} className="border-amber-200 bg-amber-50/70 text-foreground">
                     {subscription?.status === 'suspended'
@@ -180,50 +209,67 @@ const FacturacionPage = () => {
                     </AlertTitle>
                     <AlertDescription>
                         {outstandingTotal > 0
-                            ? <>Saldo pendiente: {money.format(outstandingTotal)}.{oldestDeadline ? ` ${oldestDeadline.title}` : ''} <a href="#pagos" className="font-semibold underline underline-offset-2">Ir a pagar</a></>
+                            ? <>Saldo pendiente: {money.format(outstandingTotal)}.{oldestDeadline ? ` ${oldestDeadline.title}` : ''} <button type="button" onClick={() => setActiveModule('pagos')} className="font-semibold underline underline-offset-2">Ir a pagar</button></>
                             : estimate
-                                ? `Próxima renovación: ${fmtDate(estimate.next_renewal_at)}. Revisa el desglose completo más abajo.`
+                                ? `Próxima renovación: ${fmtDate(estimate.next_renewal_at)}. El desglose está en «Plan y consumo».`
                                 : 'Tu suscripción está al día.'}
                     </AlertDescription>
                 </Alert>
             )}
 
-            <MonthlyPaymentGuide
-                policy={paymentPolicy}
-                pendingPeriodEnd={oldestPending?.period_end ?? null}
-                nextRenewalAt={estimate?.next_renewal_at ?? subscription?.next_renewal_at ?? null}
-            />
+            <SectionModules
+                ariaLabel="Facturación"
+                modules={modules}
+                value={activeModule}
+                onValueChange={setActiveModule}
+            >
+                <SectionModuleContent value="plan" className="space-y-8">
+                    <PlanUsageSection subscription={subscription} estimate={estimate} paymentPolicy={paymentPolicy} />
 
-            <PlanUsageSection subscription={subscription} estimate={estimate} paymentPolicy={paymentPolicy} />
+                    <QualifiedLeadsEvidenceSection
+                        organizationId={organizationId}
+                        periodStart={subscription?.current_period_start ?? null}
+                        periodEnd={estimate?.next_renewal_at ?? null}
+                    />
+                </SectionModuleContent>
 
-            <QualifiedLeadsEvidenceSection
-                organizationId={organizationId}
-                periodStart={subscription?.current_period_start ?? null}
-                periodEnd={estimate?.next_renewal_at ?? null}
-            />
+                <SectionModuleContent value="pagos" className="space-y-8">
+                    <PendingChargesSection charges={charges} bank={bank} paymentMethods={paymentMethods} />
 
-            <section className="space-y-4">
-                <div>
-                    <h2 className="font-display text-2xl font-bold text-[#071D4F]">Datos de facturación</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">Mantén actualizada la información que Simplia utilizará en tus próximos documentos.</p>
-                </div>
-                <div className="brand-surface p-5 sm:p-6">
-                    <BillingProfileForm />
-                </div>
-            </section>
+                    <MonthlyPaymentGuide
+                        policy={paymentPolicy}
+                        pendingPeriodEnd={oldestPending?.period_end ?? null}
+                        nextRenewalAt={estimate?.next_renewal_at ?? subscription?.next_renewal_at ?? null}
+                    />
 
-            <InvoicesSection />
+                    <BillingPeriodsSection
+                        periods={periods}
+                        charges={charges}
+                        bank={bank}
+                        subscriptionStatus={subscription?.status}
+                        paymentMethods={paymentMethods}
+                        paymentPolicy={paymentPolicy}
+                        isLoading={periodsQuery.isLoading}
+                        error={periodsQuery.isError ? (periodsQuery.error as Error) : null}
+                    />
+                </SectionModuleContent>
 
-            <BillingPeriodsSection
-                periods={periods}
-                charges={charges}
-                bank={bank}
-                subscriptionStatus={subscription?.status}
-                paymentMethods={paymentMethods}
-                paymentPolicy={paymentPolicy}
-                isLoading={periodsQuery.isLoading}
-                error={periodsQuery.isError ? (periodsQuery.error as Error) : null}
-            />
+                <SectionModuleContent value="facturas">
+                    <InvoicesSection />
+                </SectionModuleContent>
+
+                <SectionModuleContent value="datos">
+                    <section className="space-y-4">
+                        <div>
+                            <h2 className="font-display text-2xl font-bold text-[#071D4F]">Datos de facturación</h2>
+                            <p className="mt-1 text-sm text-muted-foreground">Mantén actualizada la información que Simplia utilizará en tus próximos documentos.</p>
+                        </div>
+                        <div className="brand-surface p-5 sm:p-6">
+                            <BillingProfileForm />
+                        </div>
+                    </section>
+                </SectionModuleContent>
+            </SectionModules>
         </div>
     );
 };

@@ -38,6 +38,9 @@ const SUPPORT_ACTION_CAPABILITIES: Record<string, InternalCapability[]> = {
     admin_create_attachment_upload: ["manage_support", "agent_support"],
     admin_register_ticket_attachment: ["manage_support", "agent_support"],
     admin_get_attachment_url: ["manage_support", "agent_support"],
+    admin_list_sql_objections: ["manage_support", "agent_support", "manage_finance"],
+    // Aceptarla quita un cobro, asi que no basta con atender tickets.
+    admin_resolve_sql_objection: ["manage_support", "manage_finance"],
 };
 
 const corsHeaders = {
@@ -1306,6 +1309,28 @@ Deno.serve(async (req) => {
         const admin = requirePlatformAdmin(profile);
         requireCapabilityForAction(await resolveEffectiveCapabilities(supabase, admin.userId), action, SUPPORT_ACTION_CAPABILITIES);
 
+        if (action === "admin_list_sql_objections") {
+            const { data, error } = await supabase.rpc("pending_qualified_sql_objections");
+            if (error) throw new Error(error.message);
+            return jsonResponse({ ok: true, items: data ?? [] });
+        }
+        if (action === "admin_resolve_sql_objection") {
+            // Ida y vuelta: una respuesta y se cierra. Aceptar quita el SQL del cobro y deja su decision en
+            // `objected`, para que la medicion no lo vuelva a crear (SL-LEGAL-002 seccion 9).
+            const objectionId = cleanText(body.objectionId);
+            const note = cleanText(body.note);
+            if (!objectionId) throw new Error("Falta la objecion.");
+            if (note.length < 10) throw new Error("Escribe el motivo de la respuesta (al menos 10 caracteres).");
+            const { data, error } = await supabase.rpc("resolve_qualified_sql_objection", {
+                p_objection_id: objectionId,
+                p_accept: body.accept === true,
+                p_note: note,
+                p_actor_user_id: admin.userId,
+            });
+            if (error) throw new Error(error.message);
+            const row = (Array.isArray(data) ? data[0] : data) as UnknownRecord | null;
+            return jsonResponse({ ok: true, status: cleanText(row?.status) });
+        }
         if (action === "admin_get_support_workspace") {
             return jsonResponse({ ok: true, ...(await adminWorkspace(supabase, body)) });
         }

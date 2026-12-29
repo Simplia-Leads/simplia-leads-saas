@@ -1,5 +1,7 @@
+import type { AddressForm } from "@/domain/bre/addressForm";
 import type { CatalogItem, CatalogLimits } from "@/domain/bre/catalog";
 import type { QualifyingTree } from "@/domain/bre/qualifyingTree";
+import type { Weekday, WeeklyHour } from "@/domain/bre/qualifyingLocations";
 
 import type { InternalBusinessData, MoneyMetric } from '@/domain/business/internalBusinessData';
 
@@ -110,6 +112,11 @@ export interface OnboardingBreProjectSummaryV1 {
     currentStep: string;
     assignedUserIds: string[];
     updatedAt: string;
+    /**
+     * El negocio del proyecto. Lo usa la barra de Simplia en el onboarding para listar a sus administradores y dejar
+     * lo que guarde a nombre de uno (2026-12-27). Opcional: la lista de proyectos no lo trae.
+     */
+    organizationId?: string | null;
 }
 
 export interface OnboardingCoordinationRequestV1 {
@@ -161,14 +168,6 @@ export interface OperationalObjectiveConfigV1 {
     updatedAt?: string | null;
 }
 
-export interface BreLocationReferenceV1 {
-    id?: string;
-    locationId?: string;
-    referenceType: "alias" | "city" | "sector" | "phrase";
-    value: string;
-    confidence: ContextConfidence;
-}
-
 export interface BreLocationV1 {
     id?: string;
     name: string;
@@ -179,24 +178,12 @@ export interface BreLocationV1 {
     googleMapsUrl?: string | null;
     appointmentTimezone?: string | null;
     status: "confirmed" | "suggested";
-    references: BreLocationReferenceV1[];
 }
 
-export type BreWeekday =
-    | "monday"
-    | "tuesday"
-    | "wednesday"
-    | "thursday"
-    | "friday"
-    | "saturday"
-    | "sunday";
-
-export interface BreWeeklyHourV1 {
-    day: BreWeekday;
-    enabled: boolean;
-    startTime: string;
-    endTime: string;
-}
+// Misma forma que `bre.agenda_configs.weekly_hours`; la comparten el horario
+// de la agenda y el de cada sede de «Qué preguntar antes».
+export type BreWeekday = Weekday;
+export type BreWeeklyHourV1 = WeeklyHour;
 
 export interface BreAgendaConfigV1 {
     timezone: string;
@@ -219,6 +206,8 @@ export type BreEmojiMode = "moderate" | "none" | "commercial_only";
 
 export interface BreStylePreferenceV1 {
     emojiMode: BreEmojiMode;
+    /** Trato del asistente con el cliente. Ausente = «usted», lo que ya tienen todos los negocios. */
+    addressForm?: AddressForm;
 }
 
 export type BrePromptBlockKey =
@@ -404,12 +393,6 @@ export interface SaveOperationalObjectiveV1 {
     objective: BreOperationalObjective;
     calendarEmail?: string | null;
     locationTerm?: string | null;
-}
-
-export interface SaveBreLocationsV1 {
-    projectId: string;
-    locationTerm: string;
-    locations: Array<Omit<BreLocationV1, "references"> & { references?: BreLocationReferenceV1[] }>;
 }
 
 export interface SaveBreAgendaConfigV1 {

@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { OrganizationPicker } from "@/shared/ui/admin/OrganizationPicker";
+import { OrganizationPicker } from "@/features/admin/ui/partners/OrganizationPicker";
 import { partnersClient } from "@/features/partners/infrastructure/PartnersClient";
 import type { OrganizationSearchResult, PartnerSignup } from "@/features/partners/model/types";
 

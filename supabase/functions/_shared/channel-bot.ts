@@ -18,6 +18,11 @@ import {
     NEW_CHANNEL_NOTICE_SETTINGS,
     resolveChannelNoticeSettings,
 } from "./channel-service-notices.ts";
+import {
+    buildWebsiteInviteMessage,
+    resolveWebsiteWhatsAppInvite,
+    type WebsiteWhatsAppInvite,
+} from "./website-whatsapp-invite.ts";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -292,5 +297,133 @@ export const seedNewChannelNoticeSettings = async (
             inboxId: params.inboxId,
             message: error instanceof Error ? error.message : String(error),
         });
+    }
+};
+
+// ---------------------------------------------------------------------------------------------
+// Invitación a WhatsApp del canal «Sitio web» (2026-12-15, migración 20261215140000).
+// ---------------------------------------------------------------------------------------------
+const INVITE_COLUMNS = "chatwoot_inbox_id, website_whatsapp_invite_enabled, website_whatsapp_invite_message, website_whatsapp_invite_url";
+
+/** La invitación de UN canal. Sin fila, o ante un error de lectura, está apagada (no se manda nada). */
+export const loadWebsiteWhatsAppInvite = async (
+    supabase: SupabaseClient<Database>,
+    organizationId: string,
+    chatwootAccountId: number,
+    inboxId: number | null,
+): Promise<WebsiteWhatsAppInvite | null> => {
+    if (!inboxId) return null;
+    const { data, error } = await (supabase as unknown as LooseClient)
+        .from("organization_channel_bot_settings")
+        .select(INVITE_COLUMNS)
+        .eq("organization_id", organizationId)
+        .eq("chatwoot_account_id", chatwootAccountId)
+        .eq("chatwoot_inbox_id", inboxId)
+        .maybeSingle();
+    if (error) {
+        console.error("[channel-bot] no se pudo leer la invitación a WhatsApp del canal; no se manda", {
+            organizationId,
+            inboxId,
+            message: error.message,
+        });
+        return null;
+    }
+    return resolveWebsiteWhatsAppInvite(data);
+};
+
+/** La invitación de todos los canales con fila, para pintar la lista de Canales. */
+export const loadWebsiteWhatsAppInvitesByInbox = async (
+    supabase: SupabaseClient<Database>,
+    organizationId: string,
+    chatwootAccountId: number,
+): Promise<Map<number, WebsiteWhatsAppInvite>> => {
+    const { data, error } = await (supabase as unknown as LooseClient)
+        .from("organization_channel_bot_settings")
+        .select(INVITE_COLUMNS)
+        .eq("organization_id", organizationId)
+        .eq("chatwoot_account_id", chatwootAccountId);
+    if (error) throw error;
+    const byInbox = new Map<number, WebsiteWhatsAppInvite>();
+    for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+        byInbox.set(Number(row.chatwoot_inbox_id), resolveWebsiteWhatsAppInvite(row));
+    }
+    return byInbox;
+};
+
+/** ¿El evento viene de un chat de sitio web? Sin dato de canal en el evento se acepta: solo ese canal tiene invitación. */
+export const isWebWidgetEvent = (body: unknown): boolean => {
+    const root = asRecord(body);
+    const channel = asRecord(root.conversation).channel ?? root.channel ?? asRecord(root.inbox).channel_type;
+    if (typeof channel !== "string" || !channel) return true;
+    const normalized = channel.toLowerCase();
+    return normalized.includes("webwidget") || normalized.includes("web_widget");
+};
+
+/**
+ * Manda la invitación a WhatsApp al primer mensaje de una conversación del canal Sitio web.
+ *
+ * Una sola vez por conversación (`claim_website_whatsapp_invite` la reserva antes de enviar y descarta
+ * las conversaciones que ya tenían mensajes). Nunca lanza: un fallo de la invitación no debe hacer que
+ * Chatwoot reintente todo el webhook de sincronización.
+ */
+export const sendWebsiteWhatsAppInvite = async (
+    supabase: SupabaseClient<Database>,
+    params: {
+        organizationId: string;
+        chatwootAccountId: number;
+        conversationId: number | null;
+        inboxId: number | null;
+        messageId: number | null;
+        invite: WebsiteWhatsAppInvite | null;
+        access: ChatwootSendAccess | null;
+    },
+): Promise<"sent" | "skipped" | "failed"> => {
+    const { organizationId, chatwootAccountId, conversationId, inboxId, messageId, invite, access } = params;
+    const content = buildWebsiteInviteMessage(invite);
+    if (!content || !conversationId || !access) return "skipped";
+    const store = supabase as unknown as {
+        rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
+        from: (table: string) => any; // deno-lint-ignore no-explicit-any
+    };
+    let claimId: string | null = null;
+    try {
+        const { data, error } = await store.rpc("claim_website_whatsapp_invite", {
+            p_organization_id: organizationId,
+            p_chatwoot_account_id: chatwootAccountId,
+            p_conversation_id: conversationId,
+            p_inbox_id: inboxId,
+            p_message_id: messageId,
+        });
+        if (error) throw new Error(error.message);
+        claimId = typeof data === "string" && data ? data : null;
+        if (!claimId) return "skipped";
+
+        const response = await fetch(
+            `${access.baseUrl.replace(/\/+$/, "")}/api/v1/accounts/${access.accountId}/conversations/${conversationId}/messages`,
+            {
+                method: "POST",
+                headers: { "Content-Type": "application/json", api_access_token: access.apiToken },
+                body: JSON.stringify({ content, message_type: "outgoing", private: false }),
+                signal: AbortSignal.timeout(8000),
+            },
+        );
+        await store.from("website_whatsapp_invites")
+            .update({ status: response.ok ? "sent" : "failed", detail: response.ok ? null : `HTTP ${response.status}` })
+            .eq("id", claimId);
+        return response.ok ? "sent" : "failed";
+    } catch (error) {
+        console.error("[channel-bot] no se pudo mandar la invitación a WhatsApp", {
+            organizationId,
+            conversationId,
+            message: error instanceof Error ? error.message : String(error),
+        });
+        if (claimId) {
+            try {
+                await store.from("website_whatsapp_invites")
+                    .update({ status: "failed", detail: error instanceof Error ? error.message.slice(0, 300) : "error" })
+                    .eq("id", claimId);
+            } catch { /* la invitación ya falló; nada más que hacer */ }
+        }
+        return "failed";
     }
 };

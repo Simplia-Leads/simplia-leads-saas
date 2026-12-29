@@ -13,8 +13,11 @@ import {
     VERSIONED_FILE,
     buildWorkflow,
     desiredFrom,
+    matchingVersion,
     planChanges,
+    stableNodeId,
     stickies,
+    versionedHistory,
 } from "../../scripts/n8n_technical_support_workflow.mjs";
 
 const jiti = createJiti(import.meta.url);
@@ -189,5 +192,92 @@ test("el flujo versionado ya está desplegado: el generador lo deja igual y cons
         assert.ok(versioned.nodes.some((node) => node.name === name), `${name} está desplegado`);
     }
     assert.equal(next, 0, "no crea nodos nuevos");
-    assert.deepEqual(planChanges(versioned, desired), { added: [], removed: [], changed: [], connectionsChanged: false });
+    assert.deepEqual(
+        planChanges(versioned, desired),
+        { added: [], removed: [], changed: [], connectionsChanged: false, identityChanged: [] },
+    );
+});
+
+// La copia de pruebas se quedó en la versión del 2026-10-26 (sin los nodos de los Chatwoot de prueba) y la
+// guarda se negaba a actualizarla. Ahora lo vivo se actualiza si es exactamente una versión que estuvo
+// versionada; un cambio a mano no coincide con ninguna y detiene el despliegue, como siempre (2026-12-27).
+test("lo vivo se actualiza solo si es exactamente una versión que estuvo versionada", () => {
+    const current = JSON.parse(read(VERSIONED_FILE));
+    const testNodes = new Set(Object.values(TEST_CHATWOOT_NODES));
+    const old = { ...current, nodes: current.nodes.filter((item) => !testNodes.has(item.name)) };
+    const history = [
+        { commit: "nueva", date: "2026-12-13", workflow: current },
+        { commit: "vieja", date: "2026-10-26", workflow: old },
+    ];
+    // Ids y posiciones distintos no cuentan: es la versión vieja.
+    const live = { ...old, nodes: old.nodes.map((item) => ({ ...item, id: `vivo-${item.name}`, position: [0, 0] })) };
+    assert.equal(matchingVersion(live, history)?.commit, "vieja");
+    assert.equal(matchingVersion(current, history)?.commit, "nueva");
+
+    // Un parámetro cambiado a mano: no es ninguna versión.
+    const touched = structuredClone(live);
+    const edited = touched.nodes.find((item) => item.type !== "n8n-nodes-base.stickyNote");
+    edited.parameters = { ...edited.parameters, cambiadoAMano: true };
+    assert.equal(matchingVersion(touched, history), null);
+
+    // Una versión que no se puede armar para el entorno se salta: no rompe ni coincide.
+    const toLive = (workflow) => {
+        if (workflow === old) throw new Error("no se arma para pruebas");
+        return workflow;
+    };
+    assert.equal(matchingVersion(live, history, toLive), null);
+});
+
+test("la historia sale de git, de la versión más nueva a la más vieja", () => {
+    const calls = [];
+    const saved = { nueva: { nodes: [], connections: {} }, vieja: { nodes: [], connections: { a: {} } } };
+    const git = (args) => {
+        calls.push(args);
+        if (args[0] === "log") return "nueva 2026-12-13\nvieja 2026-10-26\n";
+        if (args[0] === "show") return JSON.stringify(saved[args[1].split(":")[0]]);
+        throw new Error(`git inesperado: ${args.join(" ")}`);
+    };
+    const history = versionedHistory(git);
+    assert.deepEqual(history.map(({ commit, date }) => [commit, date]), [["nueva", "2026-12-13"], ["vieja", "2026-10-26"]]);
+    assert.deepEqual(history[1].workflow, saved.vieja);
+    assert.deepEqual(calls[0], ["log", "--format=%H %ad", "--date=short", "--", VERSIONED_FILE]);
+    assert.deepEqual(calls[1], ["show", `nueva:${VERSIONED_FILE}`]);
+});
+
+// Pruebas terminaba con otros `id` y `webhookId` que producción aunque se comportara igual: los nodos nuevos
+// recibían un id al azar y n8n pone el `webhookId` del correo y de WhatsApp al guardar. `export --check` de
+// pruebas daba DRIFT por eso (2026-12-27). Ahora la identidad sale de lo versionado, después de lo vivo y, si el
+// nodo es nuevo, de su nombre.
+test("la identidad de cada nodo sale de lo versionado, después de lo vivo y después de su nombre", () => {
+    const versioned = JSON.parse(read(VERSIONED_FILE));
+    const testNodes = new Set(Object.values(TEST_CHATWOOT_NODES));
+    const email = versioned.nodes.find((node) => node.type === "n8n-nodes-base.gmail");
+    assert.ok(email?.webhookId, "el nodo de correo versionado trae su webhookId");
+
+    // Una copia vieja: sin los nodos de los Chatwoot de prueba y con otra identidad en el nodo de correo.
+    const live = {
+        ...versioned,
+        nodes: versioned.nodes
+            .filter((node) => !testNodes.has(node.name))
+            .map((node) => (node.name === email.name ? { ...node, id: "vivo-correo", webhookId: "vivo-webhook" } : node)),
+    };
+    const desired = desiredFrom(live, stableNodeId, versioned);
+    for (const node of versioned.nodes.filter((item) => item.type !== "n8n-nodes-base.stickyNote")) {
+        const built = desired.nodes.find((item) => item.name === node.name);
+        assert.equal(built.id, node.id, `${node.name}: el id de lo versionado`);
+        assert.equal(built.webhookId, node.webhookId, `${node.name}: el webhookId de lo versionado`);
+    }
+    const plan = planChanges(live, desired);
+    assert.deepEqual(plan.identityChanged, [email.name]);
+    assert.deepEqual(plan.added.sort(), [...testNodes].sort());
+
+    // Sin referencia: la identidad viva se conserva y un nodo nuevo recibe el id de su nombre, igual en cada entorno.
+    const alone = desiredFrom(live);
+    assert.equal(alone.nodes.find((node) => node.name === email.name).webhookId, "vivo-webhook");
+    for (const name of testNodes) {
+        assert.equal(alone.nodes.find((node) => node.name === name).id, stableNodeId(name));
+    }
+    assert.match(stableNodeId("Probe Test Chatwoot"), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.notEqual(stableNodeId("Probe Test Chatwoot"), stableNodeId("Alert Needed?"));
+    assert.equal(stableNodeId("Alert Needed?"), stableNodeId("Alert Needed?"));
 });

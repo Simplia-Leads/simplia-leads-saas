@@ -87,6 +87,11 @@ export interface AuditedActionOutcome {
     newValue?: unknown;
     /** Detalle de un fallo que `run()` convirtió en respuesta (sin lanzar), para que quede en la auditoría. */
     errorMessage?: string | null;
+    /**
+     * A nombre de quién cuenta la acción cuando no es quien pulsó (un administrador sobre el lead de un asesor, o
+     * Simplia por un miembro). Se decide dentro de `run()`, así que viaja en el resultado.
+     */
+    onBehalfOfUserId?: string | null;
 }
 
 /**
@@ -121,6 +126,7 @@ export async function auditedAction(
             ip: ctx.ip,
             userAgent: ctx.userAgent,
             durationMs,
+            onBehalfOfUserId: outcome.onBehalfOfUserId ?? null,
         });
         return outcome.response;
     } catch (error) {

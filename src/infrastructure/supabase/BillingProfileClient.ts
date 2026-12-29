@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase';
-import type { BillingProfile, BillingProfileUpdate } from '@/features/billing/domain/types';
+import type { BillingProfile, BillingProfileUpdate } from '@/domain/billing/billingProfile';
 import { normalizeTaxId } from '@/domain/billing/taxId';
 
 interface BillingProfileRow {

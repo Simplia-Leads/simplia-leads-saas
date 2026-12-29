@@ -25,9 +25,9 @@ import {
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
+import { StepUpDialog } from "@/features/admin/ui/security/StepUpDialog";
 import { adminUpdateBillingPeriodPayment } from "@/infrastructure/supabase/AdminPortalClient";
-import type { AdminBillingPeriodRow, BillingPeriodPaymentStatus } from "@/features/admin/model/types";
+import type { AdminBillingPeriodRow, BillingPeriodPaymentStatus } from "@/domain/admin/types";
 import { BILLING_PERIOD_PAYMENT_STATUS_LABELS } from "@/features/admin/model/statusLabels";
 
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });

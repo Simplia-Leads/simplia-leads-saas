@@ -6,6 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { NotifyByEmailCheckbox } from "@/shared/ui/team/NotifyByEmailCheckbox";
 import {
     Dialog,
     DialogContent,
@@ -43,7 +44,9 @@ type RedistributeLeadsDialogProps = {
     busy: boolean;
     error?: string | null;
     approveLabel?: string;
-    onApprove: (plan: RedistributionPlan, note: string) => void;
+    /** «Avisarles por correo» (2026-12-26): marcada o no según Ajustes → Notificaciones. */
+    notifyDefault?: boolean;
+    onApprove: (plan: RedistributionPlan, note: string, notifyByEmail: boolean) => void;
     /** Solo para una solicitud del asesor; desde Equipo no hay nada que rechazar. */
     onReject?: (note: string) => void;
 };
@@ -66,9 +69,14 @@ export const RedistributeLeadsDialog = ({
     busy,
     error,
     approveLabel = "Aprobar y repartir",
+    notifyDefault = true,
     onApprove,
     onReject,
 }: RedistributeLeadsDialogProps) => {
+    const [notify, setNotify] = useState(notifyDefault);
+    useEffect(() => {
+        if (open) setNotify(notifyDefault);
+    }, [open, notifyDefault]);
     const [mode, setMode] = useState<RedistributionMode>("one");
     const [selected, setSelected] = useState<string[]>([]);
     const [manualCounts, setManualCounts] = useState<Record<string, number>>({});
@@ -130,8 +138,8 @@ export const RedistributeLeadsDialog = ({
                     <DialogTitle>Repartir los leads de {advisorName}</DialogTitle>
                     <DialogDescription>
                         {total === 0
-                            ? `${advisorName} no tiene leads por atender: solo quedará como Ausente.`
-                            : `${advisorName} tiene ${total} ${total === 1 ? "lead" : "leads"} por atender. Elige a quién pasan: desde ese momento ellos son los responsables y ${advisorName} queda como Ausente.`}
+                            ? `${advisorName} no tiene leads por atender: solo quedará como No disponible.`
+                            : `${advisorName} tiene ${total} ${total === 1 ? "lead" : "leads"} por atender. Elige a quién pasan: desde ese momento ellos son los responsables y ${advisorName} queda como No disponible.`}
                     </DialogDescription>
                     {requestNote ? <p className="pt-1 text-sm"><span className="font-medium">Motivo:</span> {requestNote}</p> : null}
                 </DialogHeader>
@@ -229,6 +237,7 @@ export const RedistributeLeadsDialog = ({
                         <Label htmlFor="redistribute-note">Nota (opcional)</Label>
                         <Textarea id="redistribute-note" value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} />
                     </div>
+                    <NotifyByEmailCheckbox id="redistribute-notify" checked={notify} onCheckedChange={setNotify} disabled={busy} plural />
                     {error ? <p className="text-sm text-destructive">{error}</p> : null}
                 </div>
 
@@ -242,7 +251,7 @@ export const RedistributeLeadsDialog = ({
                     <Button
                         type="button"
                         disabled={busy || loading || noCandidates || Boolean(validation)}
-                        onClick={() => onApprove(plan, note.trim())}
+                        onClick={() => onApprove(plan, note.trim(), notify)}
                     >
                         {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                         {approveLabel}

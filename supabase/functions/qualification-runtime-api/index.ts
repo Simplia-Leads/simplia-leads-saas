@@ -9,17 +9,26 @@ import { chatModelParams, resolveBotModel } from "../_shared/bot-model.ts";
 import { accountFailureNoticeDetail, businessOwnedOpenAiFailure } from "../_shared/openai-account-failure.ts";
 import type { QualifyingCaptureVariable, QualifyingTree } from "../_shared/qualifying-tree.ts";
 import { signLeadFileLink } from "../_shared/lead-file-token.ts";
-import { computeFreeSlots, renderAvailabilityWindow, type FreeDay, type WeeklyHours } from "../_shared/agenda-slots.ts";
+import { applyBotLabels } from "../_shared/bot-labels.ts";
+import { parseLabelIntent } from "../_shared/label-policy.ts";
+import {
+    asksForDayAndTime, branchHoursProblem, computeFreeSlots, isSameBranch, outsideBranchHoursReply, renderAvailabilityWindow,
+    type FreeDay, type WeeklyHours,
+} from "../_shared/agenda-slots.ts";
+import { booksNamedBranch, planBranchOffer, planBranchQuestion, presentQuestion, withoutBranchOffer } from "../_shared/branch-questions.ts";
+import { appointmentHasPassed, stampExit } from "../_shared/qualification-case.ts";
 import {
     acceptsHumanHandoff, classifyGlobalConversationIntent, extractPersonName, isComplaint, looksLikeInformationRequest,
     classifyFirstMessage, looksLikeConfusion, parsePersonNameParts, standsAloneAsDoubt, titleCaseName,
-    wantsToDeclineField, normalizePhone, withoutChannelCommand,
+    wantsToBook, wantsToDeclineField, normalizePhone, withoutChannelCommand,
 } from "../_shared/qualification-intent.ts";
 
 // The deterministic matcher runs first, so most turns never reach the classifier.
 import { QUALIFICATION_CLASSIFIER_SYSTEM } from "../_shared/qualification-classifier.ts";
-import { hasLeadFieldCondition, leadFieldApplies, leadFieldConditionMatches, type LeadFieldExitRef } from "../_shared/lead-field-conditions.ts";
-import { acceptsContactOffer, contactOfferSettings } from "../_shared/contact-offer.ts";
+import { hasLeadFieldCondition, leadFieldApplies, leadFieldConditionMatches, leadFieldIsRequired, type LeadFieldExitRef } from "../_shared/lead-field-conditions.ts";
+import { acceptsContactOffer, contactOfferSettings, DEFAULT_CONTACT_OFFER_TEXT } from "../_shared/contact-offer.ts";
+import { addressFormOfConfig, applyAddressForm, DEFAULT_ADDRESS_FORM, type AddressForm } from "../_shared/address-form.ts";
+import { LOPD_NOTIFIED_KEY, lopdNoticeDue } from "../_shared/lopd-notice.ts";
 import {
     AFTER_CAPTURE_LEAD, LEAD_EXTRACTION_SYSTEM, LEAD_FIELD_LABEL_MAX, LEAD_FIELD_VALUE_MAX, buildLeadExtractionUserContent,
     extractDeterministicLeadValues, groupedLeadFieldLabel, groupedLeadFieldsQuestion, leadChunkHeading, leadFieldTurnMessageId,
@@ -35,9 +44,29 @@ const corsHeaders = {
     "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
     status, headers: { ...corsHeaders, "content-type": "application/json; charset=utf-8" },
 });
+
+/**
+ * Los campos de la respuesta que redacta el MOTOR, y que por eso pasan al trato del negocio
+ * (`_shared/address-form.ts`). `question`, `options` y `field.label` quedan fuera a propósito: son las
+ * palabras del negocio, no las nuestras, y traducirlas sería reescribir su configuración.
+ */
+const ENGINE_TEXT_KEYS = ["prompt", "notice", "error", "text", "message"] as const;
+
+/** Un solo embudo de salida: todo lo que el motor le dice al cliente sale en el trato del negocio. */
+const withAddressForm = (body: unknown, form: AddressForm): unknown => {
+    if (!body || typeof body !== "object" || Array.isArray(body)) return body;
+    const next: Record<string, unknown> = { ...(body as Record<string, unknown>), addressForm: form };
+    if (form === DEFAULT_ADDRESS_FORM) return next;
+    for (const key of ENGINE_TEXT_KEYS) {
+        if (typeof next[key] === "string") next[key] = applyAddressForm(next[key] as string, form);
+    }
+    // El texto de la oferta de contacto solo se traduce si es el nuestro: el que escribió el negocio no.
+    if (next.offerContact === DEFAULT_CONTACT_OFFER_TEXT) next.offerContact = applyAddressForm(next.offerContact, form);
+    return next;
+};
 
 const text = (value: unknown, max = 500): string => String(value ?? "").trim().slice(0, max);
 /** How many days ahead a customer can book (2026-10-28). It used to be the first six open days. */
@@ -189,6 +218,10 @@ const extractLeadValues = async (
 };
 
 const handle = async (req: Request, context: { botModel: string | null }): Promise<Response> => {
+    // Trato del negocio: viaja en la instantánea publicada, igual que el resto de la configuración del
+    // motor. Hasta leerla —y en todo lo que no es una conversación— vale el de siempre, «usted».
+    let addressForm: AddressForm = DEFAULT_ADDRESS_FORM;
+    const json = (body: unknown, status = 200) => jsonResponse(withAddressForm(body, addressForm), status);
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
     if (req.method !== "POST") return json({ error: "Método no permitido." }, 405);
     const url = Deno.env.get("SUPABASE_URL") || "";
@@ -226,6 +259,14 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             if (updateError) throw updateError;
             return json({ ok: true, recorded: true });
         }
+        // Una sola etiqueta por conversación (2026-12-08): n8n dice QUÉ pasó en el turno (`intent`) y aquí se
+        // decide la etiqueta con las etiquetas y `en_historial` vivos (_shared/label-policy.ts). Antes de la etapa
+        // del motor: un negocio sin versión publicada también etiqueta.
+        if (action === "apply_bot_labels") {
+            const intent = parseLabelIntent(body?.intent);
+            if (!intent) return json({ error: "Intención de etiqueta inválida." }, 400);
+            return json({ ok: true, ...(await applyBotLabels(db, organizationId, conversationId, intent)) });
+        }
         // El asistente no pudo responder con normalidad (2026-11-05): de aquí salen el aviso en la app y el motivo en
         // «Leads para atender». Va antes de la etapa del motor: también aplica a un negocio sin versión publicada.
         if (action === "record_assistant_incident") {
@@ -238,8 +279,15 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             }
             // Un solo aviso de horario por conversación, aunque escriba varios mensajes seguidos.
             if (kind === "out_of_hours") {
+                // Decisión P-3 (2026-12-08): queda en el Listado con `fuera_de_horario` para que alguien lo tome;
+                // la reemplaza la etiqueta del asistente cuando vuelve a responder. Idempotente; nunca bloquea el aviso.
+                try {
+                    await applyBotLabels(db, organizationId, conversationId, { kind: "out_of_hours" });
+                } catch (labelError) {
+                    console.warn("fuera_de_horario", labelError instanceof Error ? labelError.message : labelError);
+                }
                 // Interruptor del canal (2026-12-15): con «aviso fuera de horario» apagado el cliente no recibe nada.
-                // El negocio sigue viendo la conversación en el Listado.
+                // La etiqueta `fuera_de_horario` de arriba se queda: el negocio sigue viendo quién escribió.
                 if (!(await isOffHoursNoticeEnabledForConversation(db, organizationId, conversationId))) {
                     return json({ ok: true, notify: false, channelNotice: "off" });
                 }
@@ -393,7 +441,9 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             // negocio (general_scope); correo y ciudad se fuerzan solo para la invitación, que ahí no existe.
             const toTeam = request.state?.handoffAfterData === true;
             const enabled = fields.filter((field) => field.enabled === true
-                && leadFieldApplies(field, request.state?.captures, request.state?.path, toTeam, request.state?.handoffFieldKeys));
+                && leadFieldApplies(field, request.state?.captures, request.state?.path, toTeam, request.state?.handoffFieldKeys))
+                // Hacia el equipo, correo y ciudad de una reunión se piden una vez y no traban a nadie.
+                .map((field) => ({ ...field, required: leadFieldIsRequired(field, request.objective, toTeam) }));
             const required = enabled.filter((field) => field.required === true);
             if (request.objective === "meetings" && !toTeam) {
                 for (const key of ["email", "city"]) {
@@ -412,7 +462,9 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             const requiredKeys = new Set(required.map((field) => leadFieldKey(field)));
             const ordered = [...enabled, ...required.filter((field) => !enabled.includes(field))];
             const pending = ordered
-                .filter((field) => !received.has(leadFieldKey(field) || "") && !skipped.has(leadFieldKey(field) || ""))
+                // Lo que se omitió hacia el equipo vuelve a pedirse si ahora va a una reunión, que sí lo necesita.
+                .filter((field) => !received.has(leadFieldKey(field) || "")
+                    && (requiredKeys.has(leadFieldKey(field)) || !skipped.has(leadFieldKey(field) || "")))
                 .map((field) => requiredKeys.has(leadFieldKey(field)) ? { ...field, required: true } : field);
             // «Pedir los datos en varios mensajes»: se muestra la primera tanda pendiente (leadMessageChunks);
             // `pending` sigue trayendo todo para leer lo que el cliente adelante. Los archivos no entran en las
@@ -492,10 +544,10 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
         /** True exactly once per lead: the LOPD notice is sent, then never again. */
         const claimLopdNotice = async (request: RequestRow, messageId: string): Promise<boolean> => {
             const { data } = await db.from("lead_request_values").select("field_key")
-                .eq("request_id", request.id).eq("field_key", "_lopd_notified").maybeSingle();
+                .eq("request_id", request.id).eq("field_key", LOPD_NOTIFIED_KEY).maybeSingle();
             if (data) return false;
             const { error } = await db.from("lead_request_values").insert({
-                request_id: request.id, field_key: "_lopd_notified", field_value: new Date().toISOString(),
+                request_id: request.id, field_key: LOPD_NOTIFIED_KEY, field_value: new Date().toISOString(),
                 source_message_id: messageId, source: "chat", prompt_version_id: request.prompt_version_id,
             });
             return !error;
@@ -513,8 +565,20 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
         };
         const lopdAlreadyNotified = async (requestId: string): Promise<boolean> => {
             const { data } = await db.from("lead_request_values").select("field_key")
-                .eq("request_id", requestId).eq("field_key", "_lopd_notified").maybeSingle();
+                .eq("request_id", requestId).eq("field_key", LOPD_NOTIFIED_KEY).maybeSingle();
             return Boolean(data);
+        };
+        /**
+         * El aviso sale con el PRIMER dato que el lead comparte (2026-12-15), en la respuesta que pide el siguiente
+         * (`ask_field`, que n8n pega desde `PLANTILLA_LOPDP`). Una sola vez por lead: la marca la reserva.
+         * Si todo llegó junto, `presentLeadStep` pasa a `ready_to_book` y el aviso lo pega n8n con `lopdPending`.
+         */
+        const claimLopdWithFirstData = async (request: RequestRow, messageId: string): Promise<boolean> => {
+            const { data, error } = await db.from("lead_request_values").select("field_key").eq("request_id", request.id);
+            if (error) throw error;
+            const keys = (data || []).map((row: { field_key: string }) => row.field_key);
+            if (!lopdNoticeDue({ alreadyNotified: keys.includes(LOPD_NOTIFIED_KEY), fieldKeys: keys })) return false;
+            return await claimLopdNotice(request, messageId);
         };
         let businessCountryCache: string | null | undefined;
         const resolveBusinessCountry = async (): Promise<string | null> => {
@@ -655,9 +719,14 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 if (error) throw error;
                 committedNow = committed?.status === "ok";
             }
+            // El aviso de protección de datos viaja con la derivación (2026-12-15): quien dio todos sus datos en un solo
+            // mensaje no pasó por ninguna pregunta que lo llevara. Una vez por lead: un reintento no lo repite, y si ya
+            // salió con un dato anterior tampoco (n8n lo pega con `lopdPending`, `QUALIFICATION_DIRECT_REPLY`).
+            const lopdPending = committedNow && Boolean(turnMessageId) && await claimLopdWithFirstData(request, turnMessageId as string);
             return {
                 stage, handoffTeamId, requestId: request.id, promptVersionId: request.prompt_version_id,
                 action: "handoff", status: "handoff", duplicate: !committedNow, notifyHuman: committedNow,
+                lopdPending: lopdPending ? true : undefined,
                 // «Sin respuesta clara» que pide datos conserva su motivo (no_match); una opción, configured_option.
                 handoffReason: request.state?.handoffReason === "no_match" ? "no_match" : "configured_option", handoffAfterData: true, noted: false,
                 question: null, selectedOptionKeys: [], captures: state.captures || {},
@@ -682,6 +751,8 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             if (nextField) return {
                 stage, requestId: request.id, status: request.status,
                 action: "ask_field", duplicate, bookingAllowed: false,
+                // Solo las respuestas que llegan tal cual al cliente reservan el aviso (como la oferta de contacto).
+                lopd: Boolean(offerMessageId) && !duplicate && await claimLopdWithFirstData(request, offerMessageId as string) ? true : undefined,
                 objective: request.objective, product: request.state?.captures?.producto_interes || null,
                 ...(await presentCurrentLeadMessage(request, progress, lead, previousShownKeys)),
                 offerContact: await offerNow("data") ? offer.text : undefined,
@@ -707,25 +778,30 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             const chosenProduct = text(request.state?.captures?.producto_interes, 200);
             if (chosenProduct) knownFields["producto de interés"] = chosenProduct;
             // Real free slots computed in code: the model only offers and accepts these.
+            // En citas manda la sede que eligió en las preguntas: su horario y las reservas de esa sede.
+            const branch = request.objective === "appointments" ? request.state?.location ?? null : null;
+            if (branch) knownFields["sede elegida"] = branch.name;
+            let durationMinutes = 30;
             let freeSlots: { timezone: string; days: FreeDay[];
                 window?: { days: number; intervalMinutes: number; list: FreeDay[]; text: string } } | null = null;
             try {
                 const { data: agenda } = await db.schema("bre").from("agenda_configs")
                     .select("timezone,start_interval_minutes,duration_minutes,capacity_per_slot,weekly_hours")
                     .eq("project_id", projectId).maybeSingle();
-                if (agenda?.weekly_hours) {
+                if (agenda?.weekly_hours || (agenda && branch)) {
                     const since = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
                     const { data: booked } = await db.from("scheduled_appointments")
-                        .select("appointment_date,appointment_time").eq("bre_project_id", projectId)
+                        .select("appointment_date,appointment_time,agency").eq("bre_project_id", projectId)
                         .in("status", ["scheduled", "pending_payment"]).gte("appointment_date", since);
+                    durationMinutes = Number(agenda.duration_minutes) || 30;
                     const timezone = text(agenda.timezone, 60) || "America/Guayaquil";
                     const intervalMinutes = Number(agenda.start_interval_minutes) || 30;
                     const slotOptions = {
                         timezone, intervalMinutes,
-                        durationMinutes: Number(agenda.duration_minutes) || 30,
+                        durationMinutes,
                         capacity: Number(agenda.capacity_per_slot) || 1,
-                        weeklyHours: agenda.weekly_hours as WeeklyHours,
-                        booked: (booked || []).map((row) => ({
+                        weeklyHours: (branch?.weeklyHours ?? agenda.weekly_hours) as WeeklyHours,
+                        booked: (booked || []).filter((row) => !branch || isSameBranch(row.agency, branch.name)).map((row) => ({
                             date: String(row.appointment_date || ""), time: String(row.appointment_time || "") })),
                         now: new Date(),
                     };
@@ -747,10 +823,47 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
             return { stage, requestId: request.id, status: request.status, offerContact,
                 action: "ready_to_book", duplicate, bookingAllowed: data?.allowed === true,
                 missingFields: data?.missingFields || [], knownFields, freeSlots,
+                // n8n la usa en la confirmación y no deja guardar fuera de su horario (SEDE_Y_HORARIO_2026_12_21).
+                ...(branch ? { location: branch, durationMinutes } : {}),
                 objective: request.objective, product: request.state?.captures?.producto_interes || null,
                 // LOPD not sent at the start (no early identification): n8n sends it once, right
                 // before the booking confirmation.
                 lopdPending: !(await lopdAlreadyNotified(request.id)) };
+        };
+
+        /** Las citas de esta conversación que siguen en pie, para saber si la última ya pasó. */
+        const bookingHasPassed = async (): Promise<boolean> => {
+            const { data, error } = await db.from("scheduled_appointments")
+                .select("appointment_date,appointment_time,business_timezone,status")
+                .eq("bre_project_id", projectId).eq("conversation_id", conversationId).neq("status", "cancelled")
+                .order("appointment_date", { ascending: false }).limit(20);
+            if (error) throw error;
+            return appointmentHasPassed(data || []);
+        };
+        /** La sede de la última cita, para que mover su hora también respete el horario de esa sede. */
+        const bookedBranch = async (state: QualifyingRuntimeState | null | undefined) => {
+            const branch = state?.location;
+            if (!branch) return {};
+            const { data } = await db.schema("bre").from("agenda_configs").select("duration_minutes").eq("project_id", projectId).maybeSingle();
+            return { location: branch, durationMinutes: Number(data?.duration_minutes) || 30 };
+        };
+        /**
+         * El equipo ya resolvió ese caso: el lead salió de «Leads por atender» después de la respuesta que lo llevó ahí.
+         * Si lo devolvió una persona (`returned_by`), sigue abierto. Misma regla que `qualification_sql_case_open`.
+         */
+        const caseResolvedByTeam = async (request: RequestRow): Promise<boolean> => {
+            const since = request.state?.exit?.at;
+            if (!since) return false;
+            const { data, error } = await db.from("lead_history_entries").select("returned_at,returned_by,exit_label,event_date")
+                .eq("organization_id", organizationId).eq("conversation_id", conversationId).gt("closed_at", since)
+                // «Cambió de producto» no resuelve el caso: el lead sigue en manos del equipo (migración 20261221150000).
+                .neq("origin", "product_change")
+                .order("closed_at", { ascending: false }).limit(1).maybeSingle();
+            if (error) throw error;
+            if (!data || (data.returned_at && data.returned_by)) return false;
+            // Una persona le agendó una cita que todavía no llega.
+            return !(data.exit_label === "cita_agendada_humano" && data.event_date
+                && String(data.event_date) >= new Date(Date.now() - 12 * 3_600_000).toISOString().slice(0, 10));
         };
 
         if (action === "advance") {
@@ -829,8 +942,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 const question = pending?.tree_snapshot?.questions?.find((item: { nodeKey: string }) =>
                     item.nodeKey === pending?.state?.nodeKey);
                 return json({ stage, action: "offer_declined", bookingAllowed: false,
-                    question: question ? { text: question.question,
-                        options: question.options.map((option: { label: string }) => option.label) } : null });
+                    question: question ? { text: question.question, options: presentQuestion(question).options } : null });
             }
             // The offer stood for the message right after it: a «sí» later on answers something else
             // and used to hand the visitor off for the next 30 minutes (2026-11-05).
@@ -857,15 +969,17 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                         .order("closed_at", { ascending: false }).limit(1).maybeSingle();
                     if (lastBookedError) throw lastBookedError;
                     if (lastBooked?.status === "reserved") {
+                        const bookingPassed = await bookingHasPassed();
                         const after = planAfterBooking({ tree: lastBooked.tree_snapshot as unknown as QualifyingTree,
-                            state: lastBooked.state as unknown as QualifyingRuntimeState | null, message });
+                            state: lastBooked.state as unknown as QualifyingRuntimeState | null, message, bookingPassed });
                         if (turn?.intent !== "human_request" && after === "stay") {
-                            return json({ stage: "off", action: "disabled", reason: "booked", bookingAllowed: null });
+                            return json({ stage: "off", action: "disabled", reason: "booked", bookingAllowed: null,
+                                ...(await bookedBranch(lastBooked.state as unknown as QualifyingRuntimeState | null)) });
                         }
                         carryFromRequestId = lastBooked.id;
                         if (turn?.intent !== "human_request") {
                             afterBookingPlan = afterBookingRouteChange({ tree: lastBooked.tree_snapshot as unknown as QualifyingTree,
-                                state: lastBooked.state as unknown as QualifyingRuntimeState | null, message });
+                                state: lastBooked.state as unknown as QualifyingRuntimeState | null, message, bookingPassed });
                         }
                     }
                 }
@@ -888,7 +1002,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                     p_request_id: request.id,
                     p_message_id: messageId,
                     p_expected_revision: request.revision,
-                    p_state: decision.state,
+                    p_state: stampExit(decision.state, messageId),
                     p_action: decision.action,
                     p_selected_option_keys: decision.selectedOptionKeys,
                     p_response_value: decision.action === "ask" || decision.action === "answer_catalog" ? null : message,
@@ -909,9 +1023,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                         duplicate: true,
                         status: latest.status, nodeKey: latest.state?.nodeKey ?? null,
                         bookingAllowed: false,
-                        question: active ? { nodeKey: active.nodeKey, text: active.question,
-                            options: active.options.map((option) => option.label),
-                            answerKind: active.answerKind } : null,
+                        question: active ? presentQuestion(active) : null,
                     });
                 }
                 if (committed?.status !== "ok") return json({ stage, action: "handoff", bookingAllowed: false, handoffTeamId }, 409);
@@ -930,16 +1042,12 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                     noted: decision.noted === true,
                     routeChangedTo,
                     // Why it was handed off: only an explicit request for a person counts as SQL
-                    // (docs/ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md, PLANTILLA_CLIENTE_TIENE_DUDAS).
+                    // (docs/ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md, PLANTILLA_CLIENTE_TIENE_DUDAS).
                     handoffReason: decision.action === "handoff"
                         ? (decisionTurn.intent === "human_request" ? "human_request"
                             : (decision.selectedOptionKeys || []).length ? "configured_option" : "no_match")
                         : undefined,
-                    question: decision.question ? {
-                        nodeKey: decision.question.nodeKey, text: decision.question.question,
-                        options: decision.question.options.map((option) => option.label),
-                        answerKind: decision.question.answerKind,
-                    } : null,
+                    question: decision.question ? presentQuestion(decision.question) : null,
                     selectedOptionKeys: decision.selectedOptionKeys,
                     captures: decision.state?.captures || {},
                     messageKind: decision.messageKind,
@@ -947,13 +1055,15 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                     bookingAllowed: false,
                 });
             };
-            for (let retry = 0; retry < 4; retry += 1) {
+            let newRequest = body?.newRequest === true;
+            for (let retry = 0; retry < 5; retry += 1) {
                 const { data: opened, error: openError } = await db.rpc("open_qualification_request", {
                     p_organization_id: organizationId,
                     p_project_id: projectId,
                     p_conversation_id: conversationId,
-                    p_new_request: body?.newRequest === true && retry === 0,
+                    p_new_request: newRequest,
                 });
+                newRequest = false;
                 if (carryFromRequestId && opened?.status === "ok" && opened.request?.id
                     && opened.request.id !== carryFromRequestId) {
                     // Same visitor, same conversation: name, phone, email and city carry over. What only
@@ -990,12 +1100,28 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                 }
                 const request = opened?.request as RequestRow | undefined;
                 if (!request) throw new Error("No se pudo abrir la solicitud.");
+                addressForm = addressFormOfConfig(request.tree_snapshot?.config);
                 // «Busco un seguro vehicular» after booking the medical one: the new request takes that route
                 // and asks its data, without asking the first question again (PRODESEG, conversation 19).
                 if (afterBookingPlan && request.state === null && request.status === "active") {
                     const plan = afterBookingPlan;
                     afterBookingPlan = null;
                     const committed = await commitDecision(request, plan.decision, plan.turn, plan.label);
+                    if (committed) return committed;
+                    continue;
+                }
+                // «¿Desea agendar su cita en esta sede?» stands for the message right after it.
+                const branchOffer = turn ? null : planBranchOffer(request.tree_snapshot, request.state, message);
+                request.state = withoutBranchOffer(request.state);
+                if (branchOffer?.kind === "accept") {
+                    const committed = await commitDecision(request, branchOffer.decision, branchOffer.turn);
+                    if (committed) return committed;
+                    continue;
+                }
+                if (branchOffer) {
+                    const declined: QualifyingTurn = { text: message, intent: "answer", notAnAnswer: "declines_person" };
+                    const committed = await commitDecision(request, { action: "clarify", state: branchOffer.state,
+                        question: branchOffer.question, selectedOptionKeys: [], messageKind: "declines_person" }, declined);
                     if (committed) return committed;
                     continue;
                 }
@@ -1029,7 +1155,15 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                             .eq("bre_project_id", projectId).eq("conversation_id", conversationId)
                             .in("status", ["scheduled", "pending_payment"]).limit(1);
                         if (bookingsError) throw bookingsError;
-                        if (bookings?.length) return json({ stage: "off", action: "disabled", reason: "manage_booking", bookingAllowed: null });
+                        if (bookings?.length) {
+                            const { data: lastBooked, error: lastBookedError } = await db.from("qualification_requests")
+                                .select("state").eq("organization_id", organizationId).eq("project_id", projectId)
+                                .eq("conversation_id", conversationId).eq("status", "reserved")
+                                .order("closed_at", { ascending: false }).limit(1).maybeSingle();
+                            if (lastBookedError) throw lastBookedError;
+                            return json({ stage: "off", action: "disabled", reason: "manage_booking", bookingAllowed: null,
+                                ...(await bookedBranch(lastBooked?.state as unknown as QualifyingRuntimeState | null)) });
+                        }
                         // Still choosing a time: changing it is part of that conversation.
                         if (awaiting !== "booking") {
                             const pendingField = awaiting === "field" && (request.status === "qualified" || request.status === "bypass")
@@ -1037,8 +1171,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                             const active = request.tree_snapshot.questions.find((item) => item.nodeKey === request.state?.nodeKey);
                             return json({ stage, ...pendingField, requestId: request.id, status: request.status,
                                 action: "no_booking_to_manage", objective: request.objective, bookingAllowed: false,
-                                question: active ? { nodeKey: active.nodeKey, text: active.question,
-                                    options: active.options.map((option) => option.label), answerKind: active.answerKind } : null });
+                                question: active ? presentQuestion(active) : null });
                         }
                     } else if (plan) {
                         // Nothing moves and nothing is lost: if they come back, it continues where it was.
@@ -1078,6 +1211,14 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                         if (lastHandoffError) throw lastHandoffError;
                         const plan = planHandoffReentry({ tree: request.tree_snapshot, state: request.state, message,
                             stuckNodeKey: lastHandoff?.node_key_before ?? null });
+                        // The team already closed that case and they are back for something else: a new request, from the
+                        // first question, with the data they had already given (owner's decision, 2026-12-21).
+                        if (plan.kind !== "stay" && await caseResolvedByTeam(request)) {
+                            carryFromRequestId = request.id;
+                            newRequest = true;
+                            turn = null;
+                            continue;
+                        }
                         // Nobody was told about a rejected lead, so it cannot be promised that someone will coordinate.
                         if (plan.kind === "unreachable" && !rejected) {
                             return json({ stage, requestId: request.id, status: "handoff",
@@ -1105,8 +1246,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                             if (resumeError) throw resumeError;
                             if (committed?.status === "conflict") { turn = null; continue; }
                             const active = request.tree_snapshot.questions.find((item) => item.nodeKey === plan.state.nodeKey);
-                            const question = active ? { nodeKey: active.nodeKey, text: active.question,
-                                options: active.options.map((option) => option.label), answerKind: active.answerKind } : null;
+                            const question = active ? presentQuestion(active) : null;
                             return json({ stage, requestId: request.id, status: "active", bookingAllowed: false,
                                 action: plan.reason === "declined_human" && looksLikeInformationRequest(message) ? "answer_catalog" : "offer_declined",
                                 reason: plan.reason, question });
@@ -1145,9 +1285,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                             item.nodeKey === request.state?.nodeKey);
                         if (active) return json({ stage, requestId: request.id,
                             action: "ask", duplicate: true, bookingAllowed: false,
-                            question: { nodeKey: active.nodeKey, text: active.question,
-                                options: active.options.map((option) => option.label),
-                                answerKind: active.answerKind },
+                            question: presentQuestion(active),
                         });
                     }
                 }
@@ -1158,8 +1296,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                     const active = request.tree_snapshot.questions.find((item) => item.nodeKey === request.state?.nodeKey);
                     if (active) return json({ stage, requestId: request.id, action: "explain_question",
                         status: "active", bookingAllowed: false, objective: request.objective,
-                        question: { nodeKey: active.nodeKey, text: active.question,
-                            options: active.options.map((option) => option.label), answerKind: active.answerKind } });
+                        question: presentQuestion(active) });
                 }
                 // Asking for a person wins at every stage. The name and data branches below read it as
                 // a failed attempt, so the model promised someone would reply and nobody was told
@@ -1170,6 +1307,12 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                     if (!response) continue;
                     return response;
                 }
+                // Same for someone who finished the questions, never booked and whose case the team already closed.
+                if (!turn && request.status === "qualified" && wantsToBook(message) && await caseResolvedByTeam(request)) {
+                    carryFromRequestId = request.id;
+                    newRequest = true;
+                    continue;
+                }
                 // The visitor changed their mind about something already answered: the route follows
                 // them, before the message is read as a lead field or as an answer to this question.
                 const routeChange = planRouteChange({ tree: request.tree_snapshot, state: request.state, message });
@@ -1177,6 +1320,36 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                     const response = await commitDecision(request, routeChange.decision, routeChange.turn, routeChange.label);
                     if (!response) { turn = null; continue; }
                     return response;
+                }
+                // «¿Dónde están?», «¿tienen agencia en Quito?», «¿qué horario tiene la Norte?»: answered with the branches of
+                // the questions, no model (_shared/branch-questions.ts).
+                if (!turn && request.objective === "appointments" && (request.status === "active" || request.status === "qualified")) {
+                    const earlyField = request.status === "active" && !request.state?.nodeKey ? await earlyFieldProgress(request) : null;
+                    const progress = request.status === "qualified" ? await leadFieldProgress(request) : null;
+                    const plan = planBranchQuestion({ tree: request.tree_snapshot, state: request.state, message,
+                        awaiting: earlyField || progress?.nextField ? "field" : progress ? "booking" : "question" });
+                    if (plan) {
+                        const state = earlyField ? null : plan.state;
+                        if (state || (earlyField && !request.early_capture_started)) {
+                            const { data: committed, error: commitError } = await db.rpc("commit_qualification_turn", {
+                                p_request_id: request.id, p_message_id: messageId, p_expected_revision: request.revision,
+                                p_state: state, p_action: earlyField ? "ask_field" : "answer_catalog",
+                                p_selected_option_keys: [], p_response_value: null,
+                            });
+                            if (commitError) throw commitError;
+                            if (committed?.status === "conflict") continue;
+                        }
+                        return json({ stage, requestId: request.id, status: request.status, action: "location_info",
+                            objective: request.objective, bookingAllowed: false,
+                            text: progress && !progress.nextField ? `${plan.text}\n\n¿Qué día y a qué hora le gustaría agendar su cita?` : plan.text,
+                            question: !earlyField && plan.question ? presentQuestion(plan.question) : null,
+                            ...(progress?.nextField ? await presentCurrentLeadMessage(request, progress) : {}),
+                            ...(earlyField ? { field: await presentField(request, earlyField) } : {}) });
+                    }
+                    // «¿Puedo agendar en la Norte?» asks for a booking there, it is not only a question.
+                    if (!earlyField && !progress && booksNamedBranch(request.tree_snapshot, message)) {
+                        turn = { text: message, intent: request.state ? "answer" : "advance" };
+                    }
                 }
                 // A completed branch has no active question node. Interpret a city,
                 // name or email as the answer to the pending lead field, rather than
@@ -1264,9 +1437,7 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                             if (start.action === "ask" && start.question) {
                                 return json({ stage, requestId: request.id, action: responseAction,
                                     status: "active", bookingAllowed: false, objective: request.objective,
-                                    question: { nodeKey: start.question.nodeKey, text: start.question.question,
-                                        options: start.question.options.map((option) => option.label),
-                                        answerKind: start.question.answerKind },
+                                    question: presentQuestion(start.question),
                                 });
                             }
                             // A business without filter questions still answers first and
@@ -1304,8 +1475,10 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                         if (isNameField && !skip && !looksLikeConfusion(message) && turn.intent !== "information") {
                             const name = await resolveNameTurn(request, message, messageId);
                             nameValue = name.value;
+                            // «jaime» ya es un dato personal: el aviso sale antes de pedir el apellido.
                             if (name.prompt) return json({ stage, requestId: request.id, action: "ask_field",
-                                bookingAllowed: false, prompt: name.prompt, field: await presentField(request, earlyField) });
+                                bookingAllowed: false, prompt: name.prompt, field: await presentField(request, earlyField),
+                                lopd: await claimLopdNotice(request, messageId) ? true : undefined });
                         }
                         // A question, or not understanding why we ask: answer it and remind,
                         // deterministically, what is still missing. Never stored as the value.
@@ -1369,8 +1542,8 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                             }
                             if (isNameField) await clearPartialName(request.id);
                         }
-                        // LOPD once, right after the visitor identifies themselves at the start.
-                        const lopd = parsedName.name ? await claimLopdNotice(request, messageId) : false;
+                        // LOPD once, right after the visitor shares their first data at the start (a name, a phone, …).
+                        const lopd = skip ? false : await claimLopdNotice(request, messageId);
                         const updated = await getRequest(request.id);
                         if (!updated) throw new Error("Solicitud desaparecida.");
                         const nextEarly = await earlyFieldProgress(updated);
@@ -1380,29 +1553,32 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                         });
                         // This message is the name; what they said before asking for it may answer P1.
                         const { data: opening, error: openingError } = await db.from("qualification_turns")
-                            .select("response_value").eq("request_id", request.id).eq("action", "ask_field")
+                            .select("response_value,inbound_message_id").eq("request_id", request.id).eq("action", "ask_field")
                             .order("created_at", { ascending: true }).limit(1).maybeSingle();
                         if (openingError) throw openingError;
                         const carried = advanceQualifyingTurn(updated.tree_snapshot, null,
                             { text: String(opening?.response_value || ""), intent: "advance" });
-                        const start = carried.action === "ask" ? carried
+                        // «Quiero una cita en el Condado» already answered with the branch: only the name was missing.
+                        const choseBranch = carried.action !== "ask" && Boolean(carried.state?.location);
+                        const start = carried.action === "ask" || choseBranch ? carried
                             : advanceQualifyingTurn(updated.tree_snapshot, null, { text: "", intent: "advance" });
                         const { data: started, error: startError } = await db.rpc("commit_qualification_turn", {
                             p_request_id: request.id, p_message_id: `${messageId}:start`,
-                            p_expected_revision: updated.revision, p_state: start.state,
+                            p_expected_revision: updated.revision,
+                            p_state: stampExit(start.state, text(opening?.inbound_message_id, 200) || messageId),
                             p_action: start.action, p_selected_option_keys: start.selectedOptionKeys, p_response_value: null,
                         });
                         if (startError) throw startError;
                         if (started?.status === "conflict") { turn = null; continue; }
-                        if (start.action === "bypass") return json({
-                            ...(await presentLeadStep(started.request as RequestRow, false, undefined, undefined, messageId)),
-                            greetName: parsedName?.name || null, lopd, transition: true });
+                        if (start.action === "bypass" || (choseBranch && start.action === "qualified")) {
+                            const next = await presentLeadStep(started.request as RequestRow, false, undefined, undefined, messageId);
+                            return json({ ...next, greetName: parsedName?.name || null,
+                                lopd: lopd || ("lopd" in next && next.lopd === true), transition: true });
+                        }
                         return json({ stage, requestId: request.id, action: start.action,
-                            status: "active", bookingAllowed: false, greetName: parsedName?.name || null, lopd,
-                            question: start.question ? { nodeKey: start.question.nodeKey,
-                                text: start.question.question,
-                                options: start.question.options.map((option) => option.label),
-                                answerKind: start.question.answerKind } : null,
+                            status: start.state?.status ?? "active", notifyHuman: start.action === "handoff" ? true : undefined,
+                            handoffReason: start.action === "handoff" ? "configured_option" : undefined, bookingAllowed: false, greetName: parsedName?.name || null, lopd,
+                            question: start.question ? presentQuestion(start.question) : null,
                         });
                     }
                 }
@@ -1551,7 +1727,8 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                         if (leadFieldKey(nextField) === "full_name") {
                             const name = await resolveNameTurn(request, message, messageId);
                             if (name.prompt) return json({ stage, requestId: request.id, action: "ask_field",
-                                bookingAllowed: false, prompt: name.prompt, field: await presentField(request, nextField) });
+                                bookingAllowed: false, prompt: name.prompt, field: await presentField(request, nextField),
+                                lopd: await claimLopdWithFirstData(request, messageId) ? true : undefined });
                             fieldValue = name.value || message;
                         }
                         const error = validateLeadValue(nextField, fieldValue, country);
@@ -1573,7 +1750,14 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
                         if (leadFieldKey(nextField) === "full_name") await clearPartialName(request.id);
                         return json(await presentLeadStep(request, captured.status === "duplicate", undefined, undefined, messageId));
                     }
-                    return json(await presentLeadStep(request, false, undefined, undefined, messageId));
+                    const step = await presentLeadStep(request, false, undefined, undefined, messageId);
+                    // Un día o una hora en que la sede no atiende se responde aquí: el modelo podía aceptarla.
+                    const outside = "location" in step && step.location && step.freeSlots
+                        ? outsideBranchHoursReply({ branchName: step.location.name, weeklyHours: step.location.weeklyHours,
+                            durationMinutes: step.durationMinutes ?? 30, timezone: step.freeSlots.timezone, now: new Date(), message,
+                            previous: text(body?.lastAssistant, 2000), freeDays: step.freeSlots.window?.list ?? step.freeSlots.days })
+                        : null;
+                    return json(outside ? { ...step, action: "location_info", text: outside } : step);
                 }
                 const decision = advanceQualifyingTurn(request.tree_snapshot, request.state, turn);
                 const response = await commitDecision(request, decision, turn);
@@ -1587,8 +1771,21 @@ const handle = async (req: Request, context: { botModel: string | null }): Promi
         if (!requestId) return json({ error: "requestId inválido." }, 400);
         const request = await getRequest(requestId);
         if (!request) return json({ error: "Solicitud no encontrada." }, 404);
+        addressForm = addressFormOfConfig(request.tree_snapshot?.config);
 
         if (action === "authorize_booking") {
+            // Última barrera antes de guardar: n8n manda el día y la hora de la confirmación (SEDE_Y_HORARIO_2026_12_21).
+            const branch = request.objective === "appointments" ? request.state?.location : null;
+            const date = text(body?.appointmentDate, 10);
+            const time = text(body?.appointmentTime, 8);
+            if (branch && date && time) {
+                const { durationMinutes = 30 } = await bookedBranch(request.state);
+                const problem = branchHoursProblem({ weeklyHours: branch.weeklyHours, durationMinutes, date, time });
+                if (problem) {
+                    return json({ stage, allowed: false, reason: "outside_branch_hours", missingFields: [],
+                        message: `Ese día y esa hora están fuera del horario de atención de ${branch.name}, así que la cita no quedó agendada. ¿Qué otro día y hora le quedan bien?` });
+                }
+            }
             const { data, error } = await db.rpc("authorize_qualification_booking", { p_request_id: requestId });
             if (error) throw error;
             return json({ stage, ...data });
@@ -1674,5 +1871,5 @@ serve(async (req) => {
     const response = await handle(req, context);
     if (!context.botModel) return response;
     const payload = await response.json();
-    return json({ ...payload, botModel: context.botModel }, response.status);
+    return jsonResponse({ ...payload, botModel: context.botModel }, response.status);
 });

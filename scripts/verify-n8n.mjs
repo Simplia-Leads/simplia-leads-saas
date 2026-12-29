@@ -742,22 +742,29 @@ const REGLAS = [
         detalle: (w) => nodosCodeRotos(w).map(({ nombre, error }) => `${nombre}: ${error}`).join(" | "),
     },
     {
-        id: "§41 interesado tambien se aplica por dudas y como red de seguridad al confirmar",
+        id: "§83 una sola etiqueta: los nodos mandan una intención a apply_bot_labels, nunca una lista",
         ambos: true,
-        porque: "DEFINICION_OPERATIVA_SQL_v2.0.md pide que PLANTILLA_CLIENTE_TIENE_DUDAS y la confirmacion de cita/reunion tambien dejen aplicada 'interesado'. Chatwoot reemplaza el set completo de labels y nunca lo mezcla (verificado en vivo 2026-08-25: ningun nodo lee las labels actuales antes de escribir), asi que el ajuste vive en los nodos que escriben las labels, no en PIPELINE_STAGE_MATCHER.",
+        porque: "2026-12-08 (docs/operacion/BANDEJAS_Y_APROBACIONES.md): una sola etiqueta por conversación. n8n armaba la lista con las etiquetas del webhook y escribía ~90 s después: sumaba 'interesado' a cita_agendada y tiene_dudas (73 conversaciones con dos etiquetas) y podía pisar lo que una persona acababa de cambiar. Ahora qualification-runtime-api (apply_bot_labels) decide con las etiquetas y en_historial vivos (_shared/label-policy.ts). Un nodo que vuelva a escribir /labels directo rompe las bandejas en silencio.",
         check: (w) => {
-            const labelLead = nodo(w, "label lead").parameters.jsonBody ?? "";
-            const cita1 = nodo(w, 'label "Cita Agendada"1').parameters.jsonBody ?? "";
-            const cita2 = nodo(w, 'label "CITA AGENDADA"').parameters.jsonBody ?? "";
-            return /tiene_dudas/.test(labelLead) && /interesado/.test(labelLead)
-                && /"cita_agendada",\s?"interesado"/.test(cita1)
-                && /"cita_agendada",\s?"interesado"/.test(cita2);
+            const direct = w.nodes.filter((node) => /\/labels\s*$/.test(String(node.parameters?.url ?? "")));
+            const body = (name) => String(nodo(w, name)?.parameters?.jsonBody ?? "");
+            const viaRuntime = (name) => /functions\/v1\/qualification-runtime-api$/.test(String(nodo(w, name)?.parameters?.url ?? ""))
+                && /action: 'apply_bot_labels'/.test(body(name)) && !/interesado/.test(body(name));
+            const matcher = nodo(w, "PIPELINE_STAGE_MATCHER").parameters.jsCode ?? "";
+            return direct.length === 0
+                && /ONE_LABEL_2026_12_08/.test(matcher) && !/labels_override/.test(matcher) && /label_intent: intent/.test(matcher)
+                && viaRuntime("label lead") && /\$json\.label_intent/.test(body("label lead"))
+                && ['label "Cita Agendada"1', 'label "CITA AGENDADA"', 'label "CITA AGENDADA" prueba']
+                    .every((name) => viaRuntime(name) && /intent: \{ kind: 'booked' \}/.test(body(name)))
+                && viaRuntime("label 'solicita_informacion'") && /intent: \{ kind: 'cancelled' \}/.test(body("label 'solicita_informacion'"))
+                && viaRuntime('Label "desinteesado"') && viaRuntime('Label "desinteesado"1');
         },
+        detalle: (w) => w.nodes.filter((node) => /\/labels\s*$/.test(String(node.parameters?.url ?? ""))).map((node) => node.name).join(" | "),
     },
     {
         id: "§42 auditoria de clasificacion SQL y estado de agendamiento",
         ambos: true,
-        porque: "DEFINICION_OPERATIVA_SQL_v2.0.md §5/§8 pide poder explicar y reconstruir cada clasificacion SQL. La compuerta 'sql classification gate' + 'log sql classification' insertan en public.lead_sql_classifications (incluido trigger_message_id, resuelto desde Variables.chatwoot_message_id); 'log appointment status' (scheduled) y 'log appointment status cancelled' insertan en public.lead_appointment_status_events. Sin esta regla, un PUT que pierda alguno de estos nodos deja de auditar en silencio (la conversacion sigue funcionando igual para el cliente, nada avisa).",
+        porque: "DEFINICION_OPERATIVA_SQL_v3.0.md §5/§8 pide poder explicar y reconstruir cada clasificacion SQL. La compuerta 'sql classification gate' + 'log sql classification' insertan en public.lead_sql_classifications (incluido trigger_message_id, resuelto desde Variables.chatwoot_message_id); 'log appointment status' (scheduled) y 'log appointment status cancelled' insertan en public.lead_appointment_status_events. Sin esta regla, un PUT que pierda alguno de estos nodos deja de auditar en silencio (la conversacion sigue funcionando igual para el cliente, nada avisa).",
         check: (w) => {
             const sqlLog = nodo(w, "log sql classification").parameters.query ?? "";
             const sqlLogReplacement = nodo(w, "log sql classification").parameters.options?.queryReplacement ?? "";
@@ -775,7 +782,7 @@ const REGLAS = [
     {
         id: "§43 appointment_status proposed y pending_data",
         ambos: true,
-        porque: "DEFINICION_OPERATIVA_SQL_v2.0.md §5 pide 7 estados de cita; scheduled/cancelled ya estaban (§42). 'appointment progress gate' + 'log appointment progress' cubren los otros dos que sí tienen señal automática (proposed = ya propuso fecha/hora, pending_data = ya esta entregando datos). completed/no_show quedan fuera a proposito: no hay forma automatica de saber si el cliente llego, se marcan a mano (migracion 20260825140000).",
+        porque: "DEFINICION_OPERATIVA_SQL_v3.0.md §5 pide 7 estados de cita; scheduled/cancelled ya estaban (§42). 'appointment progress gate' + 'log appointment progress' cubren los otros dos que sí tienen señal automática (proposed = ya propuso fecha/hora, pending_data = ya esta entregando datos). completed/no_show quedan fuera a proposito: no hay forma automatica de saber si el cliente llego, se marcan a mano (migracion 20260825140000).",
         check: (w) => {
             const query = nodo(w, "log appointment progress").parameters.query ?? "";
             return /lead_appointment_status_events/.test(query)
@@ -786,7 +793,7 @@ const REGLAS = [
     {
         id: "§44 eventos granulares por pregunta del arbol de calificacion",
         ambos: true,
-        porque: "DEFINICION_OPERATIVA_SQL_v2.0.md §8 pide auditar que pregunta filtro/descalifico a un lead. 'log qualifying answers' registra las 4 variables wired (producto_interes/necesidad_principal/volumen_o_frecuencia/rango_inversion) en public.lead_qualifying_answers, en el mismo punto donde 'save data1' ya confia en ellas (fan-out desde 'label \"CITA AGENDADA\"', sin tocar Resolve Business ni EXTRACT_CONFIRMATION_TEMPLATE). Ver migracion 20260825160000 para el alcance reducido explicito.",
+        porque: "DEFINICION_OPERATIVA_SQL_v3.0.md §8 pide auditar que pregunta filtro/descalifico a un lead. 'log qualifying answers' registra las 4 variables wired (producto_interes/necesidad_principal/volumen_o_frecuencia/rango_inversion) en public.lead_qualifying_answers, en el mismo punto donde 'save data1' ya confia en ellas (fan-out desde 'label \"CITA AGENDADA\"', sin tocar Resolve Business ni EXTRACT_CONFIRMATION_TEMPLATE). Ver migracion 20260825160000 para el alcance reducido explicito.",
         check: (w) => {
             const query = nodo(w, "log qualifying answers").parameters.query ?? "";
             const feedsBoth = (w.connections['label "CITA AGENDADA"']?.main?.[0] ?? []).map((e) => e.node);
@@ -826,7 +833,7 @@ const REGLAS = [
                 && /RUNTIME_TREE_BOUNDARY_2026_10_23/.test(build)
                 && /sanitizeIdentity/.test(parse)
                 && !/asistente virtual de/.test(reply) && /Soy el asistente de/.test(reply)
-                && /runtime_override: enforce/.test(matcher) && /labels_override/.test(nodo(w, "label lead").parameters.jsonBody ?? "")
+                && /runtime_override: enforce/.test(matcher) && /label_intent/.test(nodo(w, "label lead").parameters.jsonBody ?? "")
                 && /runtime_override/.test(doubts)
                 && /firstContact: !priorAssistant/.test(nodo(w, "QUALIFICATION_RUNTIME_ADVANCE").parameters.jsCode ?? "");
         },
@@ -834,7 +841,7 @@ const REGLAS = [
     {
         id: "§59 bienvenida del negocio y etiquetas coherentes para todos los negocios",
         ambos: true,
-        porque: "2026-10-14: la bienvenida determinista y las etiquetas por estado solo cubrían a los negocios con el motor en enforce. Ahora el primer mensaje de CUALQUIER negocio recibe su propia PLANTILLA_BIENVENIDA (leída del prompt publicado); cita_agendada solo la ponen los nodos que corren tras una reserva real (incluida la de prueba gratuita, que antes quedaba sin etiqueta); cancelar en citas vuelve a solicita_informacion; enviar una imagen o un enlace ya no etiqueta 'desinteesado' (con errata) borrando todo lo demás.",
+        porque: "2026-10-14: la bienvenida determinista y las etiquetas por estado solo cubrían a los negocios con el motor en enforce. Ahora el primer mensaje de CUALQUIER negocio recibe su propia PLANTILLA_BIENVENIDA (leída del prompt publicado); cita_agendada solo la ponen los nodos que corren tras una reserva real (incluida la de prueba gratuita, que antes quedaba sin etiqueta); cancelar baja la cita (§83); enviar una imagen o un enlace ya no etiqueta 'desinteesado' (con errata) borrando todo lo demás.",
         check: (w) => {
             const advance = nodo(w, "QUALIFICATION_RUNTIME_ADVANCE").parameters.jsCode ?? "";
             const reply = nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "";
@@ -844,7 +851,7 @@ const REGLAS = [
             // 2026-10-14: la bienvenida ya no va ante cualquier primer mensaje, solo ante una apertura sin tema.
             return /action: kind === 'about' \? 'welcome_answer' : 'welcome'/.test(advance)
                 && /PLANTILLA_BIENVENIDA/.test(reply) && /RENDER_PROMPT_FROM_DB/.test(reply)
-                && /if \(turnStage === 'cita_agendada'\) turnStage = 'interesado';/.test(matcher)
+                && /matcherStage === 'cita_agendada' \? 'interesado'/.test(matcher)
                 && trialTargets.includes('label "CITA AGENDADA" prueba')
                 && cancelTargets.includes("label 'solicita_informacion'")
                 && !/"desinteesado"/.test(nodo(w, 'Label "desinteesado"').parameters.jsonBody ?? "")
@@ -879,7 +886,7 @@ const REGLAS = [
     {
         id: "§61 auditoría del 15-oct: explicar la pregunta, LOPD una vez, agenda con resumen y spam",
         ambos: true,
-        porque: "2026-10-15 (N8N_WORKFLOW.md §61): no entender una pregunta filtro se explica (nunca «Otro» ni derivación); la LOPD sale una sola vez (tras el nombre o antes de la confirmación); antes de pedir datos hay una transición; la agenda muestra horarios legibles, resume y confirma antes de reservar; la confirmación avisa de revisar spam; cancelar conserva interesado.",
+        porque: "2026-10-15 (N8N_WORKFLOW.md §61): no entender una pregunta filtro se explica (nunca «Otro» ni derivación); la LOPD sale una sola vez (tras el nombre o antes de la confirmación); antes de pedir datos hay una transición; la agenda muestra horarios legibles, resume y confirma antes de reservar; la confirmación avisa de revisar spam; cancelar baja la cita del asistente a interesado (apply_bot_labels, §83).",
         check: (w) => {
             const reply = nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "";
             const build = nodo(w, "BOT_BUILD_REQUEST").parameters.jsCode ?? "";
@@ -889,12 +896,11 @@ const REGLAS = [
                 && /BOOKING_CONFIRMATION_2026_10_15/.test(parse) && /No es spam/.test(parse)
                 && /FIELD_ASK_DEDUPE_2026_10_16/.test(parse)
                 && /CANCEL_LIST_2026_10_19/.test(parse)
-                && /HANDOFF_SQL_2026_10_19/.test(nodo(w, "PIPELINE_STAGE_MATCHER").parameters.jsCode ?? "")
                 && /CANCEL_YES_2026_10_19/.test(nodo(w, "Which appointment do you want to delete?").parameters.jsCode ?? "")
                 && /SQL_AUDIT_FOLLOWS_LABELS_2026_10_19/.test(String(nodo(w, "log sql classification").parameters.options?.queryReplacement ?? ""))
                 && (!/Plataforma de la reunion/.test(nodo(w, "RESPONSE_CHUNKER_FINAL").parameters.jsCode ?? "")
                     || /CONFIRMATION_NOTICES_2026_10_16/.test(nodo(w, "RESPONSE_CHUNKER_FINAL").parameters.jsCode ?? ""))
-                && /CANCEL_KEEPS_INTERESADO/.test(String(nodo(w, "label 'solicita_informacion'").parameters.jsonBody ?? ""));
+                && /intent: \{ kind: 'cancelled' \}/.test(String(nodo(w, "label 'solicita_informacion'").parameters.jsonBody ?? ""));
         },
     },
     {
@@ -1031,7 +1037,9 @@ const REGLAS = [
         check: (w) => {
             const advance = nodo(w, "QUALIFICATION_RUNTIME_ADVANCE").parameters.jsCode ?? "";
             const reply = nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "";
-            return /'declined_interest', 'postponed', 'no_booking_to_manage'\]/.test(advance)
+            // Sin anclar en `]`: `directActions` crece (el parche de sede le sumó 'location_info' al final) y
+            // lo que esta regla cuida es que las tres acciones esten, no que cierren el arreglo.
+            return /'declined_interest', 'postponed', 'no_booking_to_manage'/.test(advance)
                 && advance.includes("!(BOOKING_CHANGE.test(value) && !KEEPS_BOOKING.test(value))")
                 && reply.includes("PLANTILLA_NO_INTERES") && /r\.action === 'postponed'/.test(reply)
                 && /r\.action === 'no_booking_to_manage'/.test(reply) && reply.includes("KIND_PREFIX")
@@ -1047,7 +1055,7 @@ const REGLAS = [
         porque: "2026-11-05 (mapa de la conversación): quien pedía una persona quedaba convencido de que solo le quedaba esperar, aunque decir «quiero agendar» lo retoma. El aviso lo dice solo si es cierto, y el modelo no puede contradecirlo.",
         check: (w) => {
             const reply = nodo(w, "QUALIFICATION_DIRECT_REPLY").parameters.jsCode ?? "";
-            return /r\.bookingAvailable === true/.test(reply) && /output = handoffText \+ resumeLine;/.test(reply)
+            return /r\.bookingAvailable === true/.test(reply) && /output = (?:handoffLopd \+ )?handoffText \+ resumeLine;/.test(reply)
                 && (nodo(w, "BOT_BUILD_REQUEST").parameters.jsCode ?? "").includes("runtime.bookingAvailable === true");
         },
     },

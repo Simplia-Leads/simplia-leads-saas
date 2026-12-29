@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Bot, CircleHelp, Clock3, LayoutDashboard, LogOut, Megaphone, Plug, Settings, ShieldAlert, UserRoundX } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { Bot, CircleHelp, Clock3, LayoutDashboard, LogOut, Megaphone, Plug, Settings, ShieldCheck, UserRoundX } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,6 +13,7 @@ import {
     SidebarHeader,
     SidebarInset,
     SidebarMenu,
+    SidebarMenuBadge,
     SidebarMenuButton,
     SidebarMenuItem,
     SidebarProvider,
@@ -20,7 +21,8 @@ import {
     SidebarTrigger,
 } from '@/components/ui/sidebar';
 import { useAuth } from '@/context/useAuth';
-import { canManageOrganization } from '@/domain/auth/permissions';
+import { canManageOrganization, isLeadAdminRole } from '@/domain/auth/permissions';
+import { useApprovalCounts } from '@/hooks/useApprovals';
 import { hasInternalCapability } from '@/domain/auth/internalPermissions';
 import { roleLabel } from '@/domain/auth/roleLabels';
 import { CustomerServiceNoticeBanner } from '@/features/provider-status/ui/CustomerServiceNoticeBanner';
@@ -28,9 +30,7 @@ import { UsageAlertsBanner } from '@/features/billing/ui/UsageAlertsBanner';
 import { PendingPaymentBanner } from '@/components/PendingPaymentBanner';
 import { SchedulingModeBanner } from '@/features/integrations/ui/SchedulingModeBanner';
 import { AssistantIncidentBanner } from '@/features/followup/components/AssistantIncidentBanner';
-import { ActingForMemberSelect } from '@/components/ActingForMemberSelect';
-import { getAdminViewTarget, setAdminViewTarget } from '@/lib/adminViewContext';
-import { setChatwootAccountId, setChatwootBaseUrl } from '@/lib/chatwootRuntimeConfig';
+import { AdminViewBanner } from '@/components/AdminViewBanner';
 import { BrandMonogram, BrandWordmark } from '@/shared/ui/brand';
 import {
     getCustomerNavItems,
@@ -40,9 +40,11 @@ import {
 
 const PAGE_TITLES: Record<string, string> = {
     '/': 'Dashboard',
+    '/aprobaciones': 'Aprobaciones',
     '/ayuda': 'Centro de Ayuda',
     '/ajustes': 'Ajustes',
     '/ajustes/cuenta': 'Ajustes · Cuenta',
+    '/ajustes/actividad': 'Ajustes · Actividad',
     '/ajustes/notificaciones': 'Ajustes · Notificaciones',
     '/ajustes/elegir-plan': 'Ajustes · Elegir plan',
     '/ajustes/facturacion': 'Ajustes · Facturación',
@@ -55,6 +57,7 @@ const PAGE_TITLES: Record<string, string> = {
 
 const NAV_ICONS: Record<CustomerNavItemId, typeof LayoutDashboard> = {
     dashboard: LayoutDashboard,
+    approvals: ShieldCheck,
     help: CircleHelp,
     settings: Settings,
     'sales-assistant': Bot,
@@ -64,29 +67,22 @@ const NAV_ICONS: Record<CustomerNavItemId, typeof LayoutDashboard> = {
 
 export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
     const { pathname } = useLocation();
-    const navigate = useNavigate();
     const { role, user, signOut, accessState, isAdminViewingAs, internalRoles } = useAuth();
     // Un platform_admin viendo un negocio ("Ver dashboard") debe ver el sidebar
     // completo tal cual lo vería ese negocio, sin importar que platform_admin no
     // sea company_owner/company_admin.
     const canManage = canManageOrganization(role) || isAdminViewingAs;
+    // Aprobaciones: administradores de leads (incluye al Administrador de proyecto) y Simplia en view-as.
+    const canApprove = isLeadAdminRole(role) || isAdminViewingAs;
+    const { counts: approvalCounts } = useApprovalCounts(canApprove);
     const trialActive = accessState?.status === 'trial_active';
-    const viewedOrganizationName = getAdminViewTarget()?.organizationName ?? 'este negocio';
     const pageTitle = PAGE_TITLES[pathname] ?? 'SimpliaLeads';
     const canPurgeContacts = isAdminViewingAs && (
         hasInternalCapability(internalRoles, 'manage_operations')
         || hasInternalCapability(internalRoles, 'manage_clients')
     );
 
-    const handleExitAdminView = () => {
-        setAdminViewTarget(null);
-        setChatwootAccountId(null);
-        setChatwootBaseUrl(null);
-        // `replace`: salir de la vista no deja la página del negocio en el historial, así que Atrás
-        // no devuelve a una ruta del cliente que ya no tiene negocio detrás.
-        navigate('/admin', { replace: true });
-    };
-    const navItems = getCustomerNavItems(canManage).map((item) => ({
+    const navItems = getCustomerNavItems(canManage, canApprove).map((item) => ({
         ...item,
         icon: NAV_ICONS[item.id],
     }));
@@ -126,6 +122,11 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
                                                 <span>{item.label}</span>
                                             </Link>
                                         </SidebarMenuButton>
+                                        {item.id === 'approvals' && (approvalCounts?.total ?? 0) > 0 ? (
+                                            <SidebarMenuBadge aria-label={`${approvalCounts?.total} solicitudes pendientes`}>
+                                                {approvalCounts && approvalCounts.total > 99 ? '99+' : approvalCounts?.total}
+                                            </SidebarMenuBadge>
+                                        ) : null}
                                     </SidebarMenuItem>
                                 ))}
                             </SidebarMenu>
@@ -178,19 +179,7 @@ export const CustomerAppShell = ({ children }: { children: ReactNode }) => {
                     <div className="h-5 w-px bg-border" />
                     <h1 className="truncate text-base font-bold text-[#071D4F]">{pageTitle}</h1>
                 </header>
-                {isAdminViewingAs && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-amber-50 px-4 py-2 text-sm text-amber-900 sm:px-6">
-                        <span className="flex items-center gap-2 font-medium">
-                            <ShieldAlert className="h-4 w-4 shrink-0" />
-                            Viendo la app de <strong>{viewedOrganizationName}</strong> como administrador de Simplia
-                        </span>
-                        {/* Lo que Simplia haga sobre un lead cuenta para un miembro del negocio (2026-12-01). */}
-                        <ActingForMemberSelect />
-                        <Button size="sm" variant="outline" onClick={handleExitAdminView}>
-                            Volver al portal
-                        </Button>
-                    </div>
-                )}
+                <AdminViewBanner />
                 {trialActive && accessState?.trialEndsAt && (
                     <div className="flex flex-col gap-3 border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                         <p className="flex items-center gap-2">

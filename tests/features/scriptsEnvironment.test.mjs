@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, relative, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 import createJiti from "jiti";
 
@@ -376,6 +376,8 @@ const ADOPTED = [
     "scripts/n8n_followup_campaigns_workflow.mjs",
     "scripts/n8n_set_wait_seconds.mjs",
     "scripts/n8n/environment-variant.mjs",
+    "scripts/qa/bot-conversation.mjs",
+    "scripts/qa/widget-multi-business-suite.mjs",
 ];
 
 test("ningún script nuevo trae fija una dirección de producción (la lista vieja solo se achica)", () => {
@@ -391,6 +393,17 @@ test("ningún script nuevo trae fija una dirección de producción (la lista vie
     assert.deepEqual(fixed, [], "ya no traen direcciones de producción: quítalos de scriptsEnvironment.baseline.json");
 });
 
+/**
+ * El arnés de QA se importa ANTES de mirar `--plan` (`run-bot-suite.mjs` lo hace al cargarse), y `--plan`
+ * es lo único permitido antes de una aprobación de costo, porque no toca la red. Si el entorno se
+ * resolviera al importar, `--plan` moriría pidiendo un `--env` que no necesita. Por eso es perezoso.
+ */
+test("importar el arnés de QA no exige --env", async () => {
+    const module = await import(pathToFileURL(join(ROOT, "scripts/qa/bot-conversation.mjs")).href);
+    assert.equal(typeof module.environment, "function", "el entorno se resuelve al usarlo, no al importar");
+    assert.equal(typeof module.turno, "function");
+});
+
 test("los scripts que adoptaron el entorno no están en la lista vieja", () => {
     const baseline = JSON.parse(readFileSync(BASELINE_FILE, "utf8")).files;
     for (const file of ADOPTED) assert.ok(!baseline.includes(file), file);
@@ -401,7 +414,8 @@ test("los scripts que adoptaron el entorno no están en la lista vieja", () => {
 test("los scripts de n8n resuelven el entorno y declaran si escriben", () => {
     for (const file of ADOPTED) {
         const text = readFileSync(join(ROOT, file), "utf8");
-        assert.match(text, /from "\.\.?\/(?:\.\.\/)?lib\/environment\.mjs"/, `${file} importa scripts/lib/environment.mjs`);
+        // Comillas simples o dobles: los scripts de qa/ usan simples.
+        assert.match(text, /from ["']\.\.?\/(?:\.\.\/)?lib\/environment\.mjs["']/, `${file} importa scripts/lib/environment.mjs`);
         assert.match(text, /resolveScriptEnvironment\(\{[^}]*writes:/, `${file} declara writes`);
         assert.doesNotMatch(text, /process\.env\.N8N_API_(?:KEY|TOKEN)/, `${file} no lee la llave de n8n por su cuenta`);
     }

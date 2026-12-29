@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, Check, ChevronDown, Plus } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, Lock, Plus } from "lucide-react";
 import { hasLeadFieldCondition, leadFieldExitRefId, leadFieldGeneralScope, leadFieldStorageKey } from "@/domain/bre/leadFieldConditions";
 import {
     exitRefsOfField,
@@ -10,6 +10,7 @@ import {
     teamFieldsForExit,
     type QualifyingExit,
 } from "@/domain/bre/qualifyingFlow";
+import { MEETING_REQUIRED_REASON, TEAM_OPTIONAL_NOTE } from "@/domain/bre/qualifyingEditor";
 import type { QualifyingTree } from "@/domain/bre/qualifyingTree";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -87,7 +88,9 @@ export const ExitLeadFieldsPanel = ({
         setDraft({ label: "", valueType: "text", required: false });
     };
 
-    const requiredPill = (field: LeadCaptureField) => (
+    // Hacia el equipo, correo y ciudad se piden o no; hacia la reunión van siempre y no se tocan.
+    const optionalToTeam = (field: LeadCaptureField) => toTeam && isMeetingRequiredLeadField(field.fieldKey, objective);
+    const requiredPill = (field: LeadCaptureField) => optionalToTeam(field) ? null : (
         <button
             type="button"
             aria-pressed={field.required}
@@ -125,6 +128,7 @@ export const ExitLeadFieldsPanel = ({
     const inherited = data ? data.varies.filter((field) => !isOnThisExit(field)) : [];
     const askedHere = toTeam ? teamFields : data ? [...data.general, ...data.route] : [];
     const extraCount = data?.route.length ?? 0;
+    const meetingLocked = objective === "meetings" ? fields.filter((field) => isMeetingRequiredLeadField(field.fieldKey, objective)) : [];
 
     return (
         <Collapsible open={open} onOpenChange={setOpen} className="rounded-2xl border border-emerald-200 bg-emerald-50/40">
@@ -143,7 +147,7 @@ export const ExitLeadFieldsPanel = ({
             </CollapsibleTrigger>
             <CollapsibleContent className="space-y-4 px-4 pb-4">
                 {toTeam ? (
-                    <fieldset className="space-y-2">
+                    <fieldset className="min-w-0 space-y-2">
                         <legend className="text-sm font-semibold text-[#071D4F]">¿Qué datos pide esta respuesta antes de avisar a tu equipo?</legend>
                         <p className="text-xs leading-5 text-muted-foreground">
                             Elige solo los que tu equipo necesita para este caso. Cada respuesta que pasa a tu equipo tiene su
@@ -156,16 +160,20 @@ export const ExitLeadFieldsPanel = ({
                                 return (
                                     <div key={leadFieldIdentity(field)} className={`flex min-h-12 items-center gap-3 rounded-xl border p-3 text-sm ${on ? "border-primary bg-primary/5" : "bg-white"}`}>
                                         <Checkbox id={id} checked={on} onCheckedChange={(checked) => toggleTeam(field, Boolean(checked))} />
-                                        <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer font-medium text-[#071D4F]">{fieldName(field)}</label>
+                                        <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer font-medium text-[#071D4F]">
+                                            {fieldName(field)}
+                                            {optionalToTeam(field) && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">Opcional</span>}
+                                        </label>
                                         {on && requiredPill(field)}
                                     </div>
                                 );
                             })}
                         </div>
+                        {objective === "meetings" && <p className="text-xs leading-5 text-muted-foreground">{TEAM_OPTIONAL_NOTE}</p>}
                         <Button type="button" variant="outline" className="min-h-11" onClick={() => setCreating(true)}>
                             <Plus className="mr-1 h-4 w-4" />Agregar otro dato
                         </Button>
-                        <p className="text-xs text-muted-foreground">«Obligatorio» u «Opcional» se aplica al dato en todas las respuestas donde lo pidas.</p>
+                        <p className="text-xs text-muted-foreground">«Obligatorio» u «Opcional» se aplica al dato en todas las respuestas donde lo pidas{objective === "meetings" ? ", menos correo y ciudad" : ""}.</p>
                     </fieldset>
                 ) : (
                     <>
@@ -180,7 +188,22 @@ export const ExitLeadFieldsPanel = ({
                             </div>
                             <p className="mt-1 text-sm text-[#071D4F]">{data?.general.length ? listNames(data.general).join(", ") : "Ninguno todavía"}</p>
                         </div>
-                        <fieldset className="space-y-2">
+                        {meetingLocked.length > 0 && (
+                            <div className="rounded-xl border bg-white p-3" role="group" aria-label="Datos que se piden siempre hacia la reunión">
+                                <p className="text-xs font-bold uppercase tracking-[0.08em] text-primary">Se piden siempre hacia la reunión</p>
+                                <ul className="mt-2 space-y-1.5">
+                                    {meetingLocked.map((field) => (
+                                        <li key={leadFieldIdentity(field)} className="flex items-center gap-2 text-sm font-medium text-[#071D4F]">
+                                            <Lock className="h-3.5 w-3.5 flex-none text-muted-foreground" aria-hidden />
+                                            {fieldName(field)}
+                                            <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-white">Obligatorio</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                                <p className="mt-2 text-xs text-muted-foreground">{MEETING_REQUIRED_REASON}</p>
+                            </div>
+                        )}
+                        <fieldset className="min-w-0 space-y-2">
                             <legend className="text-sm font-semibold text-[#071D4F]">Datos extra de esta ruta</legend>
                             {candidates.length === 0 && teamOnly.length === 0 && <p className="text-xs text-muted-foreground">Todos tus datos ya se piden en todas las rutas. Crea un dato propio si esta ruta necesita algo más.</p>}
                             <div className="grid gap-2 sm:grid-cols-2">

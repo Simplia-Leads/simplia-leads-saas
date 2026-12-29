@@ -1,5 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import { requireChatwootAccountId } from "@/lib/chatwootRuntimeConfig";
+import type { AdClickItem, AdClickListParams, AdClickListResult } from "@/domain/meta/adClickPicker";
+import { AD_CLICK_PAGE_SIZE } from "@/domain/meta/adClickPicker";
 import type {
     MetaCapiConfigResponse,
     MetaCapiErrorInfo,
@@ -198,6 +200,31 @@ export const metaCapiClient = {
         const payload = data as MetaAssignDatasetResult;
         if (!payload?.ok) throw new Error(payload?.error || "Meta no permitió asociar el conjunto.");
         return payload;
+    },
+
+    /**
+     * Clics de anuncio (`ctwa_clid`) de las conversaciones de WhatsApp del negocio, del más
+     * reciente al más antiguo, con la paginación y los filtros resueltos en el servidor.
+     */
+    async listAdClicks(params: AdClickListParams): Promise<AdClickListResult> {
+        const { data, error } = await supabase.functions.invoke("meta-capi", {
+            body: {
+                action: "list_ad_clicks",
+                accountId: requireChatwootAccountId(),
+                search: params.search.trim() || undefined,
+                sinceDays: params.sinceDays,
+                from: params.from || undefined,
+                to: params.to || undefined,
+                limit: AD_CLICK_PAGE_SIZE,
+                offset: (Math.max(1, params.page) - 1) * AD_CLICK_PAGE_SIZE,
+            },
+        });
+
+        if (error) await throwFunctionError(error);
+
+        const payload = data as { ok?: boolean; error?: string; total?: number; items?: AdClickItem[]; truncated?: boolean };
+        if (!payload?.ok) throw new Error(payload?.error || "No se pudieron consultar los clics de anuncio.");
+        return { total: Number(payload.total) || 0, items: payload.items ?? [], truncated: Boolean(payload.truncated) };
     },
 
     async sendEvent(params: SendMetaCapiEventParams) {

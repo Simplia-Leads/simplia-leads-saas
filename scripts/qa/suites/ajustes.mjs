@@ -62,7 +62,7 @@ export default [
 
             const antes = await obtenerAjustes(token);
             const ajustes = antes?.settings ?? {};
-            // Forma real de get_bot_settings: restrictions = { general, lopdpText }.
+            // Forma real de get_bot_settings: restrictions = { general }.
             const textoOriginal = String(ajustes?.restrictions?.general ?? "");
             const behaviorOriginal = ajustes?.behavior ?? {};
             const publicadaAntes = publicadaDe(await versiones(negocio.proyecto));

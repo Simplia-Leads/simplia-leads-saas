@@ -11,7 +11,7 @@ const {
 const {
     DEFAULT_REPORT_COLUMN_FIELDS,
     DEFAULT_CRITICAL_REPORT_PROFILE_CONFIG,
-} = jiti("../../src/features/reporting/domain/reportCatalog.ts");
+} = jiti("../../src/domain/report/reportCatalog.ts");
 
 // Las 10 etiquetas que ensureChatwootLabels aprovisiona en cada activación.
 const PROVISIONED_LABELS = [
@@ -137,7 +137,9 @@ const STORED_EVERYTHING_EMPTY = {
         ["seguimiento_humano"],
         "un lead con seguimiento_humano tiene que entrar a la Cola de Trabajo Diaria",
     );
-    assert.deepEqual(config.humanSalesQueueTags, ["cita_agendada", "cita_agendada_humano"]);
+    // Citas Agendadas solo lista lo que agendó el asistente (fase 6, 2026-12-15): la cita de una persona vive en
+    // el Historial. Un `[]` guardado cae a este estándar, no a «Sin estados configurados».
+    assert.deepEqual(config.humanSalesQueueTags, ["cita_agendada"]);
 
     // Calidad.
     assert.ok(config.scoreAppointmentLabels.length > 0, "scoreAppointmentLabels no puede quedar vacío");

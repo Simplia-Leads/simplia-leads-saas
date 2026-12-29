@@ -20,9 +20,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
+import { StepUpDialog } from "@/features/admin/ui/security/StepUpDialog";
 import { adminCreateDiscount, adminUpdateDiscount, listDiscounts } from "@/infrastructure/supabase/AdminPortalClient";
-import type { AdminDiscountRow, DiscountAppliesTo, DiscountType } from "@/features/admin/model/types";
+import type { AdminDiscountRow, DiscountAppliesTo, DiscountType } from "@/domain/admin/types";
 import { DISCOUNT_APPLIES_TO_LABELS, DISCOUNT_TYPE_LABELS } from "@/features/admin/model/statusLabels";
 
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });

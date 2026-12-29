@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import type { MemberIdentityVersion } from '@/domain/team/memberIdentity';
 
 /**
  * Cliente de "Mis acciones" (/ajustes/actividad) — auditoría de negocio,
@@ -27,15 +28,20 @@ const PAGE_SIZE_DEFAULT = 50;
 
 export async function listMyOrganizationActions(
     organizationId: string,
-    params?: { limit?: number; offset?: number },
+    /** `actions`: solo esas acciones (un tema de Ajustes → Actividad); sin ella, todas. */
+    params?: { limit?: number; offset?: number; actions?: readonly string[] },
 ): Promise<{ events: OrganizationActionLogRow[]; total: number }> {
     const limit = params?.limit ?? PAGE_SIZE_DEFAULT;
     const offset = params?.offset ?? 0;
-    const { data, error, count } = await supabase
+    let query = supabase
         .from('organization_action_log')
         .select('id, actor_user_id, actor_role, on_behalf_of_user_id, source, action, resource_type, resource_id, previous_value, new_value, result, created_at', { count: 'exact' })
-        .eq('organization_id', organizationId)
+        .eq('organization_id', organizationId);
+    if (params?.actions?.length) query = query.in('action', [...params.actions]);
+    const { data, error, count } = await query
         .order('created_at', { ascending: false })
+        // Varias acciones de una misma transacción comparten `created_at`: el id desempata entre páginas.
+        .order('id', { ascending: false })
         .range(offset, offset + limit - 1);
     if (error) throw new Error(error.message);
     return { events: (data ?? []) as OrganizationActionLogRow[], total: count ?? 0 };
@@ -84,4 +90,28 @@ export async function listOrganizationMemberNames(organizationId: string): Promi
             groupId: row.group_id ?? null,
             groupName: row.group_name ?? null,
         }));
+}
+
+/**
+ * La historia del nombre y el correo del equipo (migración 20261223120000), para que cada fila de Actividad diga
+ * quién era la persona en ese momento (decisión del dueño, 2026-12-22). `validFrom` nulo = «desde siempre».
+ */
+export async function listOrganizationMemberIdentityHistory(organizationId: string): Promise<MemberIdentityVersion[]> {
+    const { data, error } = await supabase.rpc('organization_member_identity_history', {
+        p_organization_id: organizationId,
+    });
+    if (error) throw new Error(error.message);
+    return ((data ?? []) as Array<{
+        user_id: string;
+        display_name: string | null;
+        email: string | null;
+        valid_from: string | null;
+        valid_to: string | null;
+    }>).map((row) => ({
+        userId: row.user_id,
+        displayName: row.display_name,
+        email: row.email,
+        validFrom: row.valid_from,
+        validTo: row.valid_to,
+    }));
 }

@@ -19,7 +19,7 @@ import {
     type BillingCollectionCase,
 } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
 import type { AdminPaymentListItem, PaymentIntentStatus } from "@/features/payments-onboarding/model/types";
-import type { AdminBillingPeriodRow, BillingPeriodPaymentStatus, InvoiceRow, OrgFilter } from "@/features/admin/model/types";
+import type { AdminBillingPeriodRow, BillingPeriodPaymentStatus, InvoiceRow, OrgFilter } from "@/domain/admin/types";
 import {
     BILLING_PERIOD_PAYMENT_STATUS_LABELS,
     PAYMENT_INTENT_STATUS_LABELS,

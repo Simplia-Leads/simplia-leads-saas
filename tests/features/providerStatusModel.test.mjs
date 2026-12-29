@@ -17,7 +17,7 @@ const {
     isProviderStatusStale,
     PROVIDER_STATUS_LABELS,
     sortProviderIncidents,
-} = jiti("../../src/features/provider-status/model/types.ts");
+} = jiti("../../src/domain/ops/providerStatus.ts");
 
 const fixture = JSON.parse(readFileSync(
     new URL("../fixtures/chatwoot-status-degraded-2026-07-29.json", import.meta.url),

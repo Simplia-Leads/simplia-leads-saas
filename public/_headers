@@ -1,0 +1,15 @@
+#  Cabeceras de toda respuesta del Worker de assets (producción y pruebas).
+#
+#  Cloudflare Workers Static Assets lee este archivo desde la raíz del directorio publicado, así que Vite lo copia de
+#  `public/` a `dist/` y a `dist-staging/` sin configuración extra.
+#
+#  **Esto no sustituye a «Always Use HTTPS» de la zona** (docs/operacion/MIGRACION_DOMINIO_SIMPLIALEADS.md): HSTS solo
+#  protege a partir de la segunda visita, porque el navegador tiene que haber recibido la cabecera por HTTPS al menos
+#  una vez. La primera visita a `http://` la tiene que redirigir Cloudflare.
+#
+#  Sin `preload`, a propósito: entrar a la lista precargada de los navegadores es, en la práctica, irreversible, y
+#  dejaría fuera para siempre cualquier subdominio de simplialeads.com que algún día tuviera que servirse por HTTP.
+/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

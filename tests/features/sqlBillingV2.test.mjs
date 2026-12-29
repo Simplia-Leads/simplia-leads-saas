@@ -1,5 +1,5 @@
 /**
- * SQL calificado v2 (migración 20261208110000, docs/ajustes/DEFINICION_OPERATIVA_SQL_v2.0.md).
+ * SQL calificado v2 (migración 20261208110000, docs/ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md).
  *
  * Lo que se protege:
  *   1. Un SQL es cada cita del asistente posterior al corte (billing_settings.sql_rule), una fila por cita.
@@ -54,6 +54,9 @@ test("la medición vigente cobra cada cita del asistente desde el corte", () => 
     assert.match(body, /from public\.scheduled_appointments a/);
     assert.match(body, /a\.created_at >= v_effective/);
     assert.match(body, /'bot_booking', r\.id, v_evidence/);
+    // SQL v3 (2026-12-21): la cita solo cobra hasta la fecha global en que entró a regir la v3. Sin este tope, la
+    // cita y la salida de las preguntas cobrarían las dos y el mismo caso se cobraría dos veces.
+    assert.match(body, /a\.created_at < coalesce\(public\.qualified_sql_v3_effective_at\(\), 'infinity'::timestamptz\)/);
     // La regla anterior solo termina de medir lo que pasó antes del corte.
     assert.match(body, /where e\.occurred_at < v_effective/);
     assert.doesNotMatch(body, /qualification_billing_events|qualification_billing_cutovers/);
@@ -125,7 +128,7 @@ test("el dominio explica cada decisión y resume lo que cuenta", () => {
     };
     const billed = parseSqlEvidenceRow(base);
     assert.equal(billed.conversationId, 42);
-    assert.equal(sqlEvidenceDecisionLabel("billed"), "Cuenta como SQL");
+    assert.equal(sqlEvidenceDecisionLabel("billed"), "Cuenta (cita del asistente)");
     assert.match(sqlEvidenceExplanation(billed), /cuenta igual/, "cancelar después no devuelve el SQL");
     assert.equal(billed.labelTimeline.length, 1);
     assert.equal(describeLabelSet(billed.labelTimeline[0].after), "cita agendada");
@@ -138,5 +141,5 @@ test("el dominio explica cada decisión y resume lo que cuenta", () => {
     assert.match(sqlEvidenceExplanation(legacy), /regla anterior/);
     assert.equal(parseSqlEvidenceRow({ ...base, decision: "otra" }), null, "una decisión desconocida no se pinta");
     assert.deepEqual(summarizeSqlEvidence([billed, rescheduled, counted, legacy]),
-        { counted: 2, bookings: 1, legacy: 1, notCounted: 2 });
+        { counted: 2, qualified: 0, bookings: 1, legacy: 1, notCounted: 2 });
 });

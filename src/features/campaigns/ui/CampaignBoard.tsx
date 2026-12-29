@@ -116,7 +116,10 @@ const CampaignCard = ({ campaign, stats, template, emailTemplate, locked, action
     const [confirm, setConfirm] = useState<CampaignLifecycleAction | null>(null);
     const processed = stats.sent + stats.failed + stats.skipped;
     const deleted = Boolean(campaign.deletedAt);
-    const can = (action: Parameters<typeof canApplyCampaignAction>[1]) => !deleted && !locked && canApplyCampaignAction(campaign.status, action);
+    // Una plantilla enviada desde la conversación es el registro de un envío ya hecho y de su costo: solo se mira.
+    const fromConversation = campaign.origin === 'conversation';
+    const can = (action: Parameters<typeof canApplyCampaignAction>[1]) =>
+        !deleted && !locked && !fromConversation && canApplyCampaignAction(campaign.status, action);
     const run = (action: CampaignLifecycleAction) => actions.lifecycle.mutate({ campaignId: campaign.id, action });
     const ask = (action: CampaignLifecycleAction) => (CONFIRM_COPY[action] ? setConfirm(action) : run(action));
     const templateBlocked = campaign.kind === 'template' && template && template.status !== 'APPROVED' && campaign.status === 'sending';
@@ -128,6 +131,7 @@ const CampaignCard = ({ campaign, stats, template, emailTemplate, locked, action
                     <div className="min-w-0">
                         <p className="truncate font-semibold text-[#071D4F]">{campaign.name}</p>
                         <p className="text-xs text-muted-foreground">
+                            {fromConversation ? 'Desde una conversación · ' : ''}
                             {CAMPAIGN_KIND_LABELS[campaign.kind]} · {isEmail && campaign.audienceSource === 'conversations'
                                 ? 'Leads del dashboard'
                                 : CAMPAIGN_AUDIENCE_LABELS[campaign.audienceSource]}
@@ -158,9 +162,11 @@ const CampaignCard = ({ campaign, stats, template, emailTemplate, locked, action
                 <p className="text-xs text-muted-foreground">
                     {campaign.status === 'scheduled' && campaign.scheduledAt && `Empieza ${formatDateTime(campaign.scheduledAt)} · `}
                     {!isEmail && campaign.status === 'sending' && stats.nextBatchAt && `Próxima tanda ${formatDateTime(stats.nextBatchAt)} · `}
-                    {isEmail
-                        ? 'Sale desde el correo de tu negocio, al ritmo y con el cupo diario de tu cuenta'
-                        : `Tandas de ${campaign.batchSize} cada ${campaign.batchIntervalMinutes} min`} · creada {formatDateTime(campaign.createdAt)}
+                    {fromConversation
+                        ? 'Plantilla enviada a un solo cliente desde su conversación, con la ventana de 24 h cerrada'
+                        : isEmail
+                            ? 'Sale desde el correo de tu negocio, al ritmo y con el cupo diario de tu cuenta'
+                            : `Tandas de ${campaign.batchSize} cada ${campaign.batchIntervalMinutes} min`} · creada {formatDateTime(campaign.createdAt)}
                 </p>
                 {templateBlocked && (
                     <p className="text-xs text-destructive">La plantilla dejó de estar aprobada: la campaña está detenida hasta que Meta la apruebe.</p>

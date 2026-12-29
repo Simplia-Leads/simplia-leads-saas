@@ -44,7 +44,7 @@ export const PendingPaymentBanner = () => {
                 <CalendarClock className="h-4 w-4 shrink-0" />
                 {banner.text}
             </span>
-            <Link to="/ajustes/facturacion" className="whitespace-nowrap text-sm font-semibold underline underline-offset-2">
+            <Link to="/ajustes/facturacion?modulo=pagos" className="whitespace-nowrap text-sm font-semibold underline underline-offset-2">
                 {banner.action}
             </Link>
         </div>

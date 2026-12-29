@@ -130,9 +130,8 @@ export async function saveLeadPaymentSettings(
  * que cualquier guardado en Ajustes → Bot, así que el negocio debe ir ahí a
  * revisar el diff y presionar "Publicar" antes de que el bot en vivo cambie.
  *
- * Es determinístico (sin IA) salvo que el negocio ADEMÁS tenga sedes con
- * geoenriquecimiento pendiente desde Ajustes → Sedes — eso sí usa la propia
- * clave `openai_api_key_app` del negocio (SL-PMO-010), nunca la de Simplia.
+ * Es determinístico: no llama a ningún modelo (la IA de zonas por sede, que era
+ * el único camino con costo, se eliminó el 2026-12-20).
  */
 export async function regenerateBotPrompt(): Promise<{ changedBlocks: string[]; warnings: string[] }> {
   return invokeAuthenticatedFunction("onboarding-bre-api", { action: "regenerate_bot_settings" });

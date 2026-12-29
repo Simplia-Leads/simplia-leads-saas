@@ -3,8 +3,8 @@
 | Campo | Valor |
 |---|---|
 | Código documental | SL-PMO-004 |
-| Versión | 1.0 |
-| Fecha | 2026-07-20 |
+| Versión | 1.1 |
+| Fecha | 2026-12-29 |
 | Estado | Guía operativa (runbook) |
 | Propietario | Tecnología |
 | Audiencia | Tecnología / quien opere el despliegue |
@@ -82,7 +82,7 @@ Este es el paso que **quita la concesión de seguridad** y deja el cobro seguro 
 - Enrutar las llamadas a PayPhone (`Prepare`/`Confirm`) **a través del proxy**, de modo que el **servidor** vuelva a **verificar cada pago** en vez de confiar en el navegador.
 - A partir de ahí, la Cajita client-side deja de ser necesaria como mecanismo de confianza (puede seguir como UI, pero el Confirm autoritativo lo hace el servidor vía proxy).
 
-> **Sin este paso 4**, el cobro con tarjeta en producción sigue siendo "modo Cajita con concesión": funciona, pero hay que revisar cada pago a mano (SL-PMO-003 §5.3/§7-bis).
+> **Sin este paso 4**, si el servidor no logra confirmar un pago con PayPhone, el pago queda «En verificación» y Simplia lo revisa a mano en `/admin`. Desde el 2026-12-29 ya no se aprueba con lo que dice el navegador (`docs/payments-qa/PAGOS_CON_TARJETA_QUE_FALLAN.md` §5).
 
 ### Paso 5 — Smoke test (prueba de humo con dinero real)
 1. Hacer **un** pago real con **tarjeta propia y monto bajo** en `<dominio>/checkout`.

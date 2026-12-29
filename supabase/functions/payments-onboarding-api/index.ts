@@ -4,17 +4,14 @@ import type { Database, Json } from "../_shared/database.types.ts";
 import { paymentConfirmationTemplate, renderBillingTransactionalEmail, renderInitialPaymentReceiptEmail, renderInvoiceAvailableEmail, renderOneTimeChargeEmail } from "../_shared/billing-emails.ts";
 import { sendAuditedBillingEmail } from "../_shared/audited-billing-email.ts";
 import { hasEmailCredentials, renderSimpliaEmail, sendSimpliaEmail } from "../_shared/ses-email.ts";
-import { normalizeAntiAbuseEmail, isDisposableEmailDomain } from "../_shared/anti-abuse-email.ts";
-import { trialEmailFingerprint } from "../_shared/trial-identity.ts";
-import { evaluateTrialRegistrationGate } from "../_shared/trial-registration-gate.ts";
 import { resolveClientIp } from "../_shared/client-ip.ts";
-import { verifyTurnstileToken } from "../_shared/turnstile.ts";
 import { splitIvaFromTotal as sharedSplitIvaFromTotal } from "../_shared/billing-math.ts";
 import { isValidTaxIdShape } from "../_shared/tax-id.ts";
 import { buildInvoiceViewModel } from "../_shared/invoice-model.ts";
 import { renderInvoicePdf } from "../_shared/pdf/invoicePdf.ts";
 import { verifyServiceCaller } from "../_shared/service-caller.ts";
 import { TERMS_ACCEPTANCE_CHECKBOX_TEXT } from "../_shared/terms-acceptance.ts";
+import { ticketDueDates } from "../_shared/support-sla.ts";
 import { requireCapabilityForAction, resolveEffectiveCapabilities } from "../_shared/internal-auth.ts";
 import type { InternalCapability } from "../_shared/internal-permissions.ts";
 import { requireVerifiedStepUp } from "../_shared/step-up.ts";
@@ -46,6 +43,24 @@ import { sellerFromSnapshot } from "../_shared/invoice-seller.ts";
 import { resolveIncludedLeads, resolveRecurringDiscount } from "../_shared/recurring-discount.ts";
 import { resolveAppBaseUrl } from "../_shared/environment.ts";
 import { supabaseServiceKey, supabasePublicKey } from "../_shared/supabase-keys.ts";
+import { cleanText, lowerText, toJson, asNumber, sha256Hex, randomToken, getSettings, getActiveTerms } from "./common.ts";
+import type { SupabaseClient, UnknownRecord } from "./common.ts";
+import { getTrialOffer, createTrialRegistration } from "./trial-registration.ts";
+import {
+    CHECKOUT_CARD_ALERT_COPY,
+    MEMBER_CARD_ALERT_COPY,
+    assertNoCheckoutPaymentInReview,
+    checkoutDtoForReturn,
+    checkoutPaidByAnotherPayment,
+    checkoutReviewEmailCopy,
+    otherApprovedCheckoutPayment,
+    releaseCardForTransfer,
+    reportLateCheckoutDecline,
+    paymentSourceLabel,
+    settleCheckoutCardPayment,
+    type CardAlertParams,
+    type CheckoutCardDeps,
+} from "./checkout-card.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -53,8 +68,6 @@ const corsHeaders = {
     "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-type SupabaseClient = ReturnType<typeof createClient<Database>>;
-type UnknownRecord = Record<string, unknown>;
 type CheckoutRow = Database["public"]["Tables"]["checkout_intents"]["Row"];
 type PaymentIntentRow = Database["public"]["Tables"]["payment_intents"]["Row"];
 type CollectionCaseUpdate = Database["public"]["Tables"]["billing_collection_cases"]["Update"];
@@ -147,6 +160,7 @@ const MEMBER_ACTIONS = new Set([
     "prepare_member_payphone_cajita",
     "confirm_member_payphone_cajita",
     "list_my_invoices",
+    "submit_sql_objection",
     "get_my_invoice",
     "get_my_invoice_pdf",
 ]);
@@ -184,13 +198,6 @@ const errorMessage = (error: unknown) => {
     }
 };
 
-const cleanText = (value: unknown) => String(value ?? "").trim();
-const lowerText = (value: unknown) => cleanText(value).toLowerCase();
-const toJson = (value: unknown): Json => JSON.parse(JSON.stringify(value ?? null)) as Json;
-const asNumber = (value: unknown, fallback = 0) => {
-    const numeric = Number(value);
-    return Number.isFinite(numeric) ? numeric : fallback;
-};
 const money = (value: number) => Math.round(value * 100) / 100;
 // La app de este entorno (_shared/environment.ts). El origen del navegador ya
 // no decide a dónde vuelve PayPhone: en pruebas tiene que ser la app de pruebas.
@@ -201,17 +208,6 @@ const serviceClient = (): SupabaseClient => {
     const key = supabaseServiceKey();
     if (!url || !key) throw new Error("SUPABASE_URL y la llave de servicio son obligatorios.");
     return createClient(url, key, { auth: { persistSession: false } });
-};
-
-const sha256Hex = async (value: string) => {
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-    return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
-};
-
-const randomToken = () => {
-    const bytes = new Uint8Array(32);
-    crypto.getRandomValues(bytes);
-    return Array.from(bytes).map((byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
 const paymentReference = () => {
@@ -329,12 +325,6 @@ const hasValidProofMagic = (bytes: Uint8Array, contentType: string) => {
     return false;
 };
 
-const getSettings = async (supabase: SupabaseClient, keys: string[]) => {
-    const { data, error } = await supabase.from("billing_settings").select("key,value").in("key", keys);
-    if (error) throw new Error(error.message);
-    return new Map((data ?? []).map((row: UnknownRecord) => [cleanText(row.key), row.value]));
-};
-
 const mapBankAccount = (row: UnknownRecord) => ({
     id: cleanText(row.id),
     country_code: cleanText(row.country_code),
@@ -363,21 +353,6 @@ const getActiveBankAccounts = async (supabase: SupabaseClient) => {
         .order("bank_name", { ascending: true });
     if (error) throw new Error(error.message);
     return ((data ?? []) as UnknownRecord[]).map(mapBankAccount);
-};
-
-const getActiveTerms = async (supabase: SupabaseClient, code?: string) => {
-    let query = supabase
-        .from("terms_documents")
-        .select("id, code, version, title, content_md, effective_at")
-        .eq("status", "active");
-    if (code) query = query.eq("code", code);
-    const { data, error } = await query
-        .order("effective_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-    if (error) throw new Error(error.message);
-    if (!data) throw new Error("No existe un documento activo de Términos y Condiciones.");
-    return data as UnknownRecord;
 };
 
 // FUNDADOR100 (docs/admin/CODIGOS_DESCUENTO_INTERNOS.md) tiene su propio contrato —
@@ -524,6 +499,7 @@ const resolveAdminNotificationEmails = async (supabase: SupabaseClient) => {
     return Array.from(new Set(configured));
 };
 
+
 const sendInternalPaymentAlert = async (params: {
     supabase: SupabaseClient;
     req?: Request;
@@ -581,6 +557,7 @@ const sendInternalPaymentAlert = async (params: {
             paragraphsHtml: [
                 `<strong>${cleanText(params.businessName) || "Negocio sin nombre"}</strong> ${isConfirmed ? "tiene un pago confirmado" : "envió un comprobante para revisión"} por <strong>${amount}</strong>.`,
                 `Origen: <strong>${originLabel[params.origin]}</strong>. Medio: <strong>${providerLabel}</strong>.`,
+                isConfirmed ? paymentSourceLabel(cleanText(params.source)) : "",
                 params.source ? `Fuente: <strong>${cleanText(params.source)}</strong>.` : "",
                 ...references,
             ].filter(Boolean),
@@ -826,238 +803,6 @@ const buildCheckoutDto = async (supabase: SupabaseClient, checkout: UnknownRecor
         bankAccount: bankAccounts[0] ?? fallbackBankAccount,
         bankAccounts,
         paymentProvider: settings.get("active_payment_provider") ?? null,
-    };
-};
-
-const getTrialOffer = async (supabase: SupabaseClient) => {
-    const [settings, terms] = await Promise.all([
-        getSettings(supabase, ["free_trial"]),
-        getActiveTerms(supabase, "SL-LEGAL-TRIAL"),
-    ]);
-    const freeTrial = (settings.get("free_trial") ?? {}) as UnknownRecord;
-    return {
-        ok: true,
-        enabled: freeTrial.enabled === true && freeTrial.legal_version_approved === true,
-        legalApprovalPending: freeTrial.legal_version_approved !== true,
-        onboardingHours: asNumber(freeTrial.onboarding_hours, 168),
-        trialHours: asNumber(freeTrial.trial_hours, 120),
-        paymentGraceHours: asNumber(freeTrial.payment_grace_hours, 25),
-        unconfirmedRegistrationHours: asNumber(freeTrial.unconfirmed_registration_hours, 24),
-        terms,
-    };
-};
-
-const createTrialRegistration = async (
-    supabase: SupabaseClient,
-    req: Request,
-    body: UnknownRecord,
-) => {
-    const businessName = cleanText(body.businessName);
-    // The RAW typed address — this is what the person will actually log in
-    // with, and what handle_new_user matches auth.users.email against
-    // (lower(new.email) <> lower(trial_request.admin_email)). It must NEVER
-    // be the anti-abuse-normalized form, or a Gmail signup would silently get
-    // a different account email than what the person typed.
-    const adminEmail = lowerText(body.adminEmail);
-    const termsDocumentId = cleanText(body.termsDocumentId);
-    const turnstileToken = cleanText(body.turnstileToken);
-    const clientIp = resolveClientIp(req);
-    const userAgent = req.headers.get("user-agent") || null;
-
-    let emailFingerprint = "";
-    let emailDomain = "";
-
-    // Every attempt is logged — accepted or not — because the abuse pattern
-    // this defends against is "try 40 emails from one IP", and only a full
-    // attempt log (not the historically success-only trial_registration_
-    // requests table) can back an IP rate limit against that.
-    const recordAttempt = async (outcome: string, details: UnknownRecord = {}) => {
-        try {
-            await supabase.from("trial_registration_attempts").insert({
-                ip_address: clientIp,
-                email_fingerprint: emailFingerprint || null,
-                email_domain: emailDomain || null,
-                outcome,
-                user_agent: userAgent,
-                details: toJson(details),
-            });
-        } catch (logError) {
-            console.error("No se pudo registrar el intento de prueba gratuita:", logError);
-        }
-    };
-
-    if (businessName.length < 2) {
-        await recordAttempt("invalid_input", { reason: "business_name" });
-        throw new Error("Nombre del negocio obligatorio.");
-    }
-
-    const normalizedEmail = normalizeAntiAbuseEmail(adminEmail);
-    if (!normalizedEmail) {
-        await recordAttempt("invalid_input", { reason: "email" });
-        throw new Error("Correo inválido.");
-    }
-    emailDomain = normalizedEmail.originalDomain;
-
-    if (!termsDocumentId) {
-        await recordAttempt("invalid_input", { reason: "terms" });
-        throw new Error("Debes aceptar los términos y la política de privacidad.");
-    }
-
-    const [offer, terms, registeredResult, blocklistSettings, quotaResult] = await Promise.all([
-        getSettings(supabase, ["free_trial"]),
-        getActiveTerms(supabase, "SL-LEGAL-TRIAL"),
-        supabase.rpc("is_registered_auth_email", { p_email: adminEmail }),
-        getSettings(supabase, ["trial_email_blocklist"]),
-        supabase.rpc("trial_registration_ip_quota", { p_ip: clientIp ?? "" }),
-    ]);
-    const config = (offer.get("free_trial") ?? {}) as UnknownRecord;
-    if (config.enabled !== true || config.legal_version_approved !== true) {
-        await recordAttempt("disabled");
-        throw Object.assign(new Error("Las nuevas pruebas gratuitas todavía no están habilitadas."), { status: 503 });
-    }
-    if (cleanText(terms.id) !== termsDocumentId) {
-        await recordAttempt("invalid_input", { reason: "terms_version" });
-        throw new Error("La versión legal aceptada ya no está vigente. Recarga la página.");
-    }
-    if (registeredResult.error) throw new Error(registeredResult.error.message);
-    if (registeredResult.data) {
-        await recordAttempt("email_exists");
-        throw Object.assign(
-            new Error("Este correo ya tiene una cuenta. Inicia sesión o recupera tu contraseña."),
-            { status: 409, code: "email_exists" },
-        );
-    }
-
-    emailFingerprint = await trialEmailFingerprint(normalizedEmail.normalized);
-
-    const { data: identity, error: identityError } = await supabase
-        .from("trial_identity_registry")
-        .select("id,state,organization_id,metadata")
-        .eq("email_fingerprint", emailFingerprint)
-        .maybeSingle();
-    if (identityError) throw new Error(identityError.message);
-    const existingIdentity = identity as UnknownRecord | null;
-    const existingMetadata = (existingIdentity?.metadata ?? {}) as UnknownRecord;
-    const adminOverrideAvailable =
-        cleanText(existingIdentity?.state) === "admin_reactivated" &&
-        existingMetadata.allow_next_registration === true &&
-        !cleanText(existingIdentity?.organization_id);
-    const alreadyReserved = Boolean(
-        existingIdentity &&
-        !adminOverrideAvailable &&
-        (
-            cleanText(existingIdentity.organization_id) ||
-            ["consumed", "blocked", "admin_reactivated"].includes(cleanText(existingIdentity.state))
-        ),
-    );
-
-    const blocklistConfig = (blocklistSettings.get("trial_email_blocklist") ?? {}) as UnknownRecord;
-    const domainBlocked = blocklistConfig.enabled === true && isDisposableEmailDomain(normalizedEmail.originalDomain, {
-        blocked: Array.isArray(blocklistConfig.blocked_domains) ? blocklistConfig.blocked_domains as string[] : [],
-        allowed: Array.isArray(blocklistConfig.allowed_domains) ? blocklistConfig.allowed_domains as string[] : [],
-        blockSubdomains: blocklistConfig.block_subdomains !== false,
-    });
-
-    if (quotaResult.error) throw new Error(quotaResult.error.message);
-    const quota = (quotaResult.data ?? {}) as UnknownRecord;
-
-    const turnstileRequired = config.turnstile_required === true;
-    const turnstileVerified = turnstileRequired
-        ? await verifyTurnstileToken({ token: turnstileToken, remoteIp: clientIp, action: "trial_signup" })
-        : Boolean(turnstileToken); // informational only while the flag is off — never blocks
-
-    const gate = evaluateTrialRegistrationGate(
-        {
-            alreadyReserved,
-            domainBlocked,
-            ipAttemptsLastHour: asNumber(quota.lastHour, 0),
-            ipAttemptsLastDay: asNumber(quota.lastDay, 0),
-            turnstileVerified,
-        },
-        {
-            turnstileRequired,
-            ipMaxPerHour: asNumber(config.ip_max_per_hour, 3),
-            ipMaxPerDay: asNumber(config.ip_max_per_day, 5),
-        },
-    );
-    if (!gate.allowed) {
-        await recordAttempt(gate.outcome);
-        const status = gate.outcome === "ip_rate_limited" ? 429 : gate.outcome === "turnstile_failed" ? 403 : 409;
-        throw Object.assign(new Error(gate.message), { status, code: gate.outcome });
-    }
-
-    if (!existingIdentity) {
-        const { error: reserveError } = await supabase.from("trial_identity_registry").insert({
-            email_fingerprint: emailFingerprint,
-            state: "reserved",
-            last_outcome: "registration_requested",
-            metadata: { pii_stored: false },
-        });
-        if (reserveError) {
-            if (reserveError.code === "23505") {
-                await recordAttempt("already_reserved");
-                throw Object.assign(
-                    new Error("Este correo ya reservó una prueba. Contacta a Simplia si necesitas ayuda."),
-                    { status: 409, code: "trial_already_reserved" },
-                );
-            }
-            throw new Error(reserveError.message);
-        }
-    } else if (adminOverrideAvailable) {
-        const { error: consumeOverrideError } = await supabase
-            .from("trial_identity_registry")
-            .update({
-                state: "reserved",
-                organization_id: null,
-                last_outcome: "admin_override_registration_requested",
-                metadata: { ...existingMetadata, allow_next_registration: false, pii_stored: false },
-            })
-            .eq("id", cleanText(existingIdentity.id));
-        if (consumeOverrideError) throw new Error(consumeOverrideError.message);
-        await supabase
-            .from("trial_registration_requests")
-            .update({ status: "revoked" })
-            .eq("email_fingerprint", emailFingerprint)
-            .eq("status", "pending");
-    }
-
-    const token = randomToken();
-    const tokenHash = await sha256Hex(token);
-    const hours = Math.max(1, asNumber(config.unconfirmed_registration_hours, 24));
-    const expiresAt = new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
-    const { data: registration, error: registrationError } = await supabase
-        .from("trial_registration_requests")
-        .insert({
-            token_hash: tokenHash,
-            business_name: businessName,
-            admin_email: adminEmail,
-            email_fingerprint: emailFingerprint,
-            terms_document_id: termsDocumentId,
-            expires_at: expiresAt,
-            ip_address: clientIp,
-            user_agent: userAgent,
-            metadata: { source: "trial_signup" },
-        })
-        .select("id,expires_at")
-        .single();
-    if (registrationError) throw new Error(registrationError.message);
-
-    const { error: eventError } = await supabase.from("trial_lifecycle_events").insert({
-        identity_fingerprint: emailFingerprint,
-        event_name: "trial_registration_created",
-        details: { expires_at: registration.expires_at, pii_stored: false },
-    });
-    if (eventError) console.error("No se pudo registrar trial_registration_created:", eventError.message);
-
-    await recordAttempt("accepted");
-
-    return {
-        ok: true,
-        registrationToken: token,
-        registrationRequestId: registration.id,
-        expiresAt: registration.expires_at,
-        businessName,
-        adminEmail,
     };
 };
 
@@ -1456,7 +1201,8 @@ const createManualBankPayment = async (supabase: SupabaseClient, body: UnknownRe
     if (["approved", "converted", "canceled", "expired"].includes(status)) throw new Error("Este checkout ya no permite generar nuevos pagos.");
 
     const current = await latestPaymentForCheckout(supabase, cleanText(checkout.id));
-    if (current && !["rejected", "requires_information", "canceled", "expired"].includes(cleanText(current.status))) {
+    // C5: la transferencia no reusa un pago con tarjeta (checkout-card.ts).
+    if (!(await releaseCardForTransfer(supabase, cleanText(checkout.id), current)) && current && !["rejected", "requires_information", "canceled", "expired"].includes(cleanText(current.status))) {
         return { ok: true, checkout: await buildCheckoutDto(supabase, checkout, token) };
     }
 
@@ -1493,7 +1239,8 @@ const uploadPaymentProof = async (supabase: SupabaseClient, body: UnknownRecord)
         throw new Error("Este checkout ya no permite subir comprobantes.");
     }
     const payment = await latestPaymentForCheckout(supabase, cleanText(checkout.id));
-    if (!payment || cleanText(payment.status) !== "awaiting_payment") {
+    // Un comprobante nunca cuelga de un pago con tarjeta: en /admin se vería como una tarjeta (sin «Pedir info»).
+    if (!payment || cleanText(payment.status) !== "awaiting_payment" || cleanText(payment.provider) === "payphone") {
         throw new Error("Primero genera o reinicia el pago por transferencia.");
     }
 
@@ -1907,6 +1654,10 @@ const approveCheckoutPayment = async (
             },
         );
         if (conversionError) throw new Error(conversionError.message);
+        // Otro retorno de la misma tarjeta (o Simplia) ya convirtió la prueba con este pago: no se repiten los correos.
+        if ((conversion as UnknownRecord | null)?.idempotent === true) {
+            return { token: "", url: "", conversion, alreadyApproved: true };
+        }
         const appBaseUrl = publicOrigin(req);
         const url = appBaseUrl ? `${appBaseUrl}/` : "";
         await sendBestEffortEmail({
@@ -2208,6 +1959,14 @@ const reviewPayment = async (
     const checkout = typedPayment.checkout_intents as UnknownRecord | undefined;
     if (!checkout) throw new Error("El pago no tiene checkout asociado.");
     if (status === "approved") {
+        // C5: un checkout se paga una sola vez. Si ya tiene otro pago aprobado (una tarjeta y una transferencia, o dos
+        // tarjetas), este no se aprueba: se devuelve. Antes se aprobaba y llegaban dos correos «Crear cuenta».
+        if (await otherApprovedCheckoutPayment(supabase, cleanText(typedPayment.checkout_intent_id), paymentIntentId)) {
+            throw Object.assign(
+                new Error("Este checkout ya tiene otro pago aprobado. Este pago no se aprobó: si se cobró, devuélvelo y recházalo."),
+                { status: 409 },
+            );
+        }
         const link = await approveCheckoutPayment(supabase, req, typedPayment, checkout, {
             source: "admin_approved",
             reviewerUserId,
@@ -2216,9 +1975,12 @@ const reviewPayment = async (
         return { ok: true, registrationUrl: link.url, statusUrl: "", paymentIntentId, status };
     }
 
+    // Un pago repetido de un checkout ya pagado se cierra sin bajar el checkout a «rechazado» (bloquearía crear la cuenta),
+    // sin tocar la prueba y sin correo: quien pagó ya vio que este pago no se aplicó (Codex, PR #179).
+    const checkoutPaid = await checkoutPaidByAnotherPayment(supabase, checkout, paymentIntentId);
     const [{ error: paymentUpdateError }, { error: checkoutUpdateError }, { error: reviewError }] = await Promise.all([
         supabase.from("payment_intents").update({ status, rejected_at: new Date().toISOString() }).eq("id", paymentIntentId),
-        supabase.from("checkout_intents").update({ status }).eq("id", cleanText(typedPayment.checkout_intent_id)),
+        checkoutPaid ? Promise.resolve({ error: null }) : supabase.from("checkout_intents").update({ status }).eq("id", cleanText(typedPayment.checkout_intent_id)),
         supabase.from("payment_reviews").insert({
             payment_intent_id: paymentIntentId,
             checkout_intent_id: cleanText(typedPayment.checkout_intent_id),
@@ -2235,6 +1997,7 @@ const reviewPayment = async (
     await supabase.from("payment_proofs").update({ status: "rejected" }).eq("payment_intent_id", paymentIntentId);
 
     if (
+        !checkoutPaid &&
         cleanText(checkout.checkout_kind) === "trial_conversion" &&
         cleanText(checkout.organization_id)
     ) {
@@ -2245,17 +2008,13 @@ const reviewPayment = async (
         if (graceError) throw new Error(graceError.message);
     }
 
+    if (checkoutPaid) return { ok: true, registrationUrl: "", statusUrl: "", paymentIntentId, status };
     const link = await sendCheckoutAccessEmail({
         supabase,
         req,
         checkout,
         purpose: "status",
-        subject: status === "rejected" ? "No pudimos validar tu comprobante" : "Necesitamos información para validar tu pago",
-        title: status === "rejected" ? "No pudimos validar tu comprobante" : "Necesitamos información adicional",
-        paragraphsHtml: [
-            `Revisamos el comprobante de <strong>${cleanText(checkout.business_name)}</strong>.`,
-            visibleComment || "Por favor revisa la observación y vuelve a subir la información solicitada.",
-        ],
+        ...checkoutReviewEmailCopy({ status, cardPayment: isCardPaymentIntent(typedPayment), businessName: cleanText(checkout.business_name), visibleComment }),
         ctaLabel: "Ver estado del pago",
         source: `admin_${status}`,
         templateId: status === "rejected" ? "PAY-INITIAL-REJECTED" : "PAY-INITIAL-INFORMATION",
@@ -2390,12 +2149,19 @@ registerApprovalExecutor("reject_payment", async (supabase, { resourceId, payloa
     return await reviewPayment(supabase, requestedBy, req as Request, { paymentIntentId: resourceId, ...payload }, "rejected");
 });
 
-// Reconciliación PayPhone: nunca confía en el payload recibido; SIEMPRE Confirma contra PayPhone
-// antes de aprobar. Idempotente: un intent ya aprobado no se reprocesa (evita doble factura/correo).
+// Reconciliación PayPhone (aviso automático y /admin): nunca confía en el payload recibido; SIEMPRE Confirma contra
+// PayPhone y decide con la misma regla que el retorno de la Cajita (settleCheckoutCardPayment). Idempotente: un intent
+// ya aprobado no se reprocesa (evita doble factura/correo).
 const reconcilePayphoneTransaction = async (
     supabase: SupabaseClient,
     req: Request,
-    params: { transactionId: string; clientTxId: string; source: string },
+    params: {
+        transactionId: string;
+        clientTxId: string;
+        source: string;
+        /** Lo que dice el aviso automático de PayPhone. No se confía en él: solo sirve para avisar un «no aprobado» tardío. */
+        reported?: { statusCode?: unknown; transactionStatus?: unknown };
+    },
 ) => {
     const { data: payment, error } = await supabase
         .from("payment_intents")
@@ -2414,18 +2180,19 @@ const reconcilePayphoneTransaction = async (
             { unverifiable: true },
         );
     }
+    const paymentIntentId = cleanText(typed.id);
     if (cleanText(typed.status) === "approved") {
-        return { status: "approved", alreadyProcessed: true, paymentIntentId: cleanText(typed.id) };
+        await reportLateCheckoutDecline(checkoutCardDeps, supabase, { payment: typed, checkout, reported: params.reported, transactionId: params.transactionId });
+        return { status: "approved", alreadyProcessed: true, paymentIntentId };
     }
 
     // SIEMPRE re-Confirma contra PayPhone antes de aprobar; nunca confía en el payload del webhook.
     // MOTIVO (evidencia): PayPhone envía la NotificacionPago con StatusCode=3/"Approved" al AUTORIZAR,
     // incluso cuando la transacción se REVERSA luego por falta de captura (Confirm) — p. ej. la tx
     // 89253927 llegó "Approved" por webhook pero se reversó por no confirmarse a tiempo. Aprobar en
-    // base al payload crearía cuentas de pagos reversados. Sólo el Confirm server-side distingue
-    // capturado vs reversado, y hoy está GEO-BLOQUEADO desde la nube (SL-PMO-003): por eso el webhook
-    // queda como señal de auditoría no-verificable hasta que exista el proxy. Falla seguro: sin
-    // Confirm, PayPhone reversa a los ~5 min y el intent expira (expire_stale_payphone_intents).
+    // base al payload crearía cuentas de pagos reversados. Si el Confirm del servidor no responde, el aviso
+    // queda como señal de auditoría no verificable. Falla seguro: sin Confirm, PayPhone reversa a los ~5 min y
+    // el intent expira (expire_stale_payphone_intents).
     let confirm: UnknownRecord;
     try {
         confirm = await payphoneConfirm(params.transactionId, params.clientTxId);
@@ -2435,26 +2202,20 @@ const reconcilePayphoneTransaction = async (
             { unverifiable: true },
         );
     }
-    const approved = asNumber(confirm.statusCode) === 3 || lowerText(confirm.transactionStatus) === "approved";
-    const externalId = cleanText(confirm.transactionId) || params.transactionId;
-    const mergedMetadata = toJson({ ...((typed.metadata as UnknownRecord) ?? {}), payphone_confirm: confirm });
-
-    if (!approved) {
-        await supabase
-            .from("payment_intents")
-            .update({ status: "canceled", rejected_at: new Date().toISOString(), external_transaction_id: externalId, metadata: mergedMetadata })
-            .eq("id", cleanText(typed.id));
-        return { status: "canceled", paymentIntentId: cleanText(typed.id) };
-    }
-
-    await approveCheckoutPayment(supabase, req, typed, checkout, {
+    // Misma regla que el retorno de la Cajita: compara el monto, no aprueba dos veces y escribe solo si el pago sigue como
+    // se leyó. Antes aprobaba sin mirar el monto y cancelaba aunque otro retorno acabara de aprobarlo (C4, C5).
+    const status = await settleCheckoutCardPayment(checkoutCardDeps, supabase, req, {
+        payment: typed,
+        checkout,
+        transactionId: cleanText(confirm.transactionId) || params.transactionId,
+        server: serverCardCheckFrom(confirm, params.clientTxId),
+        client: "unknown",
+        evidence: { payphone_confirm: confirm },
         source: `payphone_${params.source}`,
-        reviewerUserId: null,
-        internalComment: `Aprobado automáticamente vía PayPhone (${params.source}). Auth ${cleanText(confirm.authorizationCode)} · Tx ${externalId}.`,
-        providerPatch: { external_transaction_id: externalId, metadata: mergedMetadata },
     });
-    return { status: "approved", paymentIntentId: cleanText(typed.id) };
+    return { status, paymentIntentId };
 };
+
 
 // Público: crea/reutiliza el payment_intent PayPhone del checkout y pide a PayPhone la URL de pago
 // hospedada (Prepare). El frontend redirige el navegador a esa URL. El Token vive solo aquí.
@@ -2466,6 +2227,7 @@ const preparePayphonePayment = async (supabase: SupabaseClient, req: Request, bo
     const status = cleanText(checkout.status);
     if (status === "checkout_created") throw new Error("Debes aceptar los Términos y Condiciones antes de pagar.");
     if (["approved", "converted", "canceled", "expired"].includes(status)) throw new Error("Este checkout ya no permite generar nuevos pagos.");
+    await assertNoCheckoutPaymentInReview(supabase, cleanText(checkout.id));
 
     // clientTransactionId único por intento (PayPhone lo exige por link). Se llama a Prepare ANTES
     // de tocar la base: si Prepare falla, NO queda ningún payment_intent "esperando pago" huérfano
@@ -2595,6 +2357,7 @@ const preparePayphoneCajita = async (supabase: SupabaseClient, req: Request, bod
     const status = cleanText(checkout.status);
     if (status === "checkout_created") throw new Error("Debes aceptar los Términos y Condiciones antes de pagar.");
     if (["approved", "converted", "canceled", "expired"].includes(status)) throw new Error("Este checkout ya no permite generar nuevos pagos.");
+    await assertNoCheckoutPaymentInReview(supabase, cleanText(checkout.id));
 
     const reference = paymentReference();
     const amounts = payphoneAmounts(checkout.tax_usd, checkout.total_amount_usd, 0.15);
@@ -2640,16 +2403,25 @@ const preparePayphoneCajita = async (supabase: SupabaseClient, req: Request, bod
     };
 };
 
-// Público: el navegador reporta el resultado del pago con Cajita (ya confirmado client-side contra
-// PayPhone). Best-effort: se intenta re-confirmar server-side (paymentbox) para verificar; si está
-// geo-bloqueado desde la nube, se cae a confiar en el resultado confirmado por el cliente (concesión
-// temporal documentada, SL-PMO-003 §5.3), dejando marca de auditoría de cómo se verificó.
+
+const checkoutCardDeps: CheckoutCardDeps = {
+    approveCheckoutPayment: (supabase, req, payment, checkout, opts) => approveCheckoutPayment(supabase, req, payment, checkout, opts),
+    cardAlert: (params) => cardAlert(params),
+    toCents: (value) => toCents(value),
+    errorMessage: (error) => errorMessage(error),
+    findCheckoutByToken: (supabase, token) => findCheckoutByToken(supabase, token),
+    buildCheckoutDto: (supabase, checkout, token) => buildCheckoutDto(supabase, checkout, token),
+};
+
+// Público: el navegador vuelve de pagar con la Cajita (ya confirmó client-side contra PayPhone) y avisa el resultado. El
+// servidor vuelve a preguntarle a PayPhone y lo registra con `settleCheckoutCardPayment`: lo que dice el navegador nunca
+// aprueba un pago (C2). Antes, si el servidor no lograba comprobarlo, se aprobaba igual (concesión de SL-PMO-003 §5.3,
+// retirada el 2026-12-29). Sin el token del checkout (la «Url de respuesta» del panel cae en /checkout/status y esta
+// pestaña no lo guardó) el pago se registra igual y la página pide el enlace por correo.
 const confirmPayphoneCajita = async (supabase: SupabaseClient, req: Request, body: UnknownRecord) => {
     const token = cleanText(body.token);
     const transactionId = cleanText(body.id ?? body.transactionId);
     const clientTxId = cleanText(body.clientTransactionId ?? body.clientTxId);
-    const reportedApproved = asNumber(body.statusCode) === 3 || lowerText(body.transactionStatus) === "approved";
-    if (!token) throw new Error("token es obligatorio.");
     if (!transactionId || !clientTxId) throw new Error("Faltan datos de la transacción (id/clientTransactionId).");
 
     const { data: payment, error } = await supabase
@@ -2663,64 +2435,30 @@ const confirmPayphoneCajita = async (supabase: SupabaseClient, req: Request, bod
     const typed = payment as UnknownRecord;
     const checkout = typed.checkout_intents as UnknownRecord | undefined;
     if (!checkout) throw new Error("El pago PayPhone no tiene checkout asociado.");
-    if (cleanText(typed.status) === "approved") {
-        return { ok: true, paymentStatus: "approved", checkout: await buildCheckoutDto(supabase, checkout, token) };
-    }
 
     let serverConfirm: UnknownRecord | null = null;
-    let verified = false;
-    let amountMismatch = false;
-    try {
-        serverConfirm = await payphoneCajitaConfirm(transactionId, clientTxId);
-        verified = asNumber(serverConfirm.statusCode) === 3 || lowerText(serverConfirm.transactionStatus) === "approved";
-        if (verified) {
-            // El monto de la Cajita se le pasa al widget por config JS en el navegador
-            // (preparePayphoneCajita -> cajitaConfig.amount); un cliente que manipule esa config
-            // ANTES de instanciar PPaymentButtonBox podría hacer que PayPhone le cobre menos de
-            // lo que el checkout espera, mientras statusCode sigue en 3/"Approved". Por eso, cuando
-            // SÍ pudimos re-confirmar server-side, comparamos el monto que PayPhone dice haber
-            // cobrado (serverConfirm.amount, centavos) contra lo que el servidor calculó para este
-            // checkout (nunca lo que reporta el navegador) — tolerancia de 1 centavo por redondeo.
-            const expectedCents = toCents(typed.total_amount_usd);
-            const confirmedCents = asNumber(serverConfirm.amount);
-            if (Math.abs(confirmedCents - expectedCents) > 1) {
-                amountMismatch = true;
-                console.error(`PayPhone confirm amount mismatch en payment_intent ${cleanText(typed.id)}: esperado ${expectedCents}c, PayPhone confirmó ${confirmedCents}c.`);
-            }
+    let server: ServerCardCheck = { reachable: false };
+    if (cleanText(typed.status) !== "approved") {
+        try {
+            serverConfirm = await payphoneCajitaConfirm(transactionId, clientTxId);
+            server = serverCardCheckFrom(serverConfirm, clientTxId);
+        } catch (verifyError) {
+            serverConfirm = { serverConfirmError: errorMessage(verifyError) };
         }
-    } catch (verifyError) {
-        serverConfirm = { serverConfirmError: errorMessage(verifyError) };
     }
-
-    // amountMismatch nunca cae al fallback "client-reported" (reportedApproved): ese dato viene
-    // del mismo navegador bajo sospecha, así que confiar en él anularía la protección de arriba.
-    const approved = !amountMismatch && (verified || reportedApproved);
-    const externalId = cleanText(serverConfirm?.transactionId) || transactionId;
-    const mergedMetadata = toJson({
-        ...((typed.metadata as UnknownRecord) ?? {}),
-        payphone_confirm_client: { statusCode: body.statusCode, transactionStatus: body.transactionStatus, authorizationCode: body.authorizationCode },
-        payphone_confirm_server: serverConfirm,
-        verified_by: verified ? "server" : "client",
-        ...(amountMismatch ? { amount_mismatch: true } : {}),
+    const paymentStatus = await settleCheckoutCardPayment(checkoutCardDeps, supabase, req, {
+        payment: typed,
+        checkout,
+        transactionId: cleanText(serverConfirm?.transactionId) || transactionId,
+        server,
+        client: clientCardReportFrom({ statusCode: body.statusCode, transactionStatus: body.transactionStatus }),
+        evidence: {
+            payphone_confirm_client: { statusCode: body.statusCode, transactionStatus: body.transactionStatus, authorizationCode: body.authorizationCode },
+            payphone_confirm_server: serverConfirm,
+        },
+        source: "payphone_cajita_verified",
     });
-
-    if (!approved) {
-        await supabase
-            .from("payment_intents")
-            .update({ status: "canceled", rejected_at: new Date().toISOString(), external_transaction_id: externalId, metadata: mergedMetadata })
-            .eq("id", cleanText(typed.id));
-        const freshRejected = await findCheckoutByToken(supabase, token);
-        return { ok: true, paymentStatus: "canceled", checkout: await buildCheckoutDto(supabase, freshRejected, token) };
-    }
-
-    await approveCheckoutPayment(supabase, req, typed, checkout, {
-        source: verified ? "payphone_cajita_verified" : "payphone_cajita_client",
-        reviewerUserId: null,
-        internalComment: `Pago Cajita ${verified ? "verificado server-side" : "confirmado client-side (no re-verificado por geo-bloqueo)"}. Tx ${externalId}.`,
-        providerPatch: { external_transaction_id: externalId, metadata: mergedMetadata },
-    });
-    const fresh = await findCheckoutByToken(supabase, token);
-    return { ok: true, paymentStatus: "approved", verified, checkout: await buildCheckoutDto(supabase, fresh, token) };
+    return { ok: true, paymentStatus, checkout: await checkoutDtoForReturn(checkoutCardDeps, supabase, token, cleanText(checkout.id)) };
 };
 
 const convertCheckoutToRegistration = async (supabase: SupabaseClient, body: UnknownRecord) => {
@@ -2781,6 +2519,10 @@ const handlePayphoneNotification = async (supabase: SupabaseClient, req: Request
             transactionId: logged.transactionId,
             clientTxId: logged.providerReference,
             source: "webhook",
+            reported: {
+                statusCode: body.StatusCode ?? body.statusCode,
+                transactionStatus: body.TransactionStatus ?? body.transactionStatus,
+            },
         });
         await supabase
             .from("provider_webhook_events")
@@ -2975,6 +2717,84 @@ const pickPaymentPolicy = (raw: unknown) => {
 };
 
 // Lista los períodos del negocio + su intent abierto + datos de transferencia (para /ajustes/facturacion).
+/**
+ * El negocio objeta un SQL cobrado (SL-LEGAL-002 §9, decisión del dueño 2026-12-22).
+ *
+ * Ida y vuelta: el negocio objeta una vez, Simplia responde una vez y ahí muere. Son dos escrituras que no se pueden
+ * fundir: la objeción la guarda `submit_qualified_sql_objection` con el **cliente del usuario**, porque la función
+ * comprueba el rol con `has_organization_role` y firma con `auth.uid()`, que un cliente `service_role` no resuelve; el
+ * ticket lo crea `service_role`, porque `support_tickets` no es del negocio. Si el ticket falla, la objeción queda
+ * guardada igual y sale en la bandeja de `pending_qualified_sql_objections`: nunca se pierde.
+ */
+// Una objeción quita plata de una factura: entra como `p1` (4 h hábiles para la primera respuesta,
+// 9 para resolverla), no como `p0`, que se reserva para una caída. El valor es de la lista del CHECK
+// de `support_tickets.priority`, que NO es la de `billing_collection_cases` ni la de las FAQ.
+const OBJECTION_TICKET_PRIORITY = "p1";
+const submitSqlObjection = async (
+    supabase: SupabaseClient,
+    req: Request,
+    member: { organizationId: string; userId: string; email: string },
+    body: UnknownRecord,
+) => {
+    const qualifiedLeadId = asNumber(body.qualifiedLeadId);
+    const reason = cleanText(body.reason);
+    if (!Number.isFinite(qualifiedLeadId) || qualifiedLeadId <= 0) throw new Error("Falta el SQL que quieres objetar.");
+    if (reason.length < 10) throw new Error("Cuéntanos por qué no debió cobrarse ese SQL (al menos 10 caracteres).");
+    if (reason.length > 2000) throw new Error("El motivo es demasiado largo: resúmelo en 2000 caracteres.");
+
+    const { data: objection, error } = await authenticatedClient(req).rpc("submit_qualified_sql_objection", {
+        p_organization_id: member.organizationId,
+        p_qualified_lead_id: qualifiedLeadId,
+        p_reason: reason,
+    });
+    if (error) throw new Error(error.message);
+    const row = (Array.isArray(objection) ? objection[0] : objection) as UnknownRecord | null;
+    if (!row) throw new Error("No se pudo registrar la objeción.");
+
+    const now = new Date();
+    // `p1`, no «high»: el CHECK de `support_tickets.priority` solo acepta p0..p3, y `ticketDueDates`
+    // indexa por esas mismas claves. Cualquier otra palabra rompe el insert (23514) y, de paso, cae en
+    // el plazo de respaldo de un `p2`. Lo vigila `supportTicketPriority.test.mjs`.
+    const dueDates = ticketDueDates(now, OBJECTION_TICKET_PRIORITY);
+    const { data: organization } = await supabase
+        .from("organizations").select("name").eq("id", member.organizationId).maybeSingle();
+    const conversationId = asNumber(row.chatwoot_conversation_id);
+    const { data: ticket, error: ticketError } = await supabase.from("support_tickets").insert({
+        organization_id: member.organizationId,
+        requester_user_id: member.userId,
+        contact_name: cleanText((organization as UnknownRecord | null)?.name) || "Negocio sin nombre",
+        contact_email: cleanText(member.email).slice(0, 240) || null,
+        source_channel: "dashboard",
+        module: "Facturación",
+        category: "billing",
+        priority: OBJECTION_TICKET_PRIORITY,
+        status: "new",
+        title: `Objeción de SQL calificado #${qualifiedLeadId}`,
+        description: `El negocio objeta el SQL calificado #${qualifiedLeadId} (conversación ${conversationId}, `
+            + `${cleanText(row.qualified_at)}).\n\nMotivo del negocio:\n${reason}\n\n`
+            + "Respóndela en /admin → Soporte → Objeciones de SQL: aceptarla quita el SQL del cobro.",
+        first_response_due_at: dueDates.firstResponseDueAt,
+        resolution_due_at: dueDates.resolutionDueAt,
+        created_by: member.userId,
+        updated_by: member.userId,
+    }).select("id, ticket_number").maybeSingle();
+    if (ticketError) {
+        // No aborta a propósito (la objeción ya está guardada y sale en la bandeja de Simplia), pero sí
+        // deja rastro: descartarlo en silencio fue lo que escondió durante horas una prioridad inválida,
+        // que hacía fallar TODOS los tickets de objeción sin un solo síntoma visible.
+        console.error("[submit_sql_objection] no se pudo crear el ticket de soporte:", errorMessage(ticketError));
+    } else if (ticket) {
+        await supabase.from("qualified_sql_objections")
+            .update({ support_ticket_id: cleanText((ticket as UnknownRecord).id) })
+            .eq("id", cleanText(row.id));
+    }
+    return {
+        objectionId: cleanText(row.id),
+        status: cleanText(row.status),
+        ticketNumber: cleanText((ticket as UnknownRecord | null)?.ticket_number) || null,
+    };
+};
+
 const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organizationId: string }) => {
     const { data: periods, error } = await supabase
         .from("organization_billing_periods").select("*")
@@ -3078,17 +2898,21 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
             estimated_amount_usd: estimateDiscount.netTotalUsd,
         };
     }
-    // SQL v2 (2026-12-08): un solo corte para todos los negocios, en billing_settings.sql_rule. Un período que lo
-    // cruza muestra cuántos SQL salieron de cada regla.
+    // Dos cortes conviven, los dos globales e iguales para todos los negocios: v1 → v2
+    // (billing_settings.sql_rule.effective_at) y v2 → v3 (…sql_rule.v3.effective_at, SL-LEGAL-002). Un período que
+    // cruza cualquiera de los dos muestra cuántos SQL salieron de cada regla.
     const { data: sqlRule, error: sqlRuleError } = await supabase
         .from("billing_settings")
         .select("value")
         .eq("key", "sql_rule")
         .maybeSingle();
     if (sqlRuleError) throw new Error(sqlRuleError.message);
-    const effectiveAt = cleanText(((sqlRule as UnknownRecord | null)?.value as UnknownRecord | undefined)?.effective_at);
-    const crossesCutover = (start: unknown, end: unknown) => Boolean(effectiveAt
-        && cleanText(start) < effectiveAt && effectiveAt < cleanText(end));
+    const sqlRuleValue = (sqlRule as UnknownRecord | null)?.value as UnknownRecord | undefined;
+    const effectiveAt = cleanText(sqlRuleValue?.effective_at);
+    const qualifiedSqlFrom = cleanText((sqlRuleValue?.v3 as UnknownRecord | undefined)?.effective_at);
+    const crossesCutover = (start: unknown, end: unknown) =>
+        [effectiveAt, qualifiedSqlFrom].some((cut) => Boolean(cut
+            && cleanText(start) < cut && cut < cleanText(end)));
     const breakdownFor = async (start: unknown, end: unknown) => {
         const { data, error: breakdownError } = await supabase.rpc("qualified_leads_rule_breakdown", {
             p_organization_id: member.organizationId,
@@ -3099,7 +2923,9 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
         return {
             legacy: asNumber(rows.find((row) => row.rule_source === "legacy_label")?.lead_count),
             bookings: asNumber(rows.find((row) => row.rule_source === "bot_booking")?.lead_count),
+            qualified: asNumber(rows.find((row) => row.rule_source === "qualified_sql")?.lead_count),
             effectiveAt,
+            qualifiedSqlFrom,
         };
     };
     if (currentEstimate && typedSubscription
@@ -4625,59 +4451,19 @@ const insertTargetIntent = async (
 const escapeEmailText = (value: unknown) => cleanText(value).slice(0, 120)
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-const cardAlert = async (params: {
-    supabase: SupabaseClient;
-    kind: "verifying" | "amount_mismatch" | "double_payment" | "voided_charge" | "undetermined" | "competing_review";
-    businessName: string;
-    label: string;
-    amountUsd: unknown;
-    paymentIntentId: string;
-    providerReference: string;
-    transactionId: string;
-    expectedUsd: unknown;
-    confirmedUsd?: unknown;
-    /** El otro intento que tiene el cobro en revisión (solo `competing_review`). */
-    competingIntentId?: string;
-}) => {
+
+const cardAlert = async (params: CardAlertParams) => {
+    const checkoutOrigin = params.origin === "checkout";
+    const copy = (checkoutOrigin ? CHECKOUT_CARD_ALERT_COPY : MEMBER_CARD_ALERT_COPY)[params.kind];
+    if (!copy) {
+        console.error(`cardAlert: no hay texto para «${params.kind}» (${params.origin ?? "member"}).`);
+        return;
+    }
     const recipients = await resolveAdminNotificationEmails(params.supabase);
     if (!recipients.length) return;
     const appBaseUrl = publicOrigin();
-    const copy = {
-        // Codex, PR #171: un pago en revisión deja la cobranza de su cobro en pausa hasta decidirlo. Si PayPhone no lo
-        // cobró, hay que rechazarlo; «no hacer nada» la dejaba congelada.
-        verifying: {
-            subject: "Pago con tarjeta en verificación",
-            title: "Verifica este pago en tu panel de PayPhone",
-            lead: "El negocio pagó con tarjeta, pero el servidor no pudo confirmarlo con PayPhone. El pago NO está aprobado y la cobranza de ese cobro está en pausa. Búscalo en tu panel de PayPhone: si se cobró, apruébalo en /admin → Pagos; si no se cobró, recházalo ahí, con un comentario para el negocio, o la cobranza seguirá en pausa.",
-        },
-        amount_mismatch: {
-            subject: "Pago con tarjeta con monto distinto",
-            title: "El monto que cobró PayPhone no coincide",
-            lead: "PayPhone confirmó un pago por un monto distinto al calculado. No se aprobó automáticamente y la cobranza de ese cobro está en pausa. Lo más simple: devuélvelo en tu panel de PayPhone y recházalo en /admin → Pagos, para que el negocio pague el monto correcto.",
-        },
-        double_payment: {
-            subject: "Posible pago doble",
-            title: "Posible pago doble: devuelve la tarjeta",
-            lead: "El negocio pagó con tarjeta algo que ya estaba pagado. No se aprobó una segunda vez. Si PayPhone lo cobró, devuélvelo en su panel; si en /admin → Pagos sigue «En revisión», recházalo para cerrarlo.",
-        },
-        voided_charge: {
-            subject: "Pago con tarjeta de un cobro anulado",
-            title: "Cobro anulado: devuelve la tarjeta",
-            lead: "El negocio pagó con tarjeta un cobro que Simplia ya había anulado (tenía abierto el formulario de PayPhone). No se aprobó: devuélvelo en tu panel de PayPhone.",
-        },
-        competing_review: {
-            subject: "Pago con tarjeta y comprobante a la vez",
-            title: "Este cobro tiene dos pagos: revisa primero el comprobante",
-            lead: "El negocio pagó con tarjeta un cobro que ya tenía un comprobante de transferencia en revisión. El pago con tarjeta NO está aprobado y la cobranza de ese cobro está en pausa. Revisa primero el comprobante: si lo apruebas, devuelve este pago con tarjeta en PayPhone; si lo rechazas, abre este pago desde «Otros pagos de este cobro» en la ventana del comprobante (o en /admin → Pagos, estado «Cancelado») y usa «Reabrir revisión» para revisarlo y aprobarlo.",
-        },
-        undetermined: {
-            subject: "Pago con tarjeta sin respuesta de PayPhone",
-            title: "Revisa esta transacción en tu panel de PayPhone",
-            lead: "Ni el navegador del negocio ni el servidor recibieron respuesta de PayPhone: no sabemos si se cobró. El pago NO está aprobado. La app reintenta cuando el negocio vuelve a Facturación. Si PayPhone la cobró, búscala en /admin → Pagos (filtra por su estado) y usa «Reabrir revisión» para aprobarla.",
-        },
-    }[params.kind];
     await sendBestEffortEmail({
-        templateId: "PAY-RECURRING-INTERNAL-REVIEW",
+        templateId: checkoutOrigin ? "PAY-INITIAL-INTERNAL-REVIEW" : "PAY-RECURRING-INTERNAL-REVIEW",
         to: recipients,
         subject: `[SimpliaLeads][Pago con tarjeta][${copy.subject}] ${cleanText(params.businessName)} · $${asNumber(params.amountUsd).toFixed(2)}`,
         audience: "internal",
@@ -5286,6 +5072,12 @@ serve(async (req) => {
                 return await auditedAction(memberAuditCtx(), async () => ({
                     resourceType: "payphone_payment",
                     response: jsonResponse(await confirmMemberPayphoneCajita(supabase, req, member, body)),
+                }));
+            }
+            if (action === "submit_sql_objection") {
+                return await auditedAction(memberAuditCtx(), async () => ({
+                    resourceType: "qualified_sql_objection",
+                    response: jsonResponse(await submitSqlObjection(supabase, req, member, body)),
                 }));
             }
             if (action === "list_my_invoices") return jsonResponse(await listMyInvoices(supabase, member));

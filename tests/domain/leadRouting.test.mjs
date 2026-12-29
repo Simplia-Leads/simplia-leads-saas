@@ -11,6 +11,7 @@ import createJiti from "jiti";
 const jiti = createJiti(import.meta.url);
 const {
     selectAdvisor,
+    planOpenLeadProduct,
     routingPoolFor,
     routingPeersOf,
     leadShareExample,
@@ -191,4 +192,45 @@ test("turno: sin horario = siempre en turno; el rango que cruza medianoche cubre
         "Postgres devuelve `time` con segundos");
     assert.equal(windowCoversMinute({ enabled: true, start: "", end: "" }, 10 * 60), false,
         "habilitado sin horas = fuera de turno, igual que advisor_on_shift_at");
+});
+
+test("sin producto y todos con producto: reparto entre todos los disponibles (decisión 2026-12-20)", () => {
+    const team = [advisor("veh", { products: [VEH], openLeads: 2 }), advisor("sal", { products: [SALUD], openLeads: 0 })];
+    const decision = selectAdvisor(team, null, TZ, MONDAY_10AM);
+    assert.equal(decision.pool, "all");
+    assert.equal(decision.userId, "sal", "el menos cargado de todos");
+});
+
+test("con producto que nadie cubre y solo hay especialistas de otro producto: a todos los disponibles", () => {
+    const team = [advisor("veh", { products: [VEH] }), advisor("sal", { products: [SALUD] })];
+    assert.equal(selectAdvisor(team, "Seguro Educativo", TZ, MONDAY_10AM).pool, "all");
+});
+
+test("lead abierto con otro producto: pasa al asesor del producto nuevo", () => {
+    const team = [advisor("veh", { products: [VEH], openLeads: 1 }), advisor("sal", { products: [SALUD], openLeads: 0 })];
+    const decision = planOpenLeadProduct({ userId: "veh", product: VEH }, SALUD, team, TZ, MONDAY_10AM);
+    assert.deepEqual(
+        { kind: decision.kind, from: decision.fromUserId, to: decision.toUserId, pool: decision.pool },
+        { kind: "move", from: "veh", to: "sal", pool: "product" },
+    );
+});
+
+test("lead abierto: sin producto en la llamada, o el mismo (aunque cambie mayúsculas), nadie lo pierde", () => {
+    const team = test3();
+    assert.deepEqual(planOpenLeadProduct({ userId: "veh", product: VEH }, null, team, TZ, MONDAY_10AM), { kind: "keep" });
+    assert.deepEqual(planOpenLeadProduct({ userId: "veh", product: VEH }, VEH.toUpperCase(), team, TZ, MONDAY_10AM), { kind: "keep" });
+});
+
+test("lead abierto con otro producto que el mismo asesor cubre: se queda y solo cambia el producto", () => {
+    const team = [advisor("multi", { products: [VEH, SALUD], openLeads: 1 }), advisor("sal", { products: [SALUD], openLeads: 5 })];
+    const decision = planOpenLeadProduct({ userId: "multi", product: VEH }, SALUD, team, TZ, MONDAY_10AM);
+    assert.equal(decision.kind, "replace_product");
+    assert.equal(decision.userId, "multi", "su carga no cuenta este lead: (0+1) contra (5+1)");
+});
+
+test("lead abierto: la carga del asesor actual se cuenta sin ese lead", () => {
+    // Con el lead dentro, a=3 y b=3; sin él, a=2 gana. Si no se descontara, ganaría el desempate.
+    const team = [advisor("a", { products: [VEH, SALUD], openLeads: 3 }), advisor("b", { products: [SALUD], openLeads: 2 })];
+    const decision = planOpenLeadProduct({ userId: "a", product: VEH }, SALUD, team, TZ, MONDAY_10AM);
+    assert.equal(decision.kind, "replace_product");
 });

@@ -1,7 +1,7 @@
 # Meta Ads Insights y Meta CAPI
 
 > Manual del módulo. Decisión de producto: `docs/business/SL-PMO-014_Meta_Ads_y_CAPI_Opcionales_v1.0.md`.
-> Última actualización: 2026-12-14 (credencial única, Graph v25.0, permisos 1/3/6, panel de prueba separado).
+> Última actualización: 2026-12-26 (de qué anuncio y de qué campaña vino cada lead, `lead_ad_attributions`, y «Qué trajo cada campaña» en Tendencias, §11). Antes: la venta sale del servidor en todos sus caminos, también aprobada y por Excel, §4ter; solo un rechazo confirmado de Meta se reintenta, también en el barrido, §4ter y §8; `campana` desde el anuncio (§11), credencial única, Graph v25.0, permisos 1/3/6, panel de prueba separado.
 > Versión simple para el cliente (guías separadas, §10): `GUIA_META_ADS.html`, `GUIA_META_CREAR_APP.html`, `GUIA_META_CAPI.html`, `GUIA_META_ASOCIAR_DATASET.html`, `GUIA_META_WHATSAPP_ANUNCIO.html`, `GUIA_META_ADS_MANAGER.html` y `GUIA_WHATSAPP_NOMBRE_FOTO.html`, todas en `docs/onboarding-cliente/guias-simples-integraciones/`.
 
 **No confundir con los canales de Meta.** Facebook e Instagram como canales de *conversación* se conectan en `/integraciones` → pestaña **Canales** y se documentan en `CANALES_DE_CHATWOOT.md`. Este documento trata la **publicidad**: el rendimiento de las campañas y los eventos de conversión.
@@ -35,6 +35,22 @@ Las dos tarjetas van numeradas y separadas por un borde (`NumberedSection`): ant
 Quién puede: `company_owner` y `company_admin` (la ruta ya está limitada a esos roles), más `platform_admin` en modo *Entrar como administrador*.
 
 Hay un **segundo punto de entrada, solo durante la configuración inicial**: las tarjetas «Meta Ads Insights» y «Meta CAPI» del paso «Activa tu dashboard», marcadas **Opcional**. Ahí la configuración se guarda en `public.organization_pending_meta_configs` (staging) porque la cuenta de Chatwoot aún no existe, y se copia a las tablas `cw.*` cuando Simplia activa Chatwoot. En ese paso, CAPI reutiliza el token que se guardó en Ads. La tarjeta de CAPI pide también, como dato opcional, la **cuenta de WhatsApp** (§9): viaja en la misma fila de staging y el conjunto de datos de mensajería se resuelve al activar.
+
+## 1 bis. Estado: desplegado en pruebas, pendiente en producción (2026-12-14)
+
+**En pruebas** (`fhbprhcqynsqfafceuxk`, `pruebas.simplialeads.com`), desde la rama `staging` (PR #93):
+
+| Paso | Resultado |
+|---|---|
+| Migración `20261214140000` | Aplicada. Las dos filas de pruebas quedaron en `v25.0` (venían de `v20.0`), comprobado por consulta |
+| Funciones | `meta-capi`, `meta-capi-bot`, `meta-capi-sweeper`, `meta-campaign-insights` y `organization-integrations-api` — **las cinco** porque `_shared/` se empaqueta dentro de cada una y cambiaron `meta-capi-errors`, `meta-capi-payload`, `meta-capi-transport`, `meta-credential`, `meta-graph-version`, `meta-token-check` y `channel-catalog`. Desplegadas con su `verify_jwt` vivo (`meta-capi-sweeper` sin él, por ser de cron), comprobado 5 de 5 |
+| App | `npm run deploy:staging`, versión `6dad59ba`. Las dos guías nuevas se sirven y la tarjeta «Tu conexión con Meta» está en el bundle |
+
+**Falta la prueba en vivo del dueño** sobre Prodeseg Test, y el escenario «WhatsApp con anuncio» con un clic real.
+
+**En pruebas los eventos de CAPI salen como reales** (decisión del dueño, 2026-12-13): `META_TEST_EVENT_CODE` no está cargado en las funciones de pruebas, así que solo sale como prueba lo que se manda desde el panel con su propio código de evento.
+
+**A producción no ha subido nada.**
 
 ## 2 bis. Una sola credencial para las dos (2026-12-14)
 
@@ -129,7 +145,8 @@ Lo que **ya no existe**: el diálogo «Configurar campañas» de Tendencias (aho
 | Configuración inicial | El contador es `3/3` y cuenta solo las obligatorias. `request_activation` no exige Meta. |
 | Tendencias | La tabla se pinta con KPIs en cero y una alerta explicando que Meta Ads no está configurado, con enlace a `/integraciones?tab=meta`. |
 | Bot de n8n (cita agendada) | El nodo **`META_CAPI_GATE`** comprueba el conjunto principal y `enabled` del negocio; si falta cualquiera, corta sin alerta. La función interna vuelve a comprobar plan, estado, token y datos antes de llamar a Meta. Ver `N8N_WORKFLOW.md §20`. |
-| Cita o venta marcada a mano | `meta-capi` responde `200 { sent:false, skipped:true }` y deja una fila `status='skipped'` en `cw.meta_capi_events`. La interfaz **no** muestra aviso: es un caso normal, no un fallo. |
+| Cita marcada a mano | `meta-capi` responde `200 { sent:false, skipped:true }` y deja una fila `status='skipped'` en `cw.meta_capi_events`. La interfaz **no** muestra aviso: es un caso normal, no un fallo. |
+| Venta (directa, aprobada o manual) | `lead-workflow-api` guarda la venta igual; `sendSaleEvents` devuelve `inactive` sin llamar a Meta ni escribir en `cw.meta_capi_events`, y la pantalla no muestra aviso (§4ter). |
 
 ## 4. Prueba gratuita
 
@@ -141,7 +158,8 @@ La pestaña se ve, con `PlanLockedOverlay` («Disponible en el plan completo»),
 | `meta-capi` → `save_config`, `save_credential`, `test_event` | **403** |
 | `get_config` (ambas) | Permitido — la interfaz bloqueada necesita pintar su estado |
 | `revoke_token` (ambas) | Permitido — retirar una credencial nunca debe impedirse |
-| `meta-capi` → `send_event` | Permitido — el corte en prueba lo hacen `TRIAL_PERSIST_GATE` en n8n y el `if (planTier === "trial") return` del frontend. Bloquearlo aquí rompería a un negocio que pasa a pagado a mitad de conversación |
+| `meta-capi` → `send_event` | Permitido — el corte en prueba lo hacen `TRIAL_PERSIST_GATE` en n8n y el `if (planTier === "trial") return` del frontend (solo citas: la venta ya no pasa por aquí). Bloquearlo aquí rompería a un negocio que pasa a pagado a mitad de conversación |
+| Venta desde `lead-workflow-api` | No sale: `sendSaleEvents` lee `organization_plan_tier` y `can_run_organization_automation` antes de construir nada (§4ter) |
 
 El tier sale de `public.organization_plan_tier(organization_id)` a través de `supabase/functions/_shared/plan-tier.ts`, el mismo helper que usa el gate de canales.
 
@@ -151,26 +169,132 @@ Un negocio ya configurado puede recibir un evento CAPI por **cuatro caminos**. T
 
 | Camino | Dónde | Estado |
 |---|---|---|
-| Marcar "Cita Agendada" / "Venta exitosa" desde la cola | `LeadActionQueue.tsx` y `ConversationsLayer.tsx` | ✅ En producción desde antes de esta sección |
-| **"Registrar Venta Manual"** | `src/features/manual-sale/components/ManualSaleDialog.tsx` | ✅ Conectado — antes **no disparaba Meta CAPI en absoluto** (gap conocido, ya cerrado). Envía `eventKind: "sale"` con `channel: "Ingreso Manual"` (así se distingue en Meta Events Manager de una venta nacida en la cola, que lleva el canal real de Chatwoot), respeta el gate de prueba gratuita (`if (planTier !== "trial")`) y es *best-effort*: si Meta falla, la venta queda guardada igual, solo cambia el toast. **Limitación**: el formulario no pide correo (solo cédula/celular), así que `user_data` llega sin `em`, solo `ph`/`fn` hasheados — el evento se marca `skipped` únicamente si faltan *todos* los campos de identificación |
+| Marcar «Cita agendada» desde Conversaciones o Seguimiento | `ConversationsLayer.tsx` y `LeadActionQueue.tsx` → `meta-capi` `send_event` | ✅ En producción |
+| **Cualquier venta**: «Venta exitosa» directa o aprobada, «Registrar venta manual» y la carga masiva por Excel, directa o aprobada | `lead-workflow-api` → `_shared/meta-capi-sale.ts` (§4ter). Ninguna pantalla manda la venta | ✅ En pruebas (2026-12-24); producción con «a producción» |
+| `meta-capi-sweeper` (cron, §8) | Edge Function, cada 15 min | ✅ En producción — es la red de seguridad para lo que los demás caminos no cubren (etiquetas puestas por el bot, n8n, un agente o la sincronización nocturna, y un envío de venta que falló), **solo en los negocios con `sweeper_enabled`** |
+| n8n (workflows Citas/Reuniones) | Ver §5 | ✅ Nodo `CAPI meta` activo, detrás de `META_CAPI_GATE` |
 
-**Carga masiva de ventas manuales (2026-11-26).** El mismo diálogo tiene una pestaña "Carga masiva"
-(`ManualSaleBulkPanel.tsx`), presente en Conversaciones y Seguimiento porque ambas reusan el mismo
-`ManualSaleDialog`. Descarga una plantilla `.xlsx` (encabezados fijos, `manualSaleBulkTemplate.ts`),
-valida cada fila con la MISMA regla que la venta única (`validateManualSaleRow` en
-`manualSaleValidation.ts`, única fuente de verdad para ambos flujos) y guarda las filas válidas por
-tandas de 5 en el navegador (`useManualSaleBulkUpload.ts`), con barra de progreso — sin worker ni
-cron nuevo, mismo patrón que ya usaba la importación masiva de leads (`src/features/import/`).
-Límites: 500 filas y 5 MB por archivo (`MANUAL_SALE_BULK_MAX_ROWS`/`MANUAL_SALE_BULK_MAX_FILE_SIZE_BYTES`
-en `manualSaleBulkTypes.ts`); reintentar subiendo el mismo archivo no duplica nada (la RPC
-`cw.save_manual_sale_v2` ya es idempotente por `identity_key`).
+**Carga masiva de ventas manuales (2026-11-26; por el servidor desde 2026-12-16).** El mismo diálogo tiene una
+pestaña "Carga masiva" (`ManualSaleBulkPanel.tsx`), presente en Conversaciones y Seguimiento porque ambas reusan el
+mismo `ManualSaleDialog`. Descarga una plantilla `.xlsx` (encabezados fijos, `manualSaleBulkTemplate.ts`, con la hoja
+«Equipo»), valida cada fila con la MISMA regla que la venta única (`validateManualSaleRow` en `manualSaleValidation.ts`,
+única fuente de verdad para ambos flujos) y la envía por tandas a `lead-workflow-api` (acción `manual_sale`, hasta 100
+filas por llamada), con barra de progreso. **La columna «Responsable» es obligatoria** y se lee contra el equipo del
+negocio. **El navegador ya no escribe la venta:** el servidor llama a `cw.save_manual_sale_v2`, guarda `sale_origin` en
+la conversación y la deja en el Historial del responsable. Un asesor no la guarda: queda en Aprobaciones y se ejecuta al
+aprobarla ([`BANDEJAS_Y_APROBACIONES.md`](../operacion/BANDEJAS_Y_APROBACIONES.md) §5, «Importar leads y Venta manual»).
+Límites: 500 filas y 5 MB por archivo (`MANUAL_SALE_BULK_MAX_ROWS`/`MANUAL_SALE_BULK_MAX_FILE_SIZE_BYTES` en
+`manualSaleBulkTypes.ts`); reintentar subiendo el mismo archivo no duplica nada (la RPC es idempotente por
+`identity_key`). Cada tanda guardada sale a Meta en **una sola llamada** (§4ter), y la pantalla da un solo aviso al final.
 
-**A propósito, el lote NO llama `metaCapiClient.sendEvent()` por fila** (serían cientos de llamadas
-desde el navegador): la RPC deja `meta_capi_sale_status` en `NULL` igual que siempre, y
-`meta-capi-sweeper` (cron cada 15 min, ver más abajo) las recoge solas en el siguiente barrido. La
-venta única sigue enviando el evento al instante desde el navegador, sin cambios.
-| `meta-capi-sweeper` (cron, §8) | Edge Function, cada 15 min | ✅ En producción — es la red de seguridad para lo que los dos caminos de clic no alcanzan a cubrir (etiquetas puestas por el bot, n8n, un agente, o la sincronización nocturna) |
-| n8n (workflows Citas/Reuniones) | Ver §5 | ⏸️ Código listo, nodo de envío **desactivado a propósito** |
+**Limitación de la venta manual:** el formulario no pide correo (solo cédula y celular), así que `user_data` llega sin
+`em`, con `ph`/`fn` hasheados. El evento se omite solo si faltan *todos* los datos de identificación. En Events Manager
+se distingue por `custom_data.sale_origin` (dónde se cerró) y el canal de la fila.
+
+## 4ter. La venta sale del servidor (2026-12-24)
+
+**Por qué.** Hasta el 2026-12-24 el evento de venta lo mandaba la pantalla, y solo cuando la persona registraba la
+venta ella misma. Se quedaban fuera:
+
+- la venta que un asesor pide y un administrador **aprueba** (se aprueba en otra pantalla, que no mandaba nada);
+- la **venta manual por Excel**;
+- la venta directa si la pestaña se cerraba antes de que terminara la llamada.
+
+Además, el navegador tomaba la fecha de la fila de la conversación, que en ese instante todavía tenía la fecha de la
+venta **anterior** (esa columna la escribe después el webhook de Chatwoot), así que el `event_id` y la hora del evento
+podían salir con otro día. Todo eso dependía de que el barrido estuviera encendido, y viene apagado.
+
+**Cómo es ahora.** `lead-workflow-api` llama a `sendSaleEvents` (`_shared/meta-capi-sale.ts`) justo después de que la
+venta queda guardada, en sus cuatro caminos:
+
+| Camino | Qué manda |
+|---|---|
+| «Venta exitosa» directa (`register_sale`) | El monto y la fecha que escribió la persona |
+| «Venta exitosa» aprobada (`decide_approval` de un `register_sale`) | El monto y la fecha que pidió el asesor |
+| «Registrar venta manual» y su carga masiva, directas (`manual_sale`) | Cada fila guardada, con su monto, fecha, lugar del cierre, nombre y celular |
+| Venta manual aprobada (`decide_approval` de un `manual_sale`) | Lo mismo, al aprobar |
+
+Reglas:
+
+- **Nunca deshace ni bloquea la venta.** Si el envío falla, queda en `cw.meta_capi_events` (`status='error'`) y en la
+  fila, con `meta_capi_attempts + 1`. El estado depende de si Meta contestó:
+  - **Rechazo confirmado** (Meta contestó con un error, `MetaCapiError`): `error_meta`. Lo reintenta el barrido **solo
+    si el negocio tiene `sweeper_enabled`**.
+  - **Sin respuesta clara** (se cortó la red, la respuesta no se pudo leer o Meta contestó 200 sin contar eventos): el
+    evento pudo haber entrado. Queda `error_internal`, que el barrido no reencola, con el motivo «No se pudo confirmar si
+    Meta recibió la venta; no se reenvía sola para no contarla dos veces». Reenviarlo a ciegas contaría dos veces la venta.
+- **No sale nada** en prueba gratuita, sin automatización permitida, con Meta CAPI apagado, sin conjunto de datos o sin
+  token. Son las mismas reglas que la cita y el bot.
+- **Sin duplicados.** Meta no deduplica los eventos de mensajería, así que la deduplicación es nuestra: el `event_id` es
+  el mismo de siempre (`sale_<conversación>_<día>`, `buildEventId`), y uno que ya salió con éxito (`status='success'`,
+  `test_mode=false`) no se vuelve a mandar. Por eso aprobar dos veces o subir el mismo Excel otra vez no duplica.
+  Además, la fila queda marcada `meta_capi_sale_status='sent'`, que el barrido respeta.
+- **Un lote es una llamada.** Las ventas se agrupan por conjunto de datos y salen en tandas de hasta 500
+  (`META_EVENTS_PER_REQUEST`; Meta acepta 1.000).
+  - Si Meta **rechaza la llamada** (un evento inválido tumba el lote entero), nada entró, así que se reintenta evento
+    por evento para que uno malo no se lleve a los demás.
+  - Si la llamada **falla sin respuesta clara**, no se reenvía nada: todo el lote queda `error_internal`.
+  - Si Meta **contesta 200** aunque cuente menos eventos, no se reenvía nada: no se sabe cuáles entraron y reenviar
+    duplicaría. Queda un `console.error`.
+- **La misma persona en dos fechas son dos ventas.** El `event_id` lleva la fecha, así que en un Excel con dos ventas
+  del mismo cliente (la misma fila sintética) salen las dos. La fila de la conversación guarda un solo estado: el de la
+  última venta de la tanda, que es la que la fila tiene escrita.
+- **Evento demasiado viejo** (subcódigo `2804003`, más de 7 días): queda `skipped_too_old` y no gasta un intento.
+- **Con qué datos se busca a la persona** (`resolveConversationLeadIdentity`, `_shared/meta-capi-payload.ts`, la misma
+  regla en el barrido): primero los de la venta (una fila de Excel). Si no los trae, se usan los de la conversación:
+  - el nombre y el teléfono del contacto en Chatwoot (`meta.sender`) y, si faltan, los atributos `nombre_completo` y
+    `celular`;
+  - el correo del atributo `correo` y, si falta, el del contacto.
+
+  Es el mismo orden que usaba la pantalla (`getLeadName`, `getLeadEmail`, `getRawLeadPhone`). Hace falta porque el
+  webhook de Chatwoot llena esas tres columnas **solo desde los atributos personalizados**. Antes, un contacto sin
+  atributos quedaba `skipped_no_match` aunque Chatwoot tuviera su teléfono (revisión de Codex en el PR #145).
+- **Una sola inserción** del registro por llamada, y las marcas de la fila de 5 en 5.
+- **Las ventas manuales tienen fila.** `cw.save_manual_sale_v2` escribe en `cw.conversations_current_v2` una fila con
+  id negativo determinista, así que también se marcan. No tienen clic de anuncio, porque ese se busca solo con
+  id > 0.
+- **El constructor es el mismo** que el del barrido y la pantalla (`buildCapiPayload`), con `origin_system: crm_saas`.
+  El único que habla con Meta sigue siendo `meta-capi-transport.ts`.
+
+**Qué ve la persona.** La respuesta trae `metaSale`, un resumen sin datos del cliente
+(`sent | already_sent | skipped | failed | inactive`, con los conteos y el motivo). `src/domain/lead/metaSaleNotice.ts`
+lo convierte en el aviso y `showToastNotice` (`src/shared/ui/toastNotice.ts`, solo presentación: `shared/` no importa del
+dominio) lo muestra. Cada pantalla llama `showToastNotice(describeMetaSaleOutcome(…))`:
+
+- **Sin aviso:** negocio sin Meta CAPI (`inactive`), o la venta ya estaba en Meta (`already_sent`).
+- **Salió:** «Venta enviada a Meta.» o «N ventas enviadas a Meta.».
+- **Falló:** «La venta se guardó, pero no llegó a Meta. Motivo: …».
+- **Omitida:** por ejemplo, sin datos de match o demasiado vieja.
+
+Lo muestran Conversaciones y Seguimiento (en sus hooks de acciones), la venta manual, la carga masiva (un aviso con las
+tandas juntas, `mergeMetaSaleOutcomes`) y Aprobaciones al aprobar.
+
+**Lo que no cambió:**
+
+- `chatwoot-proxy` `register_sale` (una etiqueta `venta_exitosa` puesta por el proxy) no manda el evento al instante:
+  en ese momento no hay monto ni fecha, y ninguna pantalla lo usa hoy (la etiqueta es intocable en `labelPolicy`). La
+  recoge el barrido si está encendido.
+- La cita marcada a mano sigue saliendo desde la pantalla (`meta-capi` `send_event`).
+- El bot sigue por `meta-capi-bot`.
+
+**En pruebas** el evento sale como real, salvo que se cargue `META_TEST_EVENT_CODE` en las funciones de pruebas (§1 bis).
+Entonces `test_mode=true` en el registro, y ese envío no cuenta como «ya enviado» para la deduplicación de producción.
+
+Guarda: `tests/features/metaCapiSaleServer.test.mjs`. Comprueba:
+
+- que los cuatro caminos llaman a `reportSalesToMeta`;
+- que ninguna pantalla manda `eventKind: 'sale'`;
+- que un lote es una llamada;
+- que no sale nada en prueba gratuita ni con CAPI apagado;
+- que no se manda dos veces;
+- el reintento uno por uno, solo ante un rechazo confirmado;
+- que una falla sin respuesta clara no se reenvía (`error_internal`), ni aquí ni en el barrido;
+- que la misma persona en dos fechas son dos ventas;
+- que sin atributos personalizados el nombre, teléfono y correo del contacto en Chatwoot hacen el match, en el servidor
+  y en el barrido;
+- que con 200 no reenvía;
+- que nunca lanza;
+- los textos del aviso.
 
 ## 5. Contrato con n8n
 
@@ -218,6 +342,11 @@ Otras reglas del panel:
 - **El teléfono se normaliza en el servidor** (`normalizePhone`, `_shared/meta-capi-payload.ts`): se queda solo con los dígitos, así que `+593 98 026 7511`, `+49 151 2345678` o `(593) 98-026-7511` valen igual, y el prefijo de marcación `00` (`00593…`, `0049…`) se descarta. El local `098…` de Ecuador recibe el 593. Ningún cliente (pantalla, n8n, importación) tiene que limpiarlo. Prueba: `tests/features/metaAdAccountDatasets.test.mjs`.
 - Valores por defecto: **fecha = hoy** y **hora = la hora actual** en Guayaquil. Antes la hora era un `15:00:00` fijo.
 - **«Ver parámetros» solo con `isAdminViewingAs`** (`useAuth()`): el volcado del payload es para Simplia. El negocio ve solo «Enviar prueba» y la respuesta de Meta, con su texto literal (§2 quinquies).
+- **«Consultar ctwa_clid» (2026-12-15)**, junto al campo «Clic del anuncio» de «WhatsApp con anuncio»: abre un diálogo (`meta/AdClickPickerDialog.tsx`) con las conversaciones de WhatsApp del negocio que llegaron desde un anuncio, **de la más reciente a la más antigua**. Cada fila trae nombre, teléfono, el `ctwa_clid` recortado y «hace N días» (más «Usar este clic», que llena el campo, y «Ver información del lead»). Filtros: «Últimos 7 días» / «Todos», rango de fechas (Desde / Hasta, el día completo) y búsqueda por nombre (sin tildes) o teléfono (solo dígitos); 20 por página contra el servidor, y cualquier filtro vuelve a la página 1. **«Ver información del lead» navega dentro de la app** a `/?tab=chats&view=<atender|historial>&conversation=<id>` (el Listado va sin `view`): la pestaña es donde está ese lead (`leads_to_attend` → «atender», si no `lead_history` → «historial», si no el Listado; si salió y volvió a entrar a la bandeja gana «atender»). Nunca abre Chatwoot.
+  - **Acción `list_ad_clicks` de `meta-capi`** (misma restricción que configurar CAPI: propietario, administrador y Simplia; solo lectura, sin candado de prueba). Entrada `{ search?, sinceDays?: 7 | null, from?, to?, limit (máx 20), offset }`; salida `{ total, truncated, items: [{ conversationId, name, phone, ctwaClid, clickedAt, daysAgo, view }] }`. Reglas puras en `_shared/meta-ad-click-list.ts`; el negocio sale de la sesión, nunca del `account_id`, y ningún log lleva un `ctwa_clid` ni un teléfono.
+  - **El momento del clic es el del primer mensaje de la conversación con `referral.ctwa_clid`**: no se guarda aparte, así que es el instante en que la persona entró por el anuncio, no el de su último mensaje. `daysAgo` son días completos de 24 h en UTC desde ese instante (no dependen del huso del negocio).
+  - **Lectura:** una fila por conversación, colapsada en la función a partir de `cw.messages_v2` (hasta 15 000 mensajes con clic, los más recientes; `truncated` avisa si hay más) y unida a `cw.conversations_current_v2` + `cw.contacts_current_v2` para nombre, teléfono y canal (se descarta solo lo que se sabe que no es WhatsApp). Tope de 3 000 conversaciones por consulta. El índice parcial `messages_v2_ad_click_idx` (migración `20261215130000`, predicado = el filtro que arma PostgREST) evita recorrer todos los mensajes del negocio; también acelera `readLatestAdClick`. **Pendiente de aplicar la migración y desplegar `meta-capi`.**
+  - Guarda: `tests/features/metaAdClickPicker.test.mjs`.
 - Cada pulsación usa un `event_id` nuevo, para que repetir la prueba no reutilice el identificador del ensayo anterior. Los eventos comerciales reales conservan su ID determinista, para que el dashboard y el barrido dedupliquen.
 
 Dónde buscar la prueba en Meta: el escenario principal sale con `action_source: website`, así que está en **Eventos de prueba → Sitio web** con **Eventos estándar** habilitado. El de WhatsApp sale como `business_messaging` y está en **Mensajería → WhatsApp**, y **exige un `ctwa_clid` real**: Meta rechaza un clic inventado con el subcódigo 2804087.
@@ -241,11 +370,13 @@ Dónde buscar la prueba en Meta: el escenario principal sale con `action_source:
 | Ayuda de permisos | `src/components/meta/MetaPermissionsInfo.tsx` |
 | Hooks compartidos | `src/hooks/useMetaAdsCampaignConfig.ts`, `src/hooks/useMetaCapiConfig.ts` |
 | Clientes | `src/infrastructure/supabase/MetaAdsInsightsClient.ts`, `MetaCapiClient.ts` |
-| Otro disparador (venta manual) | `src/features/manual-sale/components/ManualSaleDialog.tsx` — ver §4bis |
+| La venta, desde el servidor | `supabase/functions/_shared/meta-capi-sale.ts` (lo llama `lead-workflow-api`), `src/domain/lead/metaSaleNotice.ts`, `src/shared/ui/toastNotice.ts` — ver §4ter |
 | Informe (solo lectura) | `src/features/meta-ads/components/MetaCampaignInsightsTable.tsx` |
 | Ayuda del campo de WhatsApp | `src/components/meta/MetaWhatsAppAttributionInfo.tsx` (idéntico en los 4 repos del CRM) |
+| Selector de clics | `src/features/integrations/ui/meta/AdClickPickerDialog.tsx`, `src/domain/meta/adClickPicker.ts`, `_shared/meta-ad-click-list.ts` |
+| `campana` desde el anuncio (§11) | `src/domain/meta/campaignFromReferral.ts` ↔ `_shared/campaign-from-referral.ts`, `_shared/campaign-from-ad.ts`, llamado desde `chatwoot-label-webhook` |
 | Backend | `supabase/functions/meta-campaign-insights/`, `meta-capi/`, `meta-capi-bot/`, `meta-capi-sweeper/`, `organization-integrations-api/`, `_shared/meta-event-source-url.ts`, `_shared/meta-capi-payload.ts`, `_shared/meta-capi-transport.ts`, `_shared/meta-capi-errors.ts`, `_shared/meta-credential.ts`, `_shared/meta-graph-version.ts`, `_shared/meta-token-check.ts`, `_shared/plan-tier.ts`, `_shared/meta-secrets.ts` |
-| Pruebas | `tests/features/metaCapiPayload.test.mjs`, `metaGraphVersionParity.test.mjs`, `metaTokenScopes.test.mjs`, `metaAdAccountDatasets.test.mjs` (`npm run test:features`) |
+| Pruebas | `tests/features/metaCapiPayload.test.mjs`, `metaGraphVersionParity.test.mjs`, `metaTokenScopes.test.mjs`, `metaAdAccountDatasets.test.mjs`, `metaAdClickPicker.test.mjs`, `campaignFromReferral.test.mjs` (`npm run test:features`) |
 | Guías del negocio | `GUIA_META_ADS.html` (crear la app y el token), `GUIA_META_CAPI.html` (el conjunto principal), `GUIA_META_ADS_MANAGER.html` (leer los resultados), `GUIA_META_WHATSAPP_ANUNCIO.html` (atribución de WhatsApp) |
 | Material de origen (v9) | [`fuentes_meta_v9/`](fuentes_meta_v9/README.md) — los manuales del dueño y los subtítulos de las 5 videoguías. **Es la fuente, no el runbook**: si contradicen esto, manda esto |
 | Gate de n8n | `scripts/n8n_add_meta_capi_gate.mjs`, reglas en `scripts/verify-n8n.mjs` |
@@ -262,7 +393,8 @@ Ahora el estado vive en la base. `cw.conversations_current_v2` lleva, por conver
 |---|---|
 | `sent` | Meta lo aceptó |
 | `sent_browser` | ya se envió desde el dashboard; no se duplica |
-| `error_meta` / `error_internal` | se reintenta hasta `meta_capi_attempts = 5` |
+| `error_meta` | Meta lo rechazó, o algo falló antes de enviarlo (leer la base, armar el evento): se reintenta hasta `meta_capi_attempts = 5` |
+| `error_internal` | sin respuesta clara de Meta (red cortada, 200 sin eventos, o falló guardar el estado después de enviar): **no se reintenta solo**, porque el evento pudo haber entrado y Meta no deduplica la mensajería |
 | `skipped_too_old` | más de 7 días (subcódigo 2804003 de Meta) |
 | `skipped_no_match` | sin teléfono, correo ni nombre |
 | `skipped_no_value` | venta de WhatsApp sin monto (`Purchase` exige `value`) |
@@ -353,3 +485,49 @@ Decisión del dueño: una guía por tarea, no una sola larga por tarjeta. Son **
 **Dónde sale el ID del WABA:** Meta Business Suite → Configuración → Cuentas → **Cuentas de mensajería (Messaging accounts)** → la cuenta → bajo su nombre. Puede salir sin nombre («none») o con el número: se confirma en la pestaña «Cuentas de WhatsApp». Al guardarlo, SimpliaLeads crea el conjunto, cuyo nombre en Meta **siempre termina en «Event Data»**. Si no aparece en Events Manager, el selector de arriba a la derecha debe estar en el **portafolio general**, no en una cuenta publicitaria (con una cuenta elegida solo se ven los conjuntos ya asociados a ella).
 
 **Capturas censuradas en el repositorio** (público): `public/guias-imagenes/` (`meta-messaging-accounts.png`, `meta-datasets-portafolio.png`, `meta-datasets-cuenta-publicitaria.png`). Tienen tapados los nombres de portafolios y cuentas publicitarias, los IDs de datasets, Page/Instagram ID, y el teléfono y el ID del WABA salvo las últimas cifras. Se sirven desde el propio sitio y no desde R2: `media.ts` acepta rutas `/guias-imagenes/…` solo si están declaradas en `LOCAL_GUIDE_IMAGES` (con su tamaño), y `integrationGuidesContent.test.mjs` exige que cada una exista y que no haya archivos sin declarar. **Una captura nueva se censura antes de copiarla aquí**; nunca se versiona una con datos reales.
+
+## 11. De qué anuncio y de qué campaña vino cada lead (2026-12-15; atribución 2026-12-26)
+
+Dos pedidos del dueño:
+- **2026-12-15:** que el asistente llene solo el atributo `campana` del contacto cuando la persona entra por un anuncio, **con el nombre de campaña que se pueda averiguar**, sin que nadie lo escriba (antes lo llenaban solo la importación o una persona).
+- **2026-12-26:** que la columna «Campaña» de Conversaciones y Seguimiento, y su filtro, salgan **solo del anuncio**, y que cada campaña se pueda cruzar con lo que gastó en Meta Ads. `campana` no sirve para eso: la escribe también una persona o la importación, y solo guarda el nombre.
+
+Por eso hay dos salidas del mismo dato: el atributo `campana` (para n8n, reportes y exportaciones, como siempre) y la tabla **`public.lead_ad_attributions`** (para la app).
+
+**Cómo funciona** (sin modelo; `chatwoot-label-webhook` → `_shared/campaign-from-ad.ts`):
+
+1. Llega un mensaje **entrante** (`message_created`) con `content_attributes.referral` de un anuncio (`readAdReferral`).
+2. **La atribución se escribe siempre**, aunque `campana` ya tenga valor: `record_lead_ad_attribution` (solo `service_role`) guarda una fila por conversación con `ad_id`, `campaign_id`, `campaign_name`, `name_source` (`graph`, `headline` o `source_id`), el canal y `first_seen_at`/`last_seen_at`. **Se queda el primer anuncio** (primer contacto): un anuncio posterior solo mueve `last_seen_at`. Lo único que mejora después es el nombre del mismo anuncio: un id se cambia por el título, y un título o un id por el nombre de Graph con su `campaign_id`. Si la escritura falla, se registra en el log sin ids y no frena nada.
+3. **`campana`, igual que antes:** se relee el contacto en Chatwoot con el token del negocio (el payload puede ir un mensaje atrás) y se vuelve a comprobar: **un valor humano o de importación nunca se pisa**. Como la escritura solo ocurre con `campana` vacía, el atributo se llena **una sola vez** por contacto.
+4. **Graph se consulta una sola vez por mensaje**, y solo si hace falta (para la atribución o para `campana`). El nombre sale, en este orden, de: **la campaña que devuelve Graph** (`GET /{ad-id}?fields=campaign{id,name}`; el id de campaña se valida como número de 5 a 25 dígitos), permiso `ads_read`, con la credencial compartida de Meta del negocio, `readSharedMetaCredential`, versión de `meta-graph-version.ts`, token en el encabezado) → **el título del anuncio** (`headline` / `ads_context_data.ad_title`) → **el id** que trae el referral. Sin token de Meta, con un token sin permiso, un anuncio de otra cuenta, un error de red o un tiempo agotado cae al siguiente escalón: nunca bloquea nada.
+5. Escribe `PUT /contacts/{id}` con `custom_attributes` = los actuales + `campana` (Chatwoot reemplaza o combina según la versión; mandar todos es seguro). El `contact_updated` que Chatwoot dispara lo sincroniza a `cw.conversations_current_v2.campana` y deja el cambio en `conversation_attribute_history`.
+
+La llamada va **al final del webhook y fuera del camino de la respuesta** (`EdgeRuntime.waitUntil`): la sincronización del mensaje y el asistente nunca esperan a Graph. El negocio se resuelve por token + cuenta como todo el webhook (nunca solo por `account_id`). Los `console.*` del módulo solo llevan el estado HTTP o el resultado, nunca tokens ni ids de anuncio, contacto o conversación.
+
+Reglas puras en `src/domain/meta/campaignFromReferral.ts` ↔ `_shared/campaign-from-referral.ts` (copia exacta, `campaignFromReferralParity`). Guardas: `tests/features/campaignFromReferral.test.mjs` y, la tabla y sus funciones en PGlite, `tests/features/bandejasUnreadAdsSql.test.mjs`.
+
+**La tabla en la app** (migración `20261226130000`):
+- **Columna «Campaña» y su filtro** en las tres vistas de Conversaciones y en Seguimiento: leen **solo** `lead_ad_attributions` (`lead_ad_attribution_list` → `useLeadAdCampaigns`), pedida por páginas de 1000 con orden fijo: PostgREST recorta a 1000 filas sin avisar, y un negocio con más leads de anuncio vería el resto como «Sin campaña». Sin atribución, «Sin campaña». Ya no se lee `campana`, `utm_campaign` ni `origen` en esas pantallas.
+- **Relleno hacia atrás:** la migración copia el `referral` que `cw.messages_v2.content_attributes` ya guardaba (el primer mensaje entrante con anuncio de cada conversación, con las mismas reglas que `readAdReferral`). **Desde SQL no se le pregunta a Graph**, así que esas filas quedan con el título o el id del anuncio y **sin `campaign_id`**: se ven en la columna, pero no entran al cruce con Meta Ads. Se completan solo si el lead vuelve a entrar por un anuncio (Meta manda el `referral` en el primer mensaje de cada entrada).
+- **«Qué trajo cada campaña»** (Dashboard → Tendencias, dentro de la tabla de Meta, `CampaignLeadResults`): por cada campaña del rango, el gasto de Meta Ads junto a los leads, citas y ventas que llegaron por sus anuncios, con el costo por lead y por cita. Los conteos salen de `lead_ad_campaign_outcomes(org, desde, hasta)`, con el rango cortado a la medianoche de Guayaquil, la misma zona con la que se pide el gasto (nunca la del navegador): leads con `first_seen_at` en el rango y `campaign_id`, agrupados por `campaign_id`; «citas» son las conversaciones cuya etiqueta actual es `cita_agendada`, `cita_agendada_humano` o `venta_exitosa`, y «ventas», `venta_exitosa`. El gasto se suma por campaña sobre los conjuntos de anuncios (`buildCampaignLeadResults`, `src/domain/meta/leadAdAttribution.ts`), para no contar dos veces los leads de una campaña con varios conjuntos. **«Actualizar»** trae el gasto y vuelve a pedir los conteos (`useLeadAdCampaignOutcomes`), para que el costo por lead nunca mezcle gasto nuevo con conteos viejos. Si la consulta de los conteos falla, la sección lo dice y no muestra ceros: un fallo no es «ningún lead».
+- **Retención y borrado:** dato de negocio, nunca se purga por edad (`RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md`, clase E); cuelga de `cw.conversations_current_v2` con `ON DELETE CASCADE`.
+
+**Qué trae cada canal** (investigado en el código del repositorio y en la documentación pública de Meta y de Chatwoot; no se tuvo acceso a datos reales de Facebook, Instagram ni TikTok):
+
+| Canal | ¿Hay dato? | Qué trae |
+|---|---|---|
+| **WhatsApp**, clic a WhatsApp desde un anuncio | **Sí, ya está en la base** | `referral` del mensaje: `source_id` (id del **anuncio**), `source_type` (`ad` o `post`), `headline`, `source_url`, `ctwa_clid` y datos de imagen o video. Chatwoot lo guarda tal cual en `content_attributes.referral` (es lo que ya lee Meta CAPI). **No trae el nombre de la campaña**: por eso se le pregunta a Graph con el `source_id`. Si `source_type` es `post`, el id es el de una publicación y no se consulta a Graph (se usa el título). Meta manda el `referral` **solo en el primer mensaje** del anuncio, y desde un anuncio en Estados de WhatsApp no manda `ctwa_clid` |
+| **Facebook (Messenger)**, clic a Messenger | **Solo si Chatwoot lo guarda; de serie no** | Meta envía `referral` con `source = ADS`, `type = OPEN_THREAD`, `ad_id` y `ads_context_data` (`ad_title`, `photo_url`, `video_url`, `post_id`, `product_id`). En una conversación nueva llega por `messaging_postbacks`/`messages`; en un hilo que ya existía, por `messaging_referrals`. Chatwoot **de serie no lo guarda** (varios forks lo agregan a `content_attributes.referral`). El código ya lo lee con esa forma; **hasta que el Chatwoot del negocio lo guarde, no hay nada que leer** |
+| **Instagram**, clic a mensajes de Instagram | **Igual que Facebook** | Mismo esquema de `referral` que Messenger (confirmado por un fork de Chatwoot que lo prueba con anuncios de Instagram; la página de Meta de `messaging_referrals` no lo aclara). Meta no distingue Instagram de Facebook dentro del `referral`: el canal sale del inbox |
+| **TikTok** | **No** | No hay dato de anuncio: ni TikTok ni Chatwoot mandan un `referral` ni un equivalente, y la integración de TikTok de Chatwoot no trae atribución de campaña. `campana` queda vacía y la columna «Campaña» dice «Sin campaña». Para saberlo habría que usar parámetros UTM en el enlace del anuncio, que solo existen en el sitio web |
+| **Sitio web** y **Telegram** | No | Sin anuncios de Meta de por medio. El sitio web puede traer UTM en otro camino, fuera de este |
+
+**Hallazgos negativos.** (1) No existe un campo de «nombre de campaña» en ningún `referral`: el `source_id` es del anuncio, nunca de la campaña; sin Graph solo se puede mostrar el título del anuncio. (2) Un enlace `m.me` corto (`source = SHORTLINK`) o un `ref` suelto **no es un anuncio** y no se toma como campaña. (3) Una app propia de Meta que reciba los webhooks directamente para sacar el `ad_id` se descartó por la misma razón que en `CANALES_DE_CHATWOOT.md` (revisión larga de Meta y punto de fallo compartido).
+
+**Hallazgo (2026-12-26).** El plan de ese día suponía que `cw.messages_v2` no guardaba el `referral` y que los leads anteriores quedarían «Sin campaña». No es así: Chatwoot lo guarda en `content_attributes.referral` y la sincronización lo copia, por eso la migración pudo rellenar la tabla.
+
+**Pendiente.** Comprobar con un anuncio real de Facebook e Instagram si el Chatwoot del negocio guarda el `referral`; con un solo anuncio y `SELECT content_attributes->'referral' FROM cw.messages_v2` se sabe. Completar con Graph el `campaign_id` de las filas rellenadas (un barrido de una vez por negocio con Meta conectado), para que entren al cruce. Despliegue: `chatwoot-label-webhook` (la copia de `_shared/` viaja dentro de la función). Los negocios ya aprovisionados conservan la descripción vieja del atributo `campana` en Chatwoot hasta que se reaprovisionen.
+
+## Prueba en vivo y paso a producción (2026-12-15)
+
+Prodeseg Test, en pruebas: se mandaron cuatro eventos y los cuatro llegaron a Meta (WhatsApp sin anuncio: cita agendada y venta exitosa; WhatsApp con anuncio: cita agendada y venta exitosa). La asociación del conjunto a la cuenta publicitaria funcionó con el token completo. Subió a producción el mismo día con la migración `20261214140000` (Graph API v25.0) y las funciones `meta-capi`, `meta-capi-bot`, `meta-capi-sweeper`, `meta-campaign-insights` y `organization-integrations-api`. Los Loom siguen incrustados tal cual; editarlos, censurarlos y subirlos a R2 sigue pendiente.

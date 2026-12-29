@@ -5,7 +5,7 @@ import {
     normalizeCell,
     REPORT_TIME_ZONE,
     safeSheetName,
-} from "../../shared/report/reportFormatting";
+} from "../../domain/report/reportFormatting";
 import { applyPlainHeaderStyle } from "./excelSheetStyles";
 
 const downloadBlob = (blob: Blob, fileName: string) => {

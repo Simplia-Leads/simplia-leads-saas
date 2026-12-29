@@ -3,7 +3,10 @@ import type { CheckoutState } from "../model/types";
 import {
     cajitaStorageKey,
     cajitaTxStorageKey,
+    checkoutCajitaEntry,
     isMemberCajitaEntry,
+    pendingCheckoutCardReports,
+    reusableCheckoutCardReport,
     memberCajitaEntry,
     memberCajitaReturnPath,
     keepsCardReturnForRetry,
@@ -11,6 +14,7 @@ import {
     resolveStoredCajita,
     reusableMemberCardReport,
     unansweredCardReport,
+    type CheckoutCajitaEntry,
     type MemberCajitaEntry,
     type StoredCajita,
 } from "../model/payphoneCajitaStorage";
@@ -55,51 +59,10 @@ const clearStored = (clientTransactionId: string, checkoutToken: string) => {
 
 export interface PayphoneCajitaReturnResult {
     paymentStatus: string;
-    checkout: CheckoutState;
+    /** Sin el token del checkout (la «Url de respuesta» del panel) el pago se registra igual, pero no hay estado que mostrar. */
+    checkout: CheckoutState | null;
     checkoutToken: string;
 }
-
-// Orquesta el retorno de la Cajita: confirma contra PayPhone desde el navegador y reporta el
-// resultado al backend (que lo registra y lo re-verifica best-effort). Se usa tanto en
-// /checkout/status/:token como en la ruta base /checkout/status (cuando PayPhone no incluye el token).
-export const runPayphoneCajitaConfirm = async (input: {
-    id: string;
-    clientTransactionId: string;
-    checkoutTokenFromPath?: string;
-}): Promise<PayphoneCajitaReturnResult> => {
-    const { id, clientTransactionId } = input;
-    const { ppToken, checkoutToken } = readStored(clientTransactionId, input.checkoutTokenFromPath ?? "");
-
-    let statusCode = 0;
-    let transactionStatus = "";
-    let authorizationCode = "";
-    if (ppToken) {
-        try {
-            const res = await fetch(CAJITA_CONFIRM_URL, {
-                method: "POST",
-                headers: { Authorization: `Bearer ${ppToken}`, "Content-Type": "application/json" },
-                body: JSON.stringify({ id: Number(id), clientTxId: clientTransactionId }),
-            });
-            const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-            statusCode = Number(data.statusCode ?? 0);
-            transactionStatus = String(data.transactionStatus ?? "");
-            authorizationCode = String(data.authorizationCode ?? "");
-        } catch {
-            /* si falla, el backend intentará verificar server-side / por webhook */
-        }
-    }
-    clearStored(clientTransactionId, checkoutToken);
-
-    const { paymentStatus, checkout } = await paymentsOnboardingClient.confirmPayphoneCajita({
-        token: checkoutToken,
-        id,
-        clientTransactionId,
-        statusCode,
-        transactionStatus,
-        authorizationCode,
-    });
-    return { paymentStatus, checkout, checkoutToken: checkout?.token || checkoutToken };
-};
 
 // ===== Pago con tarjeta de un miembro con sesión (Facturación) =====
 
@@ -150,7 +113,7 @@ const confirmFromBrowser = async (ppToken: string, id: string, clientTransaction
     return { statusCode, transactionStatus, authorizationCode };
 };
 
-const writeTxEntry = (clientTransactionId: string, entry: MemberCajitaEntry) => {
+const writeTxEntry = (clientTransactionId: string, entry: MemberCajitaEntry | CheckoutCajitaEntry) => {
     try {
         sessionStorage.setItem(cajitaTxStorageKey(clientTransactionId), JSON.stringify(entry));
     } catch {
@@ -196,8 +159,8 @@ export const runMemberCajitaConfirm = async (input: { id: string; clientTransact
     return result;
 };
 
-/** Pagos con tarjeta que volvieron de PayPhone en esta pestaña y el servidor todavía no registró. */
-export const pendingMemberCajitaReports = (): Array<{ id: string; clientTransactionId: string }> => {
+/** Todas las entradas `pp_cajita_tx_*` de esta pestaña, ya leídas (las ilegibles se ignoran). */
+const readAllTxEntries = (): Array<[string, unknown]> => {
     const entries: Array<[string, unknown]> = [];
     try {
         for (let index = 0; index < sessionStorage.length; index += 1) {
@@ -212,5 +175,56 @@ export const pendingMemberCajitaReports = (): Array<{ id: string; clientTransact
     } catch {
         return [];
     }
-    return pendingMemberCardReports(entries);
+    return entries;
 };
+
+/** Pagos con tarjeta que volvieron de PayPhone en esta pestaña y el servidor todavía no registró. */
+export const pendingMemberCajitaReports = (): Array<{ id: string; clientTransactionId: string }> =>
+    pendingMemberCardReports(readAllTxEntries());
+
+// ===== Primer pago con tarjeta (checkout, sin sesión) =====
+
+/**
+ * Retorno de la Cajita del primer pago: confirma contra PayPhone desde el navegador y avisa al servidor, que lo vuelve a
+ * comprobar con PayPhone y decide (`settleCheckoutCardPayment`). Se usa en /checkout/status/:token y en la ruta base
+ * /checkout/status (cuando PayPhone vuelve a la «Url de respuesta» del panel, sin el token).
+ *
+ * Igual que la tarjeta con sesión (`runMemberCajitaConfirm`): cuando PayPhone vuelve, la tarjeta ya pudo cobrarse, así que
+ * la respuesta de PayPhone se guarda antes de avisar y la entrada se borra solo cuando el servidor respondió (C1). Antes se
+ * borraba antes de avisar: si el aviso fallaba, el cobro quedaba sin registro y el checkout seguía «esperando pago».
+ */
+export const runPayphoneCajitaConfirm = async (input: {
+    id: string;
+    clientTransactionId: string;
+    checkoutTokenFromPath?: string;
+}): Promise<PayphoneCajitaReturnResult> => {
+    const { id, clientTransactionId } = input;
+    const { ppToken, checkoutToken } = readStored(clientTransactionId, input.checkoutTokenFromPath ?? "");
+    const base = checkoutCajitaEntry(ppToken, checkoutToken);
+    let report = reusableCheckoutCardReport(readTxEntry(clientTransactionId), id);
+    if (!report) {
+        // El número de transacción se guarda antes de preguntarle a PayPhone: si la pestaña se recarga a mitad de la
+        // consulta, la página del pago encuentra el retorno y lo reintenta, en vez de perder un cobro que quizá ya se hizo.
+        writeTxEntry(clientTransactionId, { ...base, report: unansweredCardReport(id) });
+        report = { id, ...(await confirmFromBrowser(ppToken, id, clientTransactionId)) };
+    }
+    writeTxEntry(clientTransactionId, { ...base, report });
+    const { paymentStatus, checkout } = await paymentsOnboardingClient.confirmPayphoneCajita({
+        token: checkoutToken,
+        id,
+        clientTransactionId,
+        statusCode: report.statusCode,
+        transactionStatus: report.transactionStatus,
+        authorizationCode: report.authorizationCode,
+    });
+    // «undetermined»: ni el navegador ni el servidor supieron si PayPhone cobró. El retorno se conserva para reintentar
+    // (C3); como el navegador no tuvo respuesta, el reintento vuelve a preguntarle a PayPhone.
+    if (!keepsCardReturnForRetry(paymentStatus)) clearStored(clientTransactionId, checkoutToken);
+    return { paymentStatus, checkout, checkoutToken: checkout?.token || checkoutToken };
+};
+
+/** Pagos con tarjeta de este checkout que volvieron de PayPhone en esta pestaña y el servidor todavía no registró. */
+export const pendingCheckoutCajitaReports = (checkoutToken: string) => pendingCheckoutCardReports(readAllTxEntries(), checkoutToken);
+
+/** El checkout que esta pestaña guardó al abrir la Cajita (para volver a su página aunque PayPhone no traiga el token). */
+export const storedCheckoutToken = (clientTransactionId: string) => readStored(clientTransactionId, "").checkoutToken;

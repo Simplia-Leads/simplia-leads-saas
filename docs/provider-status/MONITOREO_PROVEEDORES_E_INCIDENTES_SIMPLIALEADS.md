@@ -446,7 +446,7 @@ Contratos centrales:
 
 Ubicación:
 
-`src/features/provider-status/model/types.ts`
+`src/domain/ops/providerStatus.ts`
 
 La infraestructura Supabase se encapsula en:
 
@@ -462,7 +462,7 @@ Los componentes React no ejecutan `supabase.from(...)` directamente.
 | `supabase/migrations/20260729121000_provider_status_cron.sql` | Función idempotente de agenda del cron. |
 | `supabase/functions/provider-status-api/providerStatusModel.ts` | Parser y reglas puras. |
 | `supabase/functions/provider-status-api/index.ts` | API, sync, outbox y seguridad. |
-| `src/features/provider-status/model/types.ts` | Tipos, etiquetas, frescura y orden. |
+| `src/domain/ops/providerStatus.ts` | Tipos, etiquetas, frescura y orden. |
 | `src/infrastructure/supabase/ProviderStatusClient.ts` | Adaptador frontend. |
 | `src/features/admin/ui/operations/OperationsTab.tsx` | Consola interna. |
 | `src/features/provider-status/ui/CustomerServiceNoticeBanner.tsx` | Banner cliente. |
@@ -486,7 +486,7 @@ La migración crea la fuente Chatwoot:
 Secretos:
 
 - `chatwoot_sync_project_url`
-- `provider_status_cron_jwt`
+- `cron_service_key` (la `sb_secret_…` del proyecto; la comparten todos los cron)
 
 Nunca se documentan sus valores.
 
@@ -517,8 +517,8 @@ La lista del monitor es independiente de otras listas funcionales.
 
 1. Aplicar `20260729120000_provider_status_monitoring.sql`.
 2. Aplicar `20260729121000_provider_status_cron.sql`.
-3. Desplegar `provider-status-api` con JWT verificado.
-4. Guardar `provider_status_cron_jwt` en Vault.
+3. Desplegar `provider-status-api` con `--no-verify-jwt`: el cron entra por `verifyServiceCaller` con la llave exacta.
+4. Comprobar que Vault tenga `cron_service_key`: sin ella, `schedule_provider_status_cron()` falla.
 5. Ejecutar `schedule_provider_status_cron()`.
 6. Ejecutar el bootstrap.
 7. Revisar `provider_status_sync_runs`.

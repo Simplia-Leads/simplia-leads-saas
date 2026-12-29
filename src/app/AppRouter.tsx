@@ -4,7 +4,9 @@ import ProtectedRoute from "@/components/ProtectedRoute";
 import { DashboardDataProvider } from "@/context/DashboardDataContext";
 import LegacyOnboardingRedirect from "@/app/LegacyOnboardingRedirect";
 import PreservingRedirect from "@/app/PreservingRedirect";
-import { LEGACY_ONBOARDING_PATH, ONBOARDING_PATH } from "@/app/routes";
+import AppUpdateWatcher from "@/app/AppUpdateWatcher";
+import { LEGACY_ONBOARDING_PATH, ONBOARDING_PATH } from "@/shared/navigation/routes";
+import { loadCustomerAppShell, loadDashboardLayout } from "@/app/lazyRoutes";
 import { BrandMonogram } from "@/shared/ui/brand";
 
 const Login = lazy(() => import("@/pages/Login"));
@@ -17,10 +19,14 @@ const CheckoutStatusPage = lazy(() => import("@/pages/CheckoutStatusPage"));
 const TermsPage = lazy(() => import("@/pages/TermsPage"));
 // Pública: la abre el enlace de baja de las Campañas por correo (docs/campaigns/CAMPANAS_POR_CORREO.md §7).
 const UnsubscribePage = lazy(() => import("@/pages/UnsubscribePage"));
+// Pública: la abre el enlace que llega al correo nuevo cuando un administrador lo cambia en Equipo
+// (docs/operacion/PERFILES_DE_ASESOR_EN_LA_APP.md §1 ter).
+const ConfirmEmailChangePage = lazy(() => import("@/pages/ConfirmEmailChangePage"));
 const ForgotPassword = lazy(() => import("@/pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("@/pages/ResetPassword"));
 const Team = lazy(() => import("@/pages/Team"));
 const FacturacionPage = lazy(() => import("@/pages/FacturacionPage"));
+const ApprovalsPage = lazy(() => import("@/features/approvals/ui/ApprovalsPage"));
 const HelpCenterPage = lazy(() => import("@/features/help-center/ui/HelpCenterPage"));
 const SettingsPage = lazy(() => import("@/features/settings/ui/SettingsPage"));
 const SettingsIndexRedirect = lazy(() => import("@/features/settings/ui/SettingsPage")
@@ -35,8 +41,9 @@ const SalesAssistantPage = lazy(() => import("@/features/sales-assistant/ui/Sale
     .then((module) => ({ default: module.SalesAssistantPage })));
 const IntegrationsPage = lazy(() => import("@/features/integrations/ui/IntegrationsPage"));
 const CampaignsPage = lazy(() => import("@/features/campaigns/ui/CampaignsPage"));
-const DashboardLayout = lazy(() => import("@/components/DashboardLayout"));
-const CustomerAppShell = lazy(() => import("@/components/CustomerAppShell"));
+// Los mismos cargadores que precarga «Entrar como administrador» (`preloadCustomerApp`).
+const DashboardLayout = lazy(loadDashboardLayout);
+const CustomerAppShell = lazy(loadCustomerAppShell);
 const NotFound = lazy(() => import("@/pages/NotFound"));
 const OnboardingBreRoute = lazy(() => import("@/features/onboarding-bre/ui/OnboardingBreRoute")
     .then((module) => ({ default: module.OnboardingBreRoute })));
@@ -53,6 +60,7 @@ const RouteFallback = () => (
 
 export const AppRouter = () => (
     <BrowserRouter>
+        <AppUpdateWatcher />
         <Suspense fallback={<RouteFallback />}>
             <Routes>
                 <Route path="/login" element={<Login />} />
@@ -61,6 +69,7 @@ export const AppRouter = () => (
                 <Route path="/checkout/status/:token" element={<CheckoutStatusPage />} />
                 <Route path="/terminos" element={<TermsPage />} />
                 <Route path="/baja" element={<UnsubscribePage />} />
+                <Route path="/confirmar-correo" element={<ConfirmEmailChangePage />} />
                 <Route path="/activar-plan" element={<PreservingRedirect to="/ajustes/elegir-plan" />} />
                 <Route path="/register" element={<Register />} />
                 <Route path="/register/:token" element={<Register />} />
@@ -68,6 +77,14 @@ export const AppRouter = () => (
                 <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/team" element={<PreservingRedirect to="/ajustes/equipo" />} />
                 <Route path="/facturacion" element={<PreservingRedirect to="/ajustes/facturacion" />} />
+                <Route
+                    path="/aprobaciones"
+                    element={
+                        <ProtectedRoute allowedRoles={['company_owner', 'company_admin', 'project_admin']}>
+                            <CustomerAppShell><ApprovalsPage /></CustomerAppShell>
+                        </ProtectedRoute>
+                    }
+                />
                 <Route
                     path="/ayuda"
                     element={

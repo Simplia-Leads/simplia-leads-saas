@@ -1,14 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { AlertCircle, ArrowLeft, Loader2 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/useAuth";
+import { preloadCustomerApp } from "@/app/lazyRoutes";
+import { leaveOnDialogClose } from "@/features/admin/model/viewAsEntry";
 import { getOrganizationStatus } from "@/infrastructure/supabase/AdminPortalClient";
 import { logViewAsAccess } from "@/infrastructure/supabase/InternalAdminClient";
 import { setAdminViewTarget } from "@/lib/adminViewContext";
 import { setChatwootAccountId, setChatwootBaseUrl } from "@/lib/chatwootRuntimeConfig";
-import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
+import { StepUpDialog } from "@/features/admin/ui/security/StepUpDialog";
 
 // "Entrar como administrador" desde /admin: resuelve el negocio, arma el
 // contexto de "Ver dashboard" (view-as — ver adminViewContext.ts + migración
@@ -23,6 +25,11 @@ import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
 // acceso en audit_events vía log_view_as_access. Deliberadamente SIN
 // maker/checker — es un flujo que se usa muchas veces al día para soporte/
 // onboarding, y una aprobación asíncrona (hasta 24h) lo haría inoperable.
+//
+// Rápido y sin pasar por el portal (2026-12-27, pedido del dueño): solo un cierre de la ventana 2FA SIN verificar
+// vuelve a /admin (`leaveOnDialogClose`); el reto se confirma dentro de `log_view_as_access` (una petición menos) y la
+// app del negocio se descarga mientras se escribe el código (`preloadCustomerApp`).
+
 export const AdminOrgDashboardView = () => {
     const { organizationId } = useParams<{ organizationId: string }>();
     const location = useLocation();
@@ -32,6 +39,7 @@ export const AdminOrgDashboardView = () => {
     const [errorMessage, setErrorMessage] = useState("");
     const [readyToArm, setReadyToArm] = useState<{ chatwootAccountId: number; chatwootBaseUrl: string | null } | null>(null);
     const [arming, setArming] = useState(false);
+    const verifiedRef = useRef(false);
 
     useEffect(() => {
         if (role !== "platform_admin" || !organizationId) return;
@@ -45,6 +53,8 @@ export const AdminOrgDashboardView = () => {
                     return;
                 }
                 setReadyToArm({ chatwootAccountId: orgStatus.chatwootAccountId, chatwootBaseUrl: orgStatus.chatwootBaseUrl });
+                // Mientras Simplia escribe el código, la app del negocio ya se va descargando.
+                preloadCustomerApp();
             })
             .catch((err) => {
                 if (!active) return;
@@ -76,10 +86,10 @@ export const AdminOrgDashboardView = () => {
 
     return (
         <>
-            <div className="flex min-h-screen items-center justify-center gap-2 text-muted-foreground">
+            <div className="flex min-h-screen items-center justify-center gap-2 text-muted-foreground" role="status" aria-live="polite">
                 {arming ? (
                     <>
-                        <Loader2 className="h-5 w-5 animate-spin" /> Abriendo {organizationName}...
+                        <Loader2 className="h-5 w-5 animate-spin" /> Abriendo {organizationName}…
                     </>
                 ) : (
                     <>
@@ -90,13 +100,15 @@ export const AdminOrgDashboardView = () => {
             {readyToArm && !arming && (
                 <StepUpDialog
                     open
-                    onOpenChange={(open) => { if (!open) navigate("/admin", { replace: true }); }}
+                    onOpenChange={(open) => { if (leaveOnDialogClose(open, verifiedRef.current)) navigate("/admin", { replace: true }); }}
                     title={`Confirmar acceso a ${organizationName}`}
                     description="Ingresa tu código 2FA para entrar como administrador de este negocio. Queda registrado en la auditoría."
                     target={{ actionType: "view_as_organization", resourceType: "organization", resourceId: organizationId, payload: {} }}
+                    deferConfirmation
                     onVerified={(challengeId) => {
+                        verifiedRef.current = true;
                         setArming(true);
-                        logViewAsAccess(organizationId, challengeId)
+                        logViewAsAccess(organizationId, challengeId, { confirmStepUp: true })
                             .then(() => {
                                 setAdminViewTarget({
                                     organizationId,
@@ -109,6 +121,7 @@ export const AdminOrgDashboardView = () => {
                                 navigate("/", { replace: true });
                             })
                             .catch((err) => {
+                                verifiedRef.current = false;
                                 setArming(false);
                                 setErrorMessage(err instanceof Error ? err.message : "No se pudo registrar el acceso.");
                             });

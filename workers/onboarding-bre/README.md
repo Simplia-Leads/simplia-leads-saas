@@ -5,7 +5,7 @@ Worker independiente que consume `bre_scrape_jobs`, extrae contenido público y 
 ## Variables
 
 - `SUPABASE_URL`
-- `SUPABASE_ANON_KEY`: la llave **pública** del proyecto, la `sb_publishable_…` (la misma de `VITE_SUPABASE_ANON_KEY` en `.env.production`). Desde el 2026-12-23 las llaves antiguas (`anon` JWT) están apagadas en producción: con una de ellas el worker recibe 401 del gateway. Va en `apikey` y en `Authorization`, y el gateway la acepta porque `onboarding-bre-api` corre con `verify_jwt = false`; la autorización real es `x-bre-worker-secret`.
+- `SUPABASE_ANON_KEY`: la llave **pública** del proyecto, la `sb_publishable_…` (la misma de `VITE_SUPABASE_ANON_KEY` en `.env.production`). Con una llave antigua (`anon` JWT) el worker recibe 401 del gateway, porque están apagadas en los dos entornos: en pruebas desde el 2026-12-13 y en producción desde el 2026-12-24, cuando el Job de producción pasó a la publicable (Fase 4 de `docs/operacion/ENTORNO_DE_PRUEBAS.md`). Va en `apikey` y en `Authorization`, y el gateway la acepta porque `onboarding-bre-api` corre con `verify_jwt = false`; la autorización real es `x-bre-worker-secret`.
 - `BRE_WORKER_SECRET`
 - `OPENAI_API_KEY`
 - `BRE_NORMALIZATION_MODEL` (por defecto `gpt-5.4`)
@@ -14,7 +14,7 @@ Worker independiente que consume `bre_scrape_jobs`, extrae contenido público y 
 - `BRE_RUN_MODE` (por defecto `loop`): `loop` sondea la cola para siempre (uso local/Docker manual); `once` reclama un solo job, lo procesa y termina (uso en Cloud Run Jobs — ver abajo).
 - `BRE_MAX_PARALLEL_SOURCE_SCRAPES` (por defecto `3`, máximo `5`): cantidad de redes/fuentes no-web que el worker procesa en paralelo después de escanear el sitio web. El sitio web conserva `50 páginas / profundidad 3` para no perder cobertura.
 
-Este worker usa OpenAI para normalizar el contexto (`gpt-5.4` por defecto) y generar embeddings con `text-embedding-3-small`. La validación, el AI Brain y el Geo Enricher se ejecutan en `onboarding-bre-api`, no en el worker.
+Este worker usa OpenAI para normalizar el contexto (`gpt-5.4` por defecto) y generar embeddings con `text-embedding-3-small`. La validación y el AI Brain se ejecutan en `onboarding-bre-api`, no en el worker. Qué campos extrae y quién los lee: `docs/onboarding-cliente/SCRAPER_CAMPOS_Y_LECTORES.md`.
 
 ## Ejecución local (Docker, modo loop)
 

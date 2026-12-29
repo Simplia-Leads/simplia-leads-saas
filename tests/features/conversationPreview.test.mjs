@@ -69,7 +69,8 @@ test("PRODESEG: vehicular en dos mensajes (5 y 3), y la oferta junto a los horar
     assert.equal(data[0].split("\n").filter((line) => line.startsWith("• ")).length, 5);
     assert.equal(data[1].split("\n").filter((line) => line.startsWith("• ")).length, 3);
     assert.match(data[0], /^Perfecto\. Para coordinar su reunión con un asesor sobre Seguro Vehicular, necesito algunos datos\.\n\nPara continuar, compártame por favor:/);
-    assert.match(data[1], /^Gracias\. Ahora, para su Seguro Vehicular, compártame:/);
+    // El aviso de protección de datos sale con la respuesta que sigue al primer dato, antes de la segunda tanda.
+    assert.match(data[1], /^🔒 Al compartir sus datos, acepta que sean tratados[^\n]*\n\nGracias\. Ahora, para su Seguro Vehicular, compártame:/);
     assert(texts.at(-1).endsWith(offerTs.DEFAULT_CONTACT_OFFER_TEXT), "la oferta va con los horarios");
     assert.equal(texts.filter((text) => text.includes(offerTs.DEFAULT_CONTACT_OFFER_TEXT)).length, 1);
     // Apagada, todo en un mensaje.

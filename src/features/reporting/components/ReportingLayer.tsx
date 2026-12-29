@@ -2,13 +2,12 @@ import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/context/useAuth";
 import { canAccessCriticalReportProfile } from "@/domain/auth/permissions";
-import { LeadImportWizard } from "@/features/import";
 import { useReportingState } from "../hooks/useReportingState";
 import { CompanyContextPanel } from "./CompanyContextPanel";
 import { CriticalReportProfiles } from "./CriticalReportProfiles";
 import { ScheduledReportsTable } from "./ScheduledReportsTable";
 import { EditScheduledReportDialog } from "./EditScheduledReportDialog";
-import { type ScheduledReport } from "../domain/reportCatalog";
+import { type ScheduledReport } from "../../../domain/report/reportCatalog";
 
 const ReportManagementLayer = ({ isMarketing }: { isMarketing: boolean }) => {
     const {
@@ -39,8 +38,6 @@ const ReportManagementLayer = ({ isMarketing }: { isMarketing: boolean }) => {
 
     return (
         <div className="space-y-8">
-            {!isMarketing && <LeadImportWizard onImported={refetch} />}
-
             {!isMarketing && <CompanyContextPanel />}
 
             <CriticalReportProfiles

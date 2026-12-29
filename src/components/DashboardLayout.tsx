@@ -21,7 +21,7 @@ import { DateRangePicker } from '@/shared/ui/dashboard/DateRangePicker';
 import { ChannelSelector } from '@/shared/ui/dashboard/ChannelSelector';
 import { TagConfigDialog } from '@/features/dashboard/components/TagConfigDialog';
 import { TabExportMenu } from '@/features/dashboard/components/TabExportMenu';
-import type { ReportTabId } from '@/features/reporting/domain/reportCatalog';
+import type { ReportTabId } from '@/domain/report/reportCatalog';
 import { startOfMonth, endOfMonth } from 'date-fns';
 import { DateRange } from 'react-day-picker';
 import { useAuth } from '@/context/useAuth';
@@ -70,6 +70,7 @@ const DashboardLayout = () => {
         tagSettings,
         updateTagSettings,
         labels,
+        inboxes,
         refetch,
         lastLiveFetchAt,
         liveError
@@ -109,8 +110,8 @@ const DashboardLayout = () => {
         setGlobalFilters(prev => ({ ...prev, startDate: range?.from, endDate: range?.to }));
     };
 
-    const handleInboxesChange = (inboxes: number[]) => {
-        setGlobalFilters(prev => ({ ...prev, selectedInboxes: inboxes }));
+    const handleInboxesChange = (ids: number[]) => {
+        setGlobalFilters(prev => ({ ...prev, selectedInboxes: ids }));
     };
     const activeMeta = DASHBOARD_TABS.find((tab) => tab.id === activeTab) ?? DASHBOARD_TABS[0];
 
@@ -201,6 +202,7 @@ const DashboardLayout = () => {
                         <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-border bg-card p-4 shadow-card lg:flex-row lg:items-center">
                             <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
                                 <ChannelSelector
+                                    inboxes={inboxes}
                                     selectedInboxes={globalFilters.selectedInboxes || []}
                                     onChange={handleInboxesChange}
                                 />

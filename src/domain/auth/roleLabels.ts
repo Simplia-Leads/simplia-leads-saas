@@ -1,4 +1,4 @@
-import type { UserRole } from '@/context/authContextValue';
+import type { UserRole } from './userRole';
 
 /**
  * Fuente única de las etiquetas de rol visibles al usuario.

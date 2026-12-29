@@ -6,6 +6,7 @@ import { hybridConversationRepository } from '@/infrastructure/conversation/Hybr
 import { labelEventClient } from '@/infrastructure/supabase/LabelEventClient';
 import { commercialAuditClient } from '@/infrastructure/supabase/CommercialAuditClient';
 import { CW_DATA_PLANE } from '@/infrastructure/supabase/cwDataPlane';
+import { supabaseDashboardReadClient } from '@/infrastructure/supabase/SupabaseDashboardReadClient';
 import { dashboardSettingsRepository } from '@/infrastructure/settings/DashboardSettingsRepository';
 import { indexedConversationRepository } from '@/infrastructure/storage/IndexedConversationRepository';
 import { getChatwootAccountId, requireChatwootAccountId } from '@/lib/chatwootRuntimeConfig';
@@ -64,10 +65,6 @@ type SupabaseInboxRow = {
     provider?: string;
     slug?: string;
     raw_payload?: unknown;
-};
-
-type ConversationLabelsRow = {
-    labels?: unknown;
 };
 
 type CatalogLabelRow = {
@@ -323,15 +320,10 @@ export const DashboardDataProvider = ({ children }: { children: ReactNode }) => 
         }
 
         try {
-            const { data, error: dbError } = await supabase
-                .schema('cw')
-                .from(CW_DATA_PLANE.conversations)
-                .select('labels');
-
-            if (dbError) throw dbError;
+            const labelLists = await supabaseDashboardReadClient.fetchConversationLabelLists();
 
             const fallbackLabels = Array.from(new Set([
-                ...((data || []) as ConversationLabelsRow[]).flatMap((row) => Array.isArray(row.labels) ? row.labels : []),
+                ...labelLists.flatMap((labels) => Array.isArray(labels) ? labels : []),
                 ...conversationsRef.current.flatMap((conv) => Array.isArray(conv?.labels) ? conv.labels : [])
             ].map(label => String(label || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b));
 

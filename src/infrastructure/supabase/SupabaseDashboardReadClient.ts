@@ -5,8 +5,7 @@ import type { ConversationMessage } from "../../domain/lead";
 import { mapIncomingMessageEvent } from "../../shared/conversation/messageTraffic";
 import { mapSupabaseConversationRowToMinified } from "../conversation/ConversationMapper";
 import { CW_DATA_PLANE } from "./cwDataPlane";
-
-const SUPABASE_PAGE_SIZE = 1000;
+import { readAllPages } from "./readAllPages";
 
 export interface SupabaseConversationReadFilters {
     beforeIso?: string;
@@ -15,8 +14,6 @@ export interface SupabaseConversationReadFilters {
     /** Solo las filas que cambiaron desde este instante (`updated_at`): el refresco incremental del dashboard. */
     updatedSinceIso?: string;
     search?: string;
-    page?: number;
-    pageSize?: number;
     importedOnly?: boolean;
 }
 
@@ -34,21 +31,16 @@ export interface SupabaseIncomingTrafficFilters {
 }
 
 export const supabaseDashboardReadClient = {
+    /**
+     * Todas las conversaciones que cumplen los filtros, sin el conteo exacto: con `count: "exact"` cada página le
+     * pedía a la base un conteo completo más, y el total es el número de filas leídas.
+     */
     async fetchConversations(params: SupabaseConversationReadFilters = {}): Promise<SupabaseConversationReadResult> {
-        const pageSize = params.pageSize || SUPABASE_PAGE_SIZE;
-        const payload: MinifiedConversation[] = [];
-        let page = params.page || 1;
-        let totalCount = 0;
-        let maxUpdatedAt: string | null = null;
-
-        while (true) {
-            const from = (page - 1) * pageSize;
-            const to = from + pageSize - 1;
-
+        const rows = await readAllPages<Record<string, unknown>>((from, to) => {
             let query = supabase
                 .schema("cw")
                 .from(CW_DATA_PLANE.conversations)
-                .select("*", { count: "exact" });
+                .select("*");
 
             if (params.beforeIso) query = query.lt("created_at_chatwoot", params.beforeIso);
             if (params.sinceIso) query = query.gte("created_at_chatwoot", params.sinceIso);
@@ -59,34 +51,23 @@ export const supabaseDashboardReadClient = {
                 query = query.or(`nombre_completo.ilike.%${params.search}%,celular.ilike.%${params.search}%,correo.ilike.%${params.search}%,meta->sender->>name.ilike.%${params.search}%`);
             }
 
-            const { data, error, count } = await query
+            // `created_at_chatwoot` se repite y puede ser nulo: el id desempata (llave primaria con `organization_id`).
+            return query
                 .order("created_at_chatwoot", { ascending: false })
+                .order("chatwoot_conversation_id", { ascending: false })
                 .range(from, to);
+        });
 
-            if (error) throw error;
-
-            totalCount = count || totalCount;
-            const rows = data || [];
-            payload.push(...rows.map(mapSupabaseConversationRowToMinified));
-            for (const row of rows as Array<{ updated_at?: string | null }>) {
-                if (row.updated_at && (!maxUpdatedAt || row.updated_at > maxUpdatedAt)) maxUpdatedAt = row.updated_at;
-            }
-
-            if (params.page || rows.length < pageSize) break;
-            page += 1;
+        let maxUpdatedAt: string | null = null;
+        for (const row of rows as Array<{ updated_at?: string | null }>) {
+            if (row.updated_at && (!maxUpdatedAt || row.updated_at > maxUpdatedAt)) maxUpdatedAt = row.updated_at;
         }
-
-        return { payload: uniqueConversationsById(payload), count: totalCount || payload.length, maxUpdatedAt };
+        const payload = uniqueConversationsById(rows.map(mapSupabaseConversationRowToMinified));
+        return { payload, count: payload.length, maxUpdatedAt };
     },
 
     async fetchIncomingMessageEvents(params: SupabaseIncomingTrafficFilters): Promise<IncomingMessageTrafficEvent[]> {
-        const payload: IncomingMessageTrafficEvent[] = [];
-        let page = 1;
-
-        while (true) {
-            const from = (page - 1) * SUPABASE_PAGE_SIZE;
-            const to = from + SUPABASE_PAGE_SIZE - 1;
-
+        const rows = await readAllPages<ConversationMessage>((from, to) => {
             let query = supabase
                 .schema("cw")
                 .from(CW_DATA_PLANE.messages)
@@ -100,22 +81,33 @@ export const supabaseDashboardReadClient = {
                 query = query.in("chatwoot_inbox_id", params.selectedInboxes);
             }
 
-            const { data, error } = await query
+            // Varios mensajes comparten el mismo segundo: el id del mensaje desempata.
+            return query
                 .order("created_at_chatwoot", { ascending: true })
+                .order("chatwoot_message_id", { ascending: true })
                 .range(from, to);
+        });
 
-            if (error) throw error;
-
-            const rows = (data || []) as ConversationMessage[];
-            rows.forEach((message) => {
-                const event = mapIncomingMessageEvent(message, "supabase");
-                if (event) payload.push(event);
-            });
-
-            if (rows.length < SUPABASE_PAGE_SIZE) break;
-            page += 1;
+        const payload: IncomingMessageTrafficEvent[] = [];
+        for (const message of rows) {
+            const event = mapIncomingMessageEvent(message, "supabase");
+            if (event) payload.push(event);
         }
-
         return payload;
+    },
+
+    /**
+     * Las etiquetas de cada conversación del negocio: el último respaldo del dashboard cuando ni Chatwoot ni el
+     * catálogo `cw.labels` responden. Solo la columna `labels`, y completa: sin paginar se cortaba en la fila 1000.
+     */
+    async fetchConversationLabelLists(): Promise<unknown[]> {
+        const rows = await readAllPages<{ labels: unknown }>((from, to) => supabase
+            .schema("cw")
+            .from(CW_DATA_PLANE.conversations)
+            .select("labels")
+            .order("organization_id", { ascending: true })
+            .order("chatwoot_conversation_id", { ascending: true })
+            .range(from, to));
+        return rows.map((row) => row.labels);
     },
 };

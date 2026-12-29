@@ -40,6 +40,8 @@ const ADMIN_VIEW_EDGE_FUNCTIONS = [
   "campaigns-api",
   // Solicitudes para dejar de recibir leads y su reparto (2026-12-01).
   "lead-availability-api",
+  // Bandejas y aprobaciones: enviar, asignar, resolver, regresar y registrar ventas (2026-12-15).
+  "lead-workflow-api",
 ];
 const ADMIN_VIEW_HEADER_PATH_PATTERNS = [
   /\/rest\/v1\//,

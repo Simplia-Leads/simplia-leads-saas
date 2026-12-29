@@ -48,6 +48,7 @@ import {
 import { toJson } from "../_shared/db-typing.ts";
 import { type EmailTotals, runEmailCampaigns } from "./email-dispatch.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
+import { routeCampaignAdvisorReplies } from "../_shared/campaign-advisor-routing.ts";
 
 type SupabaseClient = ReturnType<typeof createClient<Database>>;
 type ClaimedRecipient = Database["public"]["Functions"]["claim_campaign_recipients"]["Returns"][number];
@@ -344,7 +345,7 @@ serve(async (req) => {
     }
     const supabase = createClient<Database>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
     const startedAt = Date.now();
-    const totals = { claimed: 0, sent: 0, failed: 0, skipped: 0, retry: 0, templatesRefreshed: 0, replies: 0, completed: 0 };
+    const totals = { claimed: 0, sent: 0, failed: 0, skipped: 0, retry: 0, templatesRefreshed: 0, replies: 0, completed: 0, advisorAssigned: 0 };
 
     let email: EmailTotals | null = null;
     try {
@@ -372,6 +373,15 @@ serve(async (req) => {
         const { data: replies, error: replyError } = await supabase.rpc("reconcile_campaign_replies", { p_limit: 2000 });
         if (replyError) throw new Error(`reconcile_campaign_replies: ${replyError.message}`);
         totals.replies = replies ?? 0;
+
+        // Campaña de asesor: las respuestas recién cruzadas pasan a «Leads por atender» de ese asesor. Mejor
+        // esfuerzo: un fallo aquí nunca frena el envío ni el cierre de campañas (la fila vuelve a la cola).
+        try {
+            const routing = await routeCampaignAdvisorReplies(supabase, { deadlineMs: startedAt + RUN_BUDGET_MS });
+            totals.advisorAssigned = routing.assigned;
+        } catch (routingError) {
+            console.error(JOB_NAME, "campaign-advisor-routing:", errorMessage(routingError));
+        }
 
         const { data: completed, error: completeError } = await supabase.rpc("complete_finished_campaigns");
         if (completeError) throw new Error(`complete_finished_campaigns: ${completeError.message}`);

@@ -19,6 +19,7 @@ import {
     cleanText,
     type MetaEventKind,
     normalizeChannel,
+    resolveConversationLeadIdentity,
 } from "../_shared/meta-capi-payload.ts";
 import {
     isTooOldMetaError,
@@ -135,6 +136,7 @@ const CONVERSATION_COLUMNS = [
     "nombre_completo",
     "celular",
     "correo",
+    "meta",
     "ciudad",
     "canal",
     "channel_type",
@@ -348,6 +350,8 @@ const sweepKind = async (
 
     for (const row of rows) {
         const conversationId = row.chatwoot_conversation_id;
+        // Set right before sending: from then on Meta may have the event, so a later unclear failure is never resent.
+        let submitted = false;
 
         try {
             const [referral, occurredAt] = await Promise.all([
@@ -355,6 +359,8 @@ const sweepKind = async (
                 readLabelOccurredAt(supabase, organizationId, conversationId, plan.tags),
             ]);
 
+            // The contact's own name, email and phone (`meta.sender`) back up the custom-attribute columns.
+            const identity = resolveConversationLeadIdentity(row);
             const built = await buildCapiPayload({
                 kind: plan.kind,
                 config: publicConfig,
@@ -362,9 +368,9 @@ const sweepKind = async (
                     conversationId,
                     meetingId: conversationId,
                     identityKey: row.external_lead_id,
-                    fullName: row.nombre_completo,
-                    email: row.correo,
-                    phone: row.celular,
+                    fullName: identity.fullName,
+                    email: identity.email,
+                    phone: identity.phone,
                     city: row.ciudad,
                     channel: normalizeChannel(
                         row.canal || row.channel_type,
@@ -429,6 +435,7 @@ const sweepKind = async (
                 continue;
             }
 
+            submitted = true;
             const responsePayload = await sendPayloadToMeta(
                 { ...config, access_token: accessToken },
                 built.payload,
@@ -462,9 +469,16 @@ const sweepKind = async (
             const detail = metaCapiErrorDetail(error);
             const tooOld = isTooOldMetaError(error) || isTooOldMetaError(message);
             const attempts = Number(row.meta_capi_attempts ?? 0) || 0;
+            // A failure BEFORE sending (reading the database, building the event) never reached Meta: it becomes
+            // `error_meta`, which is requeued. After sending, only a confirmed Meta rejection (`detail`) is requeued.
+            // Without a clear answer (network dropped, 200 without events, or saving the status failed after Meta
+            // accepted it) the event may have gone through, and Meta does not deduplicate messaging: it becomes
+            // `error_internal`, which is never resent automatically (same rule as `_shared/meta-capi-sale.ts`, Codex
+            // review on PR #145).
+            const retryable = !submitted || detail !== null;
 
             await updateRowStatus(supabase, organizationId, conversationId, {
-                [plan.statusColumn]: tooOld ? "skipped_too_old" : "error_meta",
+                [plan.statusColumn]: tooOld ? "skipped_too_old" : retryable ? "error_meta" : "error_internal",
                 meta_capi_attempts: tooOld ? attempts : attempts + 1,
                 meta_capi_last_error: message.slice(0, 1200),
             });

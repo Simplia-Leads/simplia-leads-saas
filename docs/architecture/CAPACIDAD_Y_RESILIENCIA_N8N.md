@@ -1,6 +1,6 @@
 # Capacidad, límites y resiliencia de n8n (asistente conversacional)
 
-**Fecha:** 2026-11-06 (§15: 2026-11-09; §14.2: 2026-12-10)
+**Fecha:** 2026-11-06 (§15: 2026-11-09; §14.2: 2026-12-10; §14.3: 2026-12-23)
 **Estado:** n8n corre en Vultr. El uso de CPU y memoria de ese servidor **no se ha medido** (§14). Las cifras de capacidad de aquí son cálculos, y están marcadas como tales.
 
 ## 0. Resumen
@@ -186,7 +186,7 @@ No comparte nada con este n8n: tiene sus propios flujos, credenciales, webhooks 
 | Más de 6 min desde la entrega | La espera del asistente (90 s) más su proceso, con margen. Si aun así corrieran dos, la marca deja pasar a una |
 | Menos de 45 min desde que llegó y 3 reentregas como máximo | Una respuesta de horas después no sirve, y un negocio con la suscripción bloqueada corta antes de la marca |
 
-Cada reentrega deja `last_error = 'Reentregado: n8n aceptó el evento y nunca empezó la ejecución.'`, que el worker conserva al entregar: es la única señal de que n8n perdió una ejecución. Guarda: `tests/features/durableBotDelivery.test.mjs`.
+Cada reentrega deja `last_error = 'Reentregado: n8n aceptó el evento y nunca empezó la ejecución.'`, que el worker conserva al entregar: es la única señal de que n8n perdió una ejecución. El texto sale igual cuando la ejecución sí empezó pero murió antes de `BOT_DELIVERY_CLAIM` (§14.3). Guarda: `tests/features/durableBotDelivery.test.mjs`.
 
 **Lo que hay en el servidor (leído en Coolify 4.7.10, 2026-12-07; el dueño confirma 2 vCPU y 4 GB):**
 
@@ -239,6 +239,29 @@ Decisiones del dueño (2026-12-08 y 2026-12-10), con el detalle en [`ENTORNO_DE_
 **Lo que no arregla:** los Chatwoot siguen sin límite de memoria. Un Chatwoot de prueba prendido compite con el asistente real igual que antes. Lo que sí cambia es que, apagados, dejan de ocupar memoria, que es la causa probable de §14.1.
 
 **La memoria no se mide antes de prender algo para pruebas** (decisión del dueño, 2026-12-12). La señal a vigilar con un Chatwoot de prueba prendido son las alertas «timeout exceeded when trying to connect» de §14.1. Si aparecen, hay que agrandar el servidor o sacar los Chatwoot de prueba, y eso cambia el costo del entorno de pruebas (`ENTORNO_DE_PRUEBAS.md` §3).
+
+### 14.3 «Expression timed out» en `Resolve Business` (2026-12-23)
+
+**Qué llegó:** el correo «[SimpliaLeads][n8n][Error] Onborading Meeting scheduling», nodo `Resolve Business`, «Expression timed out», severidad *warning*, el 23-dic a las 17:41 UTC (12:41 en Ecuador; ejecución 301606, una conversación de un negocio real).
+
+**Qué fue: el servidor sin recursos de §14.1, con otro síntoma.** Desde la versión 2.35, n8n evalúa cada expresión en un sandbox aislado (motor `vm`, el predeterminado), con un límite de 5 s por expresión (`N8N_EXPRESSION_ENGINE_TIMEOUT`, [documentación de n8n](https://docs.n8n.io/deploy/host-n8n/configure-n8n/expression-engines)). `n8n-padre` lo tomó solo, porque usa `latest`. La expresión que se cortó es el `queryReplacement`, que solo lee dos campos del `Webhook`: no es lenta por sí misma. En esa ejecución todo iba lento a la vez:
+
+| Nodo | Normal (60 ejecuciones del 22 y 23-dic) | 17:41 |
+|---|---|---|
+| `CAPTURE_RAW_BODY` | Mediana 0,7 s, p90 2 s | 13,5 s |
+| `Check if the message arrives empty…` | Menos de 1,6 s | 2,7 s |
+| `Resolve Business` | 0,4 a 1,3 s | 8 s, cortado |
+
+En esos dos minutos, un flujo del proyecto interno que corre cada minuto en este mismo n8n pasó de 4 s a 14 s. Los 5 Chatwoot de prueba estaban prendidos (los 5 respondían `GET /api` ese día).
+
+**Qué se perdió: nada.** La ejecución murió antes de `BOT_DELIVERY_CLAIM`, así que la reentrega de §14.1 la tomó a los 6 min: `attempts = 2`, procesada a las 17:47. Además, ese negocio tenía el asistente apagado. Fue la única alerta en `n8n_error_logs` desde el 16-dic.
+
+**Qué hacer, en Coolify (lo hace el dueño):** apagar los Chatwoot de prueba que no se están usando, porque solo se prende el del negocio que se prueba (§14.2). Es la señal que §14.2 pide vigilar. Si se repite con uno solo prendido, toca agrandar el servidor o sacar de ahí los Chatwoot de prueba.
+
+**Descartado:**
+
+- **Subir `N8N_EXPRESSION_ENGINE_TIMEOUT`.** Va en el proceso principal y en el worker. Cargarlo exige redesplegar `n8n-padre`, que con `latest` puede actualizar n8n sin aviso (§14.1). Y solo esconde el síntoma: con el servidor sin memoria, el paso siguiente se corta igual o tarda más. Se reevalúa cuando se fije la versión.
+- **`retryOnFail` en `Resolve Business`.** Reintentaría a los pocos segundos con el servidor igual de cargado, y la reentrega durable ya cubre el caso sin tocar el flujo de producción.
 
 ## 15. Campañas: qué corre en n8n y qué no (2026-11-09)
 

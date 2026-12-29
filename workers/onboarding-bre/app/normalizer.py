@@ -172,7 +172,7 @@ def _fallback_faqs(documents: list[dict], fields: list[dict] | None = None) -> l
     if any(word in lower_text for word in ["horario", "lunes", "martes", "sábado", "domingo"]):
         add("¿Cuáles son los horarios de atención?", "Los horarios visibles se deben usar solo como contexto público. La agenda real se confirma en el bloque operativo correspondiente.")
     if any(word in lower_text for word in ["quito", "guayaquil", "ecuador", "colombia", "méxico", "ubicación", "sede"]):
-        add("¿Dónde atienden o en qué zonas trabajan?", "La cobertura o ubicación debe responderse con la información pública detectada, sin confirmar sedes finales hasta el bloque operativo de citas.")
+        add("¿Dónde atienden o en qué zonas trabajan?", "La cobertura o ubicación debe responderse con la información pública detectada, sin dar por confirmadas las sedes que el negocio no haya declarado.")
     add("¿Qué beneficios obtiene el cliente al contratar este negocio?", sentence_from_context("benefits", "El cliente recibe los beneficios comunicados públicamente por el negocio, como atención, asesoría, rapidez, confianza o mejores resultados según aplique."))
     add("¿Qué información necesita el cliente antes de avanzar?", "El cliente suele necesitar entender la oferta, requisitos, condiciones generales, canales de contacto y el siguiente paso para recibir atención o agendar.")
 

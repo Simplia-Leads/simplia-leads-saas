@@ -16,6 +16,8 @@ import { ConversationMessageList } from "@/shared/ui/conversation/ConversationMe
 import { isAgentHandoffEnabled } from "@/shared/conversation/composerModel";
 import { getChatwootUrl, getLeadName, getLeadNameHint, isWhatsappChannel } from "@/lib/leadDisplay";
 import { useLeadCard } from "@/hooks/useLeadCard";
+import { useConversationTemplateSend } from "@/hooks/useConversationTemplateSend";
+import { SendTemplateDialog } from "@/shared/ui/conversation/SendTemplateDialog";
 import { LeadCardPanel } from "@/shared/ui/lead-card/LeadCardPanel";
 
 type HistoryLead = Parameters<typeof getLeadName>[0] & {
@@ -37,6 +39,8 @@ type LeadMessageHistoryDialogProps = {
     onSend: (content: string) => Promise<void>;
     onToggleAgentHandoff: (enabled: boolean) => Promise<void>;
     onChangeLabel?: () => void;
+    /** Tras enviar una plantilla con la ventana cerrada: releer el historial. */
+    onTemplateSent?: () => void;
 };
 
 export const LeadMessageHistoryDialog = ({
@@ -53,11 +57,14 @@ export const LeadMessageHistoryDialog = ({
     onSend,
     onToggleAgentHandoff,
     onChangeLabel,
+    onTemplateSent,
 }: LeadMessageHistoryDialogProps) => {
     const chatwootUrl = lead ? getChatwootUrl(lead) : "";
     const leadCard = useLeadCard(isOpen ? lead?.id ?? null : null);
+    const templateSend = useConversationTemplateSend({ conversationId: isOpen ? lead?.id ?? null : null, onSent: onTemplateSent });
 
     return (
+        <>
         <Dialog open={isOpen} onOpenChange={onOpenChange}>
             <DialogContent className="flex h-[92dvh] w-[96vw] max-w-[1600px] flex-col gap-0 overflow-hidden p-0">
                 <DialogHeader className="shrink-0 border-b px-4 py-3 text-left sm:px-6 sm:py-4">
@@ -99,6 +106,7 @@ export const LeadMessageHistoryDialog = ({
                                     onSend={onSend}
                                     onToggleAgentHandoff={onToggleAgentHandoff}
                                     onChangeLabel={onChangeLabel}
+                                    onOpenTemplateSend={templateSend.openDialog}
                                 />
                             )}
                         </ScrollArea>
@@ -114,5 +122,7 @@ export const LeadMessageHistoryDialog = ({
                 </DialogFooter>
             </DialogContent>
         </Dialog>
+        <SendTemplateDialog {...templateSend.dialogProps} />
+        </>
     );
 };

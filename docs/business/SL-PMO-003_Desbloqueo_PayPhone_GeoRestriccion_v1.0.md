@@ -3,8 +3,8 @@
 | Campo | Valor |
 |---|---|
 | Código documental | SL-PMO-003 |
-| Versión | 1.2 |
-| Fecha | 2026-07-22 |
+| Versión | 1.3 |
+| Fecha | 2026-12-29 |
 | Estado | **Para decisión de Dirección** (el cobro con tarjeta ya opera gratis en modo prueba — ver §1-bis) |
 | Propietario | Producto y Tecnología |
 | Aprobador | Dirección Simplia |
@@ -12,7 +12,7 @@
 | Documento relacionado | SL-PMO-002 §30.6 (Estrategia de Pagos) · SL-PMO-001 CON-11 · SL-PMO-006 (cobro recurrente tokenizado — depende de este proxy) |
 | Confidencialidad | Uso interno Simplia |
 
-**Historial:** v1.0 (2026-07-19) — diagnóstico del geo-bloqueo y 3 opciones como propuesta. · v1.1 (2026-07-20) — se implementó y activó la Opción C (Cajita): el cobro con tarjeta **ya opera gratis en modo prueba**; la decisión se reformula a *cuándo/con qué herramienta* migrar al proxy pagado (ver §1-bis, §7-bis, §9). · **v1.2 (2026-07-22)** — investigación de proveedores con precios reales verificados (**gotcha: "VPS Ecuador" de marketing ≠ IP ecuatoriana real**, ver §7-bis); nueva §7-ter (*por qué un VPS y no un proxy comercial u otra nube*); nuevo Anexo C (*cómo verificar en 10 min que la IP es de Ecuador antes de pagar*); se hace explícito el **segundo motor** del proxy: el **cobro recurrente tokenizado (SL-PMO-006) lo vuelve obligatorio**, no solo un upgrade de seguridad.
+**Historial:** v1.0 (2026-07-19) — diagnóstico del geo-bloqueo y 3 opciones como propuesta. · v1.1 (2026-07-20) — se implementó y activó la Opción C (Cajita): el cobro con tarjeta **ya opera gratis en modo prueba**; la decisión se reformula a *cuándo/con qué herramienta* migrar al proxy pagado (ver §1-bis, §7-bis, §9). · **v1.2 (2026-07-22)** — investigación de proveedores con precios reales verificados (**gotcha: "VPS Ecuador" de marketing ≠ IP ecuatoriana real**, ver §7-bis); nueva §7-ter (*por qué un VPS y no un proxy comercial u otra nube*); nuevo Anexo C (*cómo verificar en 10 min que la IP es de Ecuador antes de pagar*); se hace explícito el **segundo motor** del proxy: el **cobro recurrente tokenizado (SL-PMO-006) lo vuelve obligatorio**, no solo un upgrade de seguridad. · v1.3 (2026-12-29) — se retira la concesión de §5.3 en el checkout: lo que dice el navegador ya no aprueba un pago; sin confirmación del servidor queda «En verificación» y Simplia decide (`docs/payments-qa/PAGOS_CON_TARJETA_QUE_FALLAN.md` §5, C2).
 
 ---
 
@@ -35,7 +35,7 @@ No es un error de nuestro código: el mismo cobro **funciona perfecto cuando la 
 **Recomendación:** **Opción A** con un proveedor de **IP ecuatoriana verificada** (o "B primero, y A si PayPhone se niega"). El costo (~USD 17–24/mes) es marginal frente a los ingresos por suscripción (un solo cliente Starter paga USD 149/mes) y es la única opción que **garantiza** el funcionamiento sin sacrificar seguridad.
 
 **Dos motivos para el proxy — el segundo lo vuelve OBLIGATORIO, no opcional:**
-1. **Seguridad del pago inicial** (hoy): re-verificar cada cobro server-side en vez de confiar en el navegador del cliente (concesión de la Cajita, §5.3). Esto es un *upgrade* — mientras el volumen sea bajo se puede revisar a mano.
+1. **Seguridad del pago inicial**: re-verificar cada cobro server-side en vez de confiar en el navegador del cliente. La concesión de la Cajita (§5.3) se retiró el 2026-12-29: si el servidor no logra confirmar el pago con PayPhone, queda «En verificación» y Simplia lo decide (`docs/payments-qa/PAGOS_CON_TARJETA_QUE_FALLAN.md` §5). Esto es un *upgrade* — mientras el volumen sea bajo se puede revisar a mano.
 2. **Cobro recurrente tokenizado** (roadmap, SL-PMO-006): el cobro mensual automático corre en un **cron sin navegador** (servidor puro). Ahí **no existe** la Cajita client-side como puente → el proxy es **la única forma** de que la petición salga desde Ecuador. **Ya se solicitó a PayPhone la habilitación de tokenización (2026-07-22)**; cuando la aprueben, el proxy pasa de "cuándo lo hacemos" a "sin él no hay cobro recurrente automático". Ambas compuertas (habilitación + proxy) son independientes y pueden avanzarse en paralelo.
 
 Mientras se decide, **el cobro por transferencia bancaria + revisión manual sigue operando normalmente** — el negocio no está detenido.

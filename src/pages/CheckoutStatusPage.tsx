@@ -10,7 +10,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { fileToBase64, paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
-import { runPayphoneCajitaConfirm } from "@/features/payments-onboarding/infrastructure/payphoneCajitaReturn";
+import { pendingCheckoutCajitaReports, runPayphoneCajitaConfirm } from "@/features/payments-onboarding/infrastructure/payphoneCajitaReturn";
+import {
+    CHECKOUT_CARD_REGISTER_FAILED,
+    checkoutCardReturnNotice,
+    checkoutCardStatusCopy,
+    checkoutPayAgainPath,
+    type CheckoutCardReturnNotice,
+} from "@/features/payments-onboarding/model/checkoutCardReturn";
 import type { CheckoutStatus } from "@/features/payments-onboarding/model/types";
 import { useAuth } from "@/context/useAuth";
 import { PublicAccessHeader, publicCardClass, publicContentContainerClass } from "@/shared/ui/public-access/PublicAccessShell";
@@ -86,6 +93,14 @@ const STATUS_COPY: Record<CheckoutStatus, { label: string; title: string; descri
     },
 };
 
+// Cómo se ve el resultado del pago con tarjeta: el error usa el estilo de alerta destructiva del componente.
+const CARD_NOTICE_TONE_CLASS: Record<CheckoutCardReturnNotice["tone"], string> = {
+    success: "border-emerald-200 bg-emerald-50 text-emerald-900",
+    info: "border-[#DFDDED] bg-white",
+    warning: "border-amber-200 bg-amber-50 text-amber-900",
+    error: "",
+};
+
 const StatusIcon = ({ type }: { type: "clock" | "check" | "x" | "alert" }) => {
     if (type === "check") return <CheckCircle2 className="h-10 w-10 text-emerald-500" />;
     if (type === "x") return <XCircle className="h-10 w-10 text-red-500" />;
@@ -133,28 +148,39 @@ const CheckoutStatusPage = () => {
     const payphoneId = searchParams.get("id");
     const payphoneClientTx = searchParams.get("clientTransactionId");
     const confirmStartedRef = useRef(false);
+    // El último retorno de tarjeta de esta pestaña y lo que respondió el servidor. El resultado queda a la vista (antes era
+    // un aviso que desaparecía), y «Reintentar» repite el registro con la misma transacción (C1, C3).
+    const [cardReturn, setCardReturn] = useState<{ id: string; clientTransactionId: string } | null>(null);
+    const [cardNotice, setCardNotice] = useState<CheckoutCardReturnNotice | null>(null);
     const confirmMutation = useMutation({
-        mutationFn: () => runPayphoneCajitaConfirm({
-            id: payphoneId ?? "",
-            clientTransactionId: payphoneClientTx ?? "",
+        mutationFn: (pending: { id: string; clientTransactionId: string }) => runPayphoneCajitaConfirm({
+            ...pending,
             checkoutTokenFromPath: token,
         }),
         onSuccess: (result) => {
-            if (result.paymentStatus === "approved") toast.success("Pago con tarjeta confirmado.");
-            else toast.info("Registramos tu intento de pago.");
+            setCardNotice(checkoutCardReturnNotice(result.paymentStatus));
             void queryClient.invalidateQueries({ queryKey });
         },
-        onError: (error) => toast.error(error instanceof Error ? error.message : "No pudimos confirmar el pago con tarjeta."),
+        // La tarjeta pudo cobrarse: el retorno queda guardado en esta pestaña y la página pide no volver a pagar (C1).
+        onError: () => setCardNotice(CHECKOUT_CARD_REGISTER_FAILED),
     });
 
     useEffect(() => {
-        if (!token || !payphoneId || !payphoneClientTx || confirmStartedRef.current) return;
+        if (!token || confirmStartedRef.current) return;
+        // Un retorno que no se pudo registrar (red, pestaña recargada) se reintenta solo al volver a esta página.
+        const pending = payphoneId && payphoneClientTx
+            ? { id: payphoneId, clientTransactionId: payphoneClientTx }
+            : pendingCheckoutCajitaReports(token)[0] ?? null;
+        if (!pending) return;
         confirmStartedRef.current = true;
-        confirmMutation.mutate();
-        const next = new URLSearchParams(searchParams);
-        next.delete("id");
-        next.delete("clientTransactionId");
-        setSearchParams(next, { replace: true });
+        setCardReturn(pending);
+        confirmMutation.mutate(pending);
+        if (payphoneId || payphoneClientTx) {
+            const next = new URLSearchParams(searchParams);
+            next.delete("id");
+            next.delete("clientTransactionId");
+            setSearchParams(next, { replace: true });
+        }
     }, [token, payphoneId, payphoneClientTx, confirmMutation, searchParams, setSearchParams]);
 
     const retryMutation = useMutation({
@@ -225,7 +251,7 @@ const CheckoutStatusPage = () => {
 
     const checkout = statusQuery.data;
     const baseCopy = STATUS_COPY[checkout.status];
-    const copy = checkout.checkoutKind === "trial_conversion" && checkout.status === "pending_review"
+    const kindCopy = checkout.checkoutKind === "trial_conversion" && checkout.status === "pending_review"
         ? {
             ...baseCopy,
             description: "Pago en revisión; tu información está protegida y no será eliminada mientras el equipo de Simplia valida el comprobante.",
@@ -238,6 +264,9 @@ const CheckoutStatusPage = () => {
                 description: "El período pagado comenzó al aprobarse el pago. Puedes volver al dashboard.",
             }
         : baseCopy;
+    // Una tarjeta en verificación o rechazada no tiene comprobante que validar: el texto lo dice (C2, C6).
+    const cardCopy = checkoutCardStatusCopy({ status: checkout.status, provider: checkout.payment?.provider, checkoutKind: checkout.checkoutKind });
+    const copy = cardCopy ? { ...kindCopy, ...cardCopy } : kindCopy;
     const canRetry = checkout.status === "rejected" || checkout.status === "requires_information" || checkout.status === "awaiting_payment";
     const bankAccounts = checkout.bankAccounts?.length
         ? checkout.bankAccounts
@@ -261,6 +290,30 @@ const CheckoutStatusPage = () => {
                             <CreditCard className="h-4 w-4" />
                             <AlertTitle>Confirmando tu pago con PayPhone…</AlertTitle>
                             <AlertDescription>Estamos validando la transacción con PayPhone. Esto toma unos segundos.</AlertDescription>
+                        </Alert>
+                    )}
+                    {!confirmMutation.isPending && cardNotice && (
+                        <Alert variant={cardNotice.tone === "error" ? "destructive" : "default"} className={CARD_NOTICE_TONE_CLASS[cardNotice.tone]}>
+                            <CreditCard className="h-4 w-4" />
+                            <AlertTitle>{cardNotice.title}</AlertTitle>
+                            <AlertDescription>
+                                <p>{cardNotice.description}</p>
+                                {(cardNotice.retry && cardReturn) || cardNotice.payAgain ? (
+                                    <div className="mt-3 flex flex-wrap gap-2">
+                                        {cardNotice.retry && cardReturn && (
+                                            <Button type="button" size="sm" variant="outline" onClick={() => confirmMutation.mutate(cardReturn)}>
+                                                <RefreshCw className="mr-2 h-4 w-4" />
+                                                Reintentar el registro del pago
+                                            </Button>
+                                        )}
+                                        {cardNotice.payAgain && (
+                                            <Button size="sm" asChild>
+                                                <Link to={checkoutPayAgainPath(checkout.checkoutKind)}>Volver a pagar con tarjeta</Link>
+                                            </Button>
+                                        )}
+                                    </div>
+                                ) : null}
+                            </AlertDescription>
                         </Alert>
                     )}
                     <Card className={publicCardClass}>

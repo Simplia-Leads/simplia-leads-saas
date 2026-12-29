@@ -13,7 +13,8 @@
  * como las manda cada quien: una `sb_…` solo en `apikey`, un JWT en `apikey` y `Authorization`. Solo imprime códigos
  * HTTP y el texto de error, nunca llaves ni datos. Cada cuerpo es seguro aunque una función lo aceptara por error: a lo
  * sumo hace lo que su cron ya hace solo, en ensayo (`dryRun`) o sobre un id que no existe.
- * Sale con código 1 si alguna respuesta no es la esperada.
+ * Sale con código 1 si alguna respuesta no es la esperada. Su última línea, `{"done":true,"checks":N,"failed":M}`, solo
+ * sale si corrió todas las pruebas: scripts/publicar.mjs la exige.
  *
  * Uso: node scripts/ops/probe-service-caller-auth.mjs [--env=pruebas] [--solo=<función>] [--sin-positivo]
  */
@@ -32,6 +33,7 @@ export const PROBE_TARGETS = [
     ["chatwoot-sync", { organization_id: NO_ORG }],
     ["cleanup-expired-trials", { audit_only: true, organization_id: NO_ORG }],
     ["cron-heartbeat-monitor", {}],
+    ["lead-attend-reminder-sweep", { dryRun: true }],
     ["lead-file-maintenance-api", {}],
     ["marketing-api", { action: "sweep_scheduled_campaigns" }],
     ["meta-capi-sweeper", { dryRun: true, organizationId: NO_ORG }],
@@ -85,7 +87,9 @@ const main = async (args) => {
     const publicKey = environment.publicKey();
 
     let failures = 0;
+    let checks = 0;
     const report = (probe, name, expected, result) => {
+        checks += 1;
         if (result.status !== expected) failures += 1;
         console.log(JSON.stringify({ probe, name, expected, ...result, ok: result.status === expected }));
     };
@@ -98,6 +102,9 @@ const main = async (args) => {
         const headers = supabaseKeyHeaders(environment.serviceRoleKey());
         report("llave-de-servicio-ensayo", "meta-capi-sweeper", 200, await call(base, "meta-capi-sweeper", headers, body));
     }
+    // La última línea dice que la sonda terminó todas sus pruebas. Si se cae a mitad de camino (un tiempo agotado, una
+    // llave que no se pudo leer), no la imprime, y quien la lee no puede dar por buenas las que no corrieron.
+    console.log(JSON.stringify({ done: true, checks, failed: failures }));
     return failures === 0 ? 0 : 1;
 };
 

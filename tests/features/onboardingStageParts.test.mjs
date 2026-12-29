@@ -35,12 +35,17 @@ for (const stage of parts.WIZARD_STAGE_ORDER) {
     assert.ok(parts.lockedReason(stage), `${stage} explains why it is locked`);
 }
 
-// --- "Sedes" only exists for in-person appointments; review only for platform admins.
+// --- «Tus sedes» y «Datos que pedirá» ya no son pasos (2026-12-20): viven dentro de «Qué preguntar antes».
 const all = parts.WIZARD_STAGE_ORDER;
 const business = all.filter((s) => s !== "review");
-assert.equal(parts.isStageApplicable("locations", { visibleStages: business, objective: "meetings" }), false);
-assert.equal(parts.isStageApplicable("locations", { visibleStages: business, objective: "appointments" }), true);
-assert.equal(parts.isStageApplicable("locations", { visibleStages: business, objective: null }), true, "before choosing, Sedes is still a possible step");
+for (const objective of ["meetings", "appointments", null]) {
+    assert.equal(parts.isStageApplicable("locations", { visibleStages: business, objective }), false, "Sedes ya no es un paso");
+    assert.equal(parts.isStageApplicable("lead_fields", { visibleStages: business, objective }), false, "Datos que pedirá ya no es un paso");
+}
+assert.equal(parts.resolveLegacyStage("locations"), "agenda");
+assert.equal(parts.resolveLegacyStage("lead_fields"), "qualifying");
+assert.equal(parts.resolveLegacyStage("style"), "style");
+assert.equal(parts.OPTIONAL_STAGES.has("qualifying"), false, "las preguntas son obligatorias");
 assert.equal(parts.isStageApplicable("review", { visibleStages: business, objective: null }), false);
 assert.equal(parts.isStageApplicable("review", { visibleStages: all, objective: null }), true, "platform admins see technical review inside the funnel");
 assert.equal(parts.canSeeTechnicalReview("platform_admin"), true, "view-as does not remove the real admin role");
@@ -56,27 +61,27 @@ assert.equal(funnel.stages[0], "objective", "the funnel starts with what the bus
 assert.equal(parts.applicableStagesForPart(funnel, { visibleStages: business, objective: "meetings" }).includes("locations"), false);
 assert.deepEqual(
     parts.applicableStagesForPart(funnel, { visibleStages: business, objective: "meetings" }),
-    ["objective", "agenda", "style", "qualifying", "lead_fields", "generate"],
-    "online meetings omit locations; questions and lead data come after time rules and tone",
+    ["objective", "agenda", "style", "qualifying", "generate"],
+    "the funnel has no separate locations or lead-data steps",
 );
 assert.deepEqual(
     parts.applicableStagesForPart(funnel, { visibleStages: all, objective: "meetings" }),
-    ["objective", "agenda", "style", "qualifying", "lead_fields", "generate", "review"],
+    ["objective", "agenda", "style", "qualifying", "generate", "review"],
     "admin funnel adds technical review after generation",
 );
 assert.deepEqual(
     parts.applicableStagesForPart(funnel, { visibleStages: business, objective: "appointments", qualifyingEnabled: true }),
-    ["objective", "locations", "agenda", "style", "qualifying", "generate"],
-    "with questions enabled, lead data lives inside «Qué preguntar antes»",
+    ["objective", "agenda", "style", "qualifying", "generate"],
+    "appointments no longer have a separate locations step either",
 );
 assert.equal(journey.isOnboardingRouteApplicable("funnel.lead-data", "appointments", true), false);
-assert.equal(journey.isOnboardingRouteApplicable("funnel.lead-data", "appointments", false), true);
+assert.equal(journey.isOnboardingRouteApplicable("funnel.lead-data", "appointments", false), false);
 
-// --- Statuses: current wins, then done, then locked; qualifying is the optional one.
+// --- Statuses: current wins, then done, then locked; no step is optional anymore.
 assert.equal(parts.stageStatus("catalog", { active: "catalog", filled: true, visitable: true }), "current");
 assert.equal(parts.stageStatus("catalog", { active: "internal", filled: true, visitable: true }), "done");
 assert.equal(parts.stageStatus("objective", { active: "internal", filled: false, visitable: false }), "locked");
-assert.equal(parts.stageStatus("qualifying", { active: "internal", filled: false, visitable: true }), "optional");
+assert.equal(parts.stageStatus("qualifying", { active: "internal", filled: false, visitable: true }), "available", "las preguntas ya no se pueden omitir");
 assert.equal(parts.stageStatus("catalog", { active: "internal", filled: false, visitable: true }), "available");
 
 // --- Clicking a part lands on its first open, unfinished step.
@@ -129,20 +134,30 @@ assert.equal(gating.canVisitWizardStage(baseWithoutQualifyingDecision, "qualifyi
 assert.equal(gating.wizardStageBlocker(baseWithoutQualifyingDecision, "qualifying").actionStage, "style");
 const withStyle = { ...baseWithoutQualifyingDecision, agendaConfig: { timezone: "America/Guayaquil" }, stylePreference: { emojiMode: "moderate" } };
 assert.equal(gating.canVisitWizardStage(withStyle, "qualifying"), true);
-assert.equal(gating.canVisitWizardStage(withStyle, "lead_fields"), false, "lead data waits for the questions decision");
+assert.equal(gating.canVisitWizardStage(withStyle, "lead_fields"), false, "lead data is never a separate step");
+assert.equal(gating.canVisitWizardStage(withStyle, "locations"), false, "locations is never a separate step");
 assert.equal(gating.wizardStageBlocker(withStyle, "lead_fields").actionStage, "qualifying");
+assert.equal(gating.wizardStageBlocker(withStyle, "locations").actionStage, "qualifying");
 const savedWithoutQuestions = {
     ...withStyle,
     qualifyingTree: { config: { enabled: false, maxQuestionsPerConversation: 3 }, questions: [] },
 };
-assert.equal(gating.canVisitWizardStage(savedWithoutQuestions, "lead_fields"), true, "an explicit no opens «Datos que pedirá»");
-assert.equal(gating.isWizardStageFilled(savedWithoutQuestions, "qualifying", "qualifying"), true, "skipping optional questions still completes the decision");
-assert.equal(gating.canVisitWizardStage(savedWithoutQuestions, "generate"), false, "creating waits for the lead data");
+assert.equal(gating.canVisitWizardStage(savedWithoutQuestions, "lead_fields"), false, "an explicit no no longer opens «Datos que pedirá»");
+assert.equal(gating.isWizardStageFilled(savedWithoutQuestions, "qualifying", "qualifying"), false, "questions are mandatory: a tree without questions is not complete");
+assert.equal(gating.canVisitWizardStage(savedWithoutQuestions, "generate"), false, "creating waits for at least one question");
+const noQuestionsBlocker = gating.wizardStageBlocker(savedWithoutQuestions, "generate");
+assert.equal(noQuestionsBlocker.actionStage, "qualifying");
+assert.equal(noQuestionsBlocker.message, qualifying.QUALIFYING_REQUIRED_MESSAGE);
+const emptyButEnabled = { ...withStyle, qualifyingTree: { config: { enabled: true, maxQuestionsPerConversation: 3 }, questions: [] }, leadCaptureFields: [{ fieldKey: "full_name", enabled: true }] };
+assert.equal(gating.canVisitWizardStage(emptyButEnabled, "generate"), false, "enabled without a single question does not open «Revisa y crea»");
+const appointmentsNoLocations = { ...withStyle, operationalObjective: { objective: "appointments" }, locations: [] };
+assert.equal(gating.wizardStageBlocker(appointmentsNoLocations, "agenda"), null, "la agenda ya no pide una sede aparte");
 const savedWithQuestions = {
     ...withStyle,
     qualifyingTree: { config: { enabled: true, maxQuestionsPerConversation: 3 }, questions: [{ nodeKey: "pregunta_1" }] },
 };
 assert.equal(gating.canVisitWizardStage(savedWithQuestions, "lead_fields"), false, "with questions, lead data is not a separate step");
+assert.equal(gating.canVisitWizardStage(savedWithQuestions, "generate"), false, "questions without saved data do not open «Revisa y crea»");
 assert.equal(gating.isWizardStageFilled(savedWithQuestions, "qualifying", "generate"), false, "questions without saved data are not complete");
 const savedFlow = { ...savedWithQuestions, leadCaptureFields: [{ fieldKey: "full_name", enabled: true }] };
 assert.equal(gating.isWizardStageFilled(savedFlow, "qualifying", "generate"), true);
@@ -167,7 +182,7 @@ assert.equal(journey.sectionForStepId("business.catalog"), "business");
 assert.equal(journey.sectionForStepId("funnel.summary"), "funnel");
 assert.equal(journey.sectionForStepId("activate.meta"), "activate");
 assert.equal(journey.isOnboardingRouteApplicable("funnel.locations", "meetings"), false);
-assert.equal(journey.isOnboardingRouteApplicable("funnel.locations", "appointments"), true);
+assert.equal(journey.isOnboardingRouteApplicable("funnel.locations", "appointments"), false, "los enlaces viejos a Sedes caen en otro paso");
 assert.equal(journey.isOnboardingRouteApplicable("funnel.schedule", "meetings"), true);
 assert.equal(journey.connectRequirementForStepId("activate.notifications"), "notifications");
 assert.equal(journey.connectRequirementForStepId("activate.telegram"), "telegram");

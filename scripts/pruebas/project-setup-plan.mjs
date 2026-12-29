@@ -43,7 +43,8 @@ export const assertStagingProject = ({ environment, productionRef }) => {
 
 const derived = (value, why) => Object.freeze({ source: "derived", value, why });
 const local = (required, why) => Object.freeze({ source: "local", required, why });
-const generated = (why) => Object.freeze({ source: "generated", why });
+// `fallback`: el código lee esa otra variable si esta falta (scripts/publicar.mjs no la da por faltante si la otra está).
+const generated = (why, { fallback } = {}) => Object.freeze({ source: "generated", why, ...(fallback ? { fallback } : {}) });
 const PLATFORM = Object.freeze({ source: "platform", why: "la pone Supabase en cada función (el prefijo SUPABASE_ está reservado)" });
 const codeDefault = (why = "vale lo que trae el código") => Object.freeze({ source: "default", why });
 const off = (why) => Object.freeze({ source: "off", why });
@@ -77,6 +78,7 @@ export const FUNCTION_SECRET_PLAN = Object.freeze({
     PAYPHONE_PROXY_URL: local(false, "el proxy hacia PayPhone, si pruebas lo usa"),
     PAYPHONE_PROXY_SECRET: local(false, "el secreto de ese proxy"),
     LEAD_PAYMENTS_WORKER_SECRET: local(false, "el mismo valor que la credencial «Lead Payments Worker Secret (pruebas)» de n8n-padre"),
+    LEGAL_SYNC_SECRET: local(false, "firma la copia de los textos legales entre pruebas y producción: el MISMO valor en los dos proyectos (docs/legal/README.md); sin él, lo que se publica en /admin → Legal rige solo en pruebas"),
 
     // --- Se generan una vez y no se reescriben ---------------------------------------------------------------
     [AUTH_HOOK_SECRET_NAME]: generated("se genera junto con el gancho de correo de Auth, con el mismo valor en los dos"),
@@ -84,7 +86,7 @@ export const FUNCTION_SECRET_PLAN = Object.freeze({
     BRE_WORKER_SECRET: generated("el worker de scraping no corre en pruebas; existe para que la API no falle"),
     CAMPAIGN_UNSUBSCRIBE_SECRET: generated("firma los enlaces de baja de las campañas de pruebas"),
     GOOGLE_OAUTH_STATE_SECRET: generated("firma el estado del OAuth de Google"),
-    OAUTH_STATE_SECRET: generated("firma el estado del OAuth de Microsoft y Meta"),
+    OAUTH_STATE_SECRET: generated("firma el estado del OAuth de Microsoft y Meta", { fallback: "GOOGLE_OAUTH_STATE_SECRET" }),
     LEAD_FILE_LINK_SECRET: generated("firma los enlaces de archivos de leads"),
     MARKETING_UNSUBSCRIBE_SECRET: generated("firma las bajas del marketing interno"),
     TRIAL_IDENTITY_PEPPER: generated("la memoria antiabuso de la prueba gratuita empieza de cero en pruebas"),
@@ -98,11 +100,11 @@ export const FUNCTION_SECRET_PLAN = Object.freeze({
 
     // --- Valen lo que trae el código ------------------------------------------------------------------------
     EMAIL_ASSET_BASE_URL: codeDefault("sin ella, la app de pruebas"),
+    LEGAL_SYNC_PEER_URL: codeDefault("en pruebas, la función legal-terms-sync de producción que trae _shared/environment.ts; solo producción la define, con la de pruebas"),
     META_CACHE_TTL_SECONDS: codeDefault(),
     META_GRAPH_API_VERSION: codeDefault(),
     WHATSAPP_GRAPH_VERSION: codeDefault(),
     BRE_BRAIN_MODEL: codeDefault(),
-    BRE_GEO_ENRICHER_MODEL: codeDefault(),
     BRE_NORMALIZATION_MODEL: codeDefault(),
     BRE_VALIDATION_MODEL: codeDefault(),
     OPENAI_REPORT_MODEL: codeDefault(),
@@ -363,7 +365,8 @@ export const postgrestPending = (patch, stagingApi) => {
 // ---------------------------------------------------------------------------------------------------------
 
 /**
- * Las funciones que llaman los cron (supabase/migrations/20261211120000_cron_service_key.sql). Autorizan al cron en
+ * Las funciones que llaman los cron (supabase/migrations/20261211120000_cron_service_key.sql, más los cron agendados
+ * después: lead-attend-reminder-sweep, 20261225100000). Autorizan al cron en
  * su código con verifyServiceCaller (_shared/service-caller.ts) y corren con verify_jwt = false: la llave secreta
  * nueva (`sb_secret_…`) no es un JWT y el portón verify_jwt la rechazaría. Fuente única para el despliegue, la sonda
  * (scripts/ops/probe-service-caller-auth.mjs) y tests/features/serviceCallerAuth.test.mjs.
@@ -375,6 +378,7 @@ export const SERVICE_CALLER_FUNCTIONS = Object.freeze([
     "chatwoot-sync",
     "cleanup-expired-trials",
     "cron-heartbeat-monitor",
+    "lead-attend-reminder-sweep",
     "lead-file-maintenance-api",
     "marketing-api",
     "meta-capi-sweeper",
@@ -574,8 +578,8 @@ export const STAGING_VAULT_SECRETS = Object.freeze([
 
 /** Nombres de Vault que leen las migraciones o las funciones y no carga nadie en pruebas, con el motivo. */
 export const VAULT_NOT_LOADED = Object.freeze({
-    chatwoot_sync_jwt: "llave antigua (JWT) de respaldo de los cron: la usa producción hasta cargar cron_service_key; pruebas no tiene llaves antiguas",
-    provider_status_cron_jwt: "llave antigua del monitor de proveedores, igual que la anterior",
+    chatwoot_sync_jwt: "llave antigua (JWT) de los cron: solo la nombran los comandos originales de migraciones viejas, que 20261211120000 reescribe, y cron_service_headers() ya no la lee (20261224130000); pruebas no tiene llaves antiguas",
+    provider_status_cron_jwt: "llave antigua del monitor de proveedores: solo la nombra 20260729121000, reemplazada; igual que la anterior",
     qualification_runtime_shared_secret: "lo genera su propia migración (20261011170000) en una base nueva",
     partner_network_supabase_url: "Partners está apagado en pruebas: sin ella, partners-api dice que falta y nunca toca la red de partners real",
     partner_network_supabase_service_role_key: "Partners está apagado en pruebas (igual que la anterior)",

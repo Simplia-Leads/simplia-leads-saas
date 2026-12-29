@@ -37,6 +37,20 @@ const migration = (version) => {
     return code(found.text);
 };
 
+test("no hay dos migraciones con la misma versión: `schema_migrations` la usa de llave primaria", () => {
+    // El 2026-12-22 dos ramas distintas eligieron `20261221140000` y el choque solo se habría visto al aplicar la
+    // segunda, con un error de llave duplicada, o peor: el CLI dando por aplicada una que nunca corrió.
+    const versions = new Map();
+    for (const migration of migrations) {
+        const version = migration.name.slice(0, 14);
+        if (versions.has(version)) {
+            assert.fail(`Dos migraciones con la versión ${version}: ${versions.get(version)} y ${migration.name}. `
+                + "Renombra la más nueva (todavía no aplicada) a la siguiente versión libre.");
+        }
+        versions.set(version, migration.name);
+    }
+});
+
 test("ninguna migración trae fija la URL de un proyecto de Supabase: los cron la leen de Vault", () => {
     assert.ok(migrations.length > 250, "el recorrido encontró las migraciones");
     assert.deepEqual(offenders(/https?:\/\/[a-z0-9]{20}\.supabase\.(co|in)\b/i), []);

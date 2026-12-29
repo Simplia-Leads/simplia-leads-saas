@@ -30,7 +30,7 @@ import {
     revokeBreakGlassGrant,
     type BreakGlassGrantAdminRow,
 } from "@/infrastructure/supabase/InternalAdminClient";
-import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
+import { StepUpDialog } from "@/features/admin/ui/security/StepUpDialog";
 
 const CAPABILITY_LABELS: Record<InternalCapability, string> = {
     manage_internal_staff: "Gestionar personal interno",
@@ -49,6 +49,7 @@ const CAPABILITY_LABELS: Record<InternalCapability, string> = {
     view_analytics: "Ver analítica",
     approve_critical_action: "Aprobar acciones críticas",
     manage_partners: "Gestionar partners",
+    manage_legal_documents: "Editar los textos legales",
 };
 
 const formatDateTime = (value: string) => new Date(value).toLocaleString("es-EC", { dateStyle: "medium", timeStyle: "short" });

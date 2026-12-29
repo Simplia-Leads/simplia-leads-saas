@@ -12,7 +12,13 @@ import {
   handoffSendPlan,
   type TeamNoticeKind,
 } from "../_shared/handoff-email.ts";
-import { assignLeadOnHandoff, resolveHandoffProduct } from "../_shared/lead-assignment.ts";
+import { readEnHistorial } from "../_shared/label-policy.ts";
+import {
+  assignLeadOnHandoff,
+  reflectRelatedProductInChatwoot,
+  resolveHandoffProduct,
+  treeRelatesProducts,
+} from "../_shared/lead-assignment.ts";
 import { accountFailureFromNoticeDetail } from "../_shared/openai-account-failure.ts";
 import { resolveAppBaseUrl } from "../_shared/environment.ts";
 import { isSilentTestContact, SILENT_TEST_STATUS } from "../_shared/silent-test-conversation.ts";
@@ -177,8 +183,9 @@ serve(async (req) => {
 
         // The assignment goes BEFORE choosing recipients: the advisor it picks is the one who must hear
         // about it, and a business that muted the email (`notify_doubts = false`) still needs its lead
-        // to have an owner. Without filter questions there are no captures, so the product falls back
-        // to what n8n detected from the catalog (`resolveHandoffProduct`).
+        // to have an owner. The product comes from the exit of the tree that handed the lead off
+        // (`state.exit.relatedProductName`) when the business relates exits to products; a business that has not
+        // republished keeps the old chain (captures, then what n8n detected from the catalog: `resolveHandoffProduct`).
         const product = resolveHandoffProduct({
           captures,
           contactAttributes: record(conversation?.contact_custom_attributes),
@@ -187,6 +194,8 @@ serve(async (req) => {
             ...record(conversation?.conversation_custom_attributes),
           },
           hint: requestId === job.request_id ? productHint : null,
+          exit: record(request.state?.exit),
+          treeRelatesProducts: treeRelatesProducts(request.tree_snapshot),
         });
         const advisor = await assignAndFindAdvisor(db, {
           organizationId: job.organization_id, conversationId, projectId: request.project_id ?? null, product,
@@ -298,22 +307,38 @@ serve(async (req) => {
         const conversation = await current.json();
         const currentLabels: string[] = (Array.isArray(conversation.labels) ? conversation.labels : [])
           .filter((value: unknown): value is string => typeof value === "string");
+        // `producto_relacionado` on the Chatwoot contact: what the team sees there. Best effort and before the label
+        // decision, because that branch can end the job early. It never fails the job: `lead_assignments` is the truth.
+        const sender = record(record(conversation?.meta).sender);
+        const senderId = Number(sender.id);
+        if (Number.isFinite(senderId) && senderId > 0) {
+          const { data: assigned } = await db.from("lead_assignments").select("product_value")
+            .eq("organization_id", job.organization_id).eq("conversation_id", String(job.conversation_id))
+            .maybeSingle();
+          if (assigned) {
+            const reflected = await reflectRelatedProductInChatwoot(
+              { baseUrl: origin, accountId: Number(mapping.chatwoot_account_id), apiToken: String(token) },
+              senderId, record(sender.custom_attributes), assigned.product_value ?? null,
+            );
+            if (reflected.warning) console.error("producto_relacionado no se reflejó (no bloqueante):", reflected.warning);
+          }
+        }
         const { data: labelRequest, error: labelRequestError } = await db.from("qualification_requests")
           .select("status,state").eq("id", job.request_id).maybeSingle();
         if (labelRequestError) throw labelRequestError;
-        // The visitor already booked, or resumed the flow before this ran: nothing to label.
-        if (currentLabels.includes("cita_agendada") || labelRequest?.status !== "handoff") {
+        // One label per conversation (_shared/label-policy.ts): tiene_dudas if the visitor asked for a
+        // person, gestion_humana if the tree sent it to the team. Nothing to write if the visitor resumed
+        // the flow before this ran, already booked (cita_agendada stays), or a person closed the lead.
+        const enHistorial = readEnHistorial(conversation?.custom_attributes);
+        const labelDecision = handoffLabels(currentLabels, labelRequest?.state?.handoffReason, job.reason, enHistorial);
+        if (labelRequest?.status !== "handoff" || !labelDecision.changed) {
           await db.from("qualification_handoff_notifications")
             .update({ chatwoot_label_status: "sent", chatwoot_label_error: null })
             .eq("request_id", job.request_id).eq("chatwoot_label_status", "processing");
           continue;
         }
-        // `model_promised` is not «asked for a person»: `handoffLabels` adds `interesado` (a billable
-        // SQL) only for `human_request` or an already-qualified lead, same as HANDOFF_SQL_2026_10_19.
         const saved = await fetch(`${endpoint}/labels`, {
-          method: "POST", headers, body: JSON.stringify({
-            labels: handoffLabels(currentLabels, labelRequest?.state?.handoffReason, job.reason),
-          }),
+          method: "POST", headers, body: JSON.stringify({ labels: labelDecision.labels }),
           signal: AbortSignal.timeout(10000),
         });
         if (!saved.ok) throw new Error(`Chatwoot rechazó la etapa (HTTP ${saved.status}).`);

@@ -49,6 +49,18 @@ export interface OrganizationMember {
      * pudo saber (o una función desplegada antes que este cliente).
      */
     accessConfirmed: boolean | null;
+    /**
+     * Un cambio de correo que pidió un administrador y espera que la persona lo confirme desde el correo nuevo
+     * (2026-12-23). Solo el correo enmascarado. Null = ninguno.
+     */
+    pendingEmailChange: PendingEmailChange | null;
+}
+
+export interface PendingEmailChange {
+    maskedEmail: string;
+    expiresAt: string;
+    /** El enlace venció: se puede reenviar (otras 48 horas) o cancelar. */
+    expired: boolean;
 }
 
 export interface PendingInvitation {
@@ -106,6 +118,7 @@ export const listTeam = async (): Promise<
             groupName: member.groupName ?? null,
             leadSettings: member.leadSettings ?? DEFAULT_LEAD_SETTINGS,
             accessConfirmed: typeof member.accessConfirmed === "boolean" ? member.accessConfirmed : null,
+            pendingEmailChange: toPendingEmailChange(member.pendingEmailChange),
         })),
         pendingInvitations: result.pendingInvitations.map((invitation) => ({
             ...invitation,
@@ -301,4 +314,65 @@ export const removeTeamMember = async (userId: string, transferTo?: string | nul
     );
     if (!result.ok) throw new Error(result.error || "No se pudo eliminar al miembro.");
     return result.transferredLeads ?? 0;
+};
+
+const toPendingEmailChange = (value: unknown): PendingEmailChange | null => {
+    if (!value || typeof value !== "object") return null;
+    const change = value as Record<string, unknown>;
+    if (typeof change.maskedEmail !== "string" || typeof change.expiresAt !== "string") return null;
+    return { maskedEmail: change.maskedEmail, expiresAt: change.expiresAt, expired: change.expired === true };
+};
+
+/** Qué pasó al pedir el cambio de correo de alguien del equipo (2026-12-23). */
+export type MemberEmailChangeOutcome =
+    /** Ya había entrado: el correo cambia cuando abra el enlace que le llegó al correo nuevo. */
+    | { mode: "link_sent"; maskedEmail: string; expiresAt: string | null; linkRetainedInStaging: boolean }
+    /** Nunca había entrado: se corrigió el correo y se le invitó al nuevo. */
+    | { mode: "reinvited"; maskedEmail: string; emailRetainedInStaging: boolean };
+
+/**
+ * Pide cambiar el correo de alguien del equipo. Si ya entró alguna vez, no cambia hasta que la persona confirme desde
+ * el correo nuevo (decisión del dueño, 2026-12-22); si nunca entró, se corrige y se le reinvita.
+ */
+export const requestTeamMemberEmailChange = async (userId: string, email: string): Promise<MemberEmailChangeOutcome> => {
+    const result = await invokeAuthenticatedFunction<ActionResponse & {
+        mode?: string; maskedEmail?: string; expiresAt?: string; linkRetainedInStaging?: boolean; emailRetainedInStaging?: boolean;
+    }>(FUNCTION_NAME, { action: "request_member_email_change", userId, email, redirectTo: invitationRedirect() });
+    if (!result.ok) throw new Error(result.error || "No se pudo pedir el cambio de correo.");
+    if (result.mode === "reinvited") {
+        return {
+            mode: "reinvited",
+            maskedEmail: result.maskedEmail ?? "",
+            emailRetainedInStaging: result.emailRetainedInStaging === true,
+        };
+    }
+    return {
+        mode: "link_sent",
+        maskedEmail: result.maskedEmail ?? "",
+        expiresAt: result.expiresAt ?? null,
+        linkRetainedInStaging: result.linkRetainedInStaging === true,
+    };
+};
+
+/** Vuelve a mandar el enlace del cambio de correo (el anterior deja de servir). */
+export const resendTeamMemberEmailChange = async (userId: string): Promise<{ maskedEmail: string; linkRetainedInStaging: boolean }> => {
+    const result = await invokeAuthenticatedFunction<ActionResponse & { maskedEmail?: string; linkRetainedInStaging?: boolean }>(
+        FUNCTION_NAME, { action: "resend_member_email_change", userId },
+    );
+    if (!result.ok) throw new Error(result.error || "No se pudo reenviar el enlace.");
+    return { maskedEmail: result.maskedEmail ?? "", linkRetainedInStaging: result.linkRetainedInStaging === true };
+};
+
+export const cancelTeamMemberEmailChange = async (userId: string): Promise<void> => {
+    const result = await invokeAuthenticatedFunction<ActionResponse>(FUNCTION_NAME, { action: "cancel_member_email_change", userId });
+    if (!result.ok) throw new Error(result.error || "No se pudo cancelar el cambio de correo.");
+};
+
+/** «Enviar correo para cambiar contraseña»: el correo de «¿Olvidaste tu contraseña?», a su correo registrado. */
+export const sendTeamMemberPasswordReset = async (userId: string): Promise<{ maskedEmail: string; resetRetainedInStaging: boolean }> => {
+    const result = await invokeAuthenticatedFunction<ActionResponse & { maskedEmail?: string; resetRetainedInStaging?: boolean }>(
+        FUNCTION_NAME, { action: "send_member_password_reset", userId, redirectTo: invitationRedirect() },
+    );
+    if (!result.ok) throw new Error(result.error || "No se pudo enviar el correo.");
+    return { maskedEmail: result.maskedEmail ?? "", resetRetainedInStaging: result.resetRetainedInStaging === true };
 };

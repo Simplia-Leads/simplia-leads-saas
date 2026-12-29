@@ -11,36 +11,46 @@ import { type ContextFieldV1, type OnboardingBreProjectV1, DYNAMIC_CONTEXT_FIELD
 import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure/OnboardingBreApiClient";
 import { projectKey, POLISHED_CARD_CLASS, IconBadge, LoadingOverlay, CATEGORY_LABELS, fieldLabel, toSpanishError, questionInputPlaceholder, questionFormatHelp, valueToText, editorValue, InfoSeal } from "@/features/onboarding-bre/ui/shared/wizardShared";
 import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
+import { parseRestrictions, serializeRestrictions } from "@/domain/bre/restrictions";
+import { RestrictionsEditor } from "@/shared/ui/onboarding/RestrictionsEditor";
+import { ContextFieldCard as SharedContextFieldCard } from "@/shared/ui/onboarding/ContextFieldCard";
 import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
 
 const NO_ANSWERS: Record<string, string> = {};
 
 export const ContextFieldCard = ({ projectId, field }: { projectId: string; field: ContextFieldV1 }) => {
     const queryClient = useQueryClient();
-    const [editing, setEditing] = useState(false);
-    const [text, setText] = useState(valueToText(field.value));
-    useEffect(() => {
-        setText(valueToText(field.value));
-    }, [field.value]);
     const mutation = useMutation({
-        mutationFn: () => onboardingBreApiClient.saveContextField(projectId, field.key, editorValue(field.value, text)),
+        mutationFn: (text: string) => onboardingBreApiClient.saveContextField(projectId, field.key, editorValue(field.value, text)),
         onSuccess: (project) => {
             queryClient.setQueryData(projectKey(projectId), project);
-            setEditing(false);
             toast.success("Campo actualizado");
         },
         onError: (error) => toast.error(toSpanishError(error.message)),
     });
     return (
-        <div className={`${POLISHED_CARD_CLASS} bg-card p-4`}>
-            <div className="flex flex-wrap items-start justify-between gap-2">
-                <p className="font-medium">{fieldLabel(field.key)}</p>
-                <Button variant="ghost" size="sm" onClick={() => setEditing((current) => !current)}>{editing ? "Cancelar" : "Editar"}</Button>
-            </div>
-            {editing ? (
-                <div className="mt-3 space-y-3"><Textarea rows={Math.min(10, Math.max(3, text.split("\n").length + 1))} value={text} onChange={(event) => setText(event.target.value)} /><Button size="sm" disabled={mutation.isPending || !text.trim()} onClick={() => mutation.mutate()}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar corrección</Button></div>
-            ) : <div className="mt-3 whitespace-pre-wrap text-sm text-foreground">{valueToText(field.value) || <span className="italic text-muted-foreground">No encontrado</span>}</div>}
-        </div>
+        <SharedContextFieldCard
+            id={`context-field-${field.key}`}
+            label={fieldLabel(field.key)}
+            text={valueToText(field.value)}
+            pending={mutation.isPending}
+            onSave={(text) => mutation.mutate(text)}
+        />
+    );
+};
+
+/** La lista de restricciones lleva su propio estado: una fila recién agregada está vacía y el texto guardado no la ve. */
+const RestrictionsAnswer = ({ initial, businessName, onChange }: { initial: string; businessName?: string; onChange: (text: string) => void }) => {
+    const [items, setItems] = useState(() => parseRestrictions(initial));
+    return (
+        <RestrictionsEditor
+            items={items}
+            businessName={businessName}
+            onChange={(next) => {
+                setItems(next);
+                onChange(serializeRestrictions(next));
+            }}
+        />
     );
 };
 
@@ -126,15 +136,25 @@ export const GapsStep = ({ project, onContinue, continueLabel }: {
                 <CardHeader><div className="flex items-start justify-between gap-3"><div><CardTitle className="text-lg">{currentQuestion.label}</CardTitle><CardDescription className="mt-1">{currentQuestion.prompt}</CardDescription></div><InfoSeal info={currentQuestion.infoSeal} /></div></CardHeader>
                 <CardContent className="space-y-4">
                     {currentQuestion.alternatives && currentQuestion.alternatives.length > 0 && <div className="flex flex-wrap gap-2">{currentQuestion.alternatives.map((alternative, index) => <Button key={index} type="button" variant="outline" size="sm" onClick={() => setAnswers((current) => ({ ...current, [currentQuestion.fieldKey]: valueToText(alternative.value) }))}>{valueToText(alternative.value)}</Button>)}</div>}
+                    {currentQuestion.fieldKey === "general_restrictions" ? (
+                        <RestrictionsAnswer
+                            // Se vuelve a montar una vez que llega la sugerencia, para partir de ella.
+                            key={String(answers[currentQuestion.fieldKey] !== undefined)}
+                            initial={answers[currentQuestion.fieldKey] || ""}
+                            businessName={project.name}
+                            onChange={(text) => setAnswers((current) => ({ ...current, [currentQuestion.fieldKey]: text }))}
+                        />
+                    ) : (
                     <div className="space-y-2">
-                        <Label htmlFor={`gap-${currentQuestion.fieldKey}`}>Tu respuesta</Label>
-                        <Textarea id={`gap-${currentQuestion.fieldKey}`} rows={currentQuestion.fieldKey === "faqs" ? 6 : 3} value={answers[currentQuestion.fieldKey] || ""} onChange={(event) => setAnswers((current) => ({ ...current, [currentQuestion.fieldKey]: event.target.value }))} placeholder={questionInputPlaceholder(currentQuestion)} />
-                        <div className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
-                            <p className="font-medium text-foreground">Formato sugerido</p>
-                            <p className="mt-1">{currentQuestion.infoSeal.expectedFormat}</p>
-                            {questionFormatHelp(currentQuestion) && <p className="mt-2 whitespace-pre-wrap">{questionFormatHelp(currentQuestion)}</p>}
+                            <Label htmlFor={`gap-${currentQuestion.fieldKey}`}>Tu respuesta</Label>
+                            <Textarea id={`gap-${currentQuestion.fieldKey}`} rows={currentQuestion.fieldKey === "faqs" ? 6 : 3} value={answers[currentQuestion.fieldKey] || ""} onChange={(event) => setAnswers((current) => ({ ...current, [currentQuestion.fieldKey]: event.target.value }))} placeholder={questionInputPlaceholder(currentQuestion)} />
+                            <div className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
+                                <p className="font-medium text-foreground">Formato sugerido</p>
+                                <p className="mt-1">{currentQuestion.infoSeal.expectedFormat}</p>
+                                {questionFormatHelp(currentQuestion) && <p className="mt-2 whitespace-pre-wrap">{questionFormatHelp(currentQuestion)}</p>}
+                            </div>
                         </div>
-                    </div>
+                    )}
                     <div className="flex flex-wrap gap-2">
                         {hasSuggestion && <Button variant="outline" disabled={mutation.isPending || !isSuggestionUnedited} onClick={() => mutation.mutate({ fieldKey: currentQuestion.fieldKey, value: currentQuestion.suggestedValue, action: "confirm" })}><Check className="mr-2 h-4 w-4" />Confirmar sugerencia</Button>}
                         <Button disabled={mutation.isPending || !answers[currentQuestion.fieldKey]?.trim() || isSuggestionUnedited} onClick={() => mutation.mutate({ fieldKey: currentQuestion.fieldKey, value: editorValue(currentQuestion.suggestedValue, answers[currentQuestion.fieldKey]), action: "correct" })}>{mutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Guardar y continuar</Button>

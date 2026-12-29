@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
 import type { AdminPaymentListItem, PaymentIntentStatus } from "@/features/payments-onboarding/model/types";
-import type { OrgFilter } from "@/features/admin/model/types";
+import type { OrgFilter } from "@/domain/admin/types";
 import { PAYMENT_INTENT_STATUS_LABELS, PAYMENT_ORIGIN_LABELS, PAYMENT_PROVIDER_LABELS, paymentIntentStatusVariant } from "@/features/admin/model/statusLabels";
 import { PaymentReviewDialog } from "./PaymentReviewDialog";
 import { AdminDateRangeFilter } from "./shared/AdminDateRangeFilter";

@@ -9,6 +9,9 @@
  *   - del asesor:          my_status · request_off · cancel_request
  *   - de un administrador: list_pending · preview · approve · reject
  *
+ * Aviso: ya no se manda correo a los administradores (2026-12-15). La solicitud aparece en el módulo «Aprobaciones»
+ * (pestaña «Disponibilidad») y en su contador de la barra lateral.
+ *
  * Administrador = dueño, administrador del negocio, administrador del asistente o Simplia en «Entrar como
  * administrador» (misma lista que `lead_attend_sees_everything`). Cada escritura queda en organization_action_log.
  * Prenderse sigue siendo la RPC `set_my_lead_availability`, que ya no deja apagar.
@@ -17,10 +20,11 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database, Json } from "../_shared/database.types.ts";
 import { resolveRequestOrganization } from "../_shared/request-organization.ts";
 import { auditedAction } from "../_shared/organization-action-log.ts";
-import { sendSimpliaEmail } from "../_shared/ses-email.ts";
-import { buildAvailabilityRequestEmail } from "../_shared/availability-request-email.ts";
-import { resolveAppBaseUrl } from "../_shared/environment.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
+import { memberGroupNames } from "../_shared/member-group-names.ts";
+import { memberDisplayName } from "../_shared/lead-workflow-executor.ts";
+import { sendLeadAssignedNotice, type LeadNoticeOutcome } from "../_shared/lead-assigned-notice.ts";
+import { resolveAppBaseUrl } from "../_shared/environment.ts";
 
 const serve = Deno.serve;
 
@@ -92,23 +96,78 @@ const resolveCaller = async (supabase: SupabaseClient, req: Request): Promise<Ca
     };
 };
 
-const memberNames = async (supabase: SupabaseClient, userIds: string[]): Promise<Map<string, string>> => {
+/** Cada asesor por su grupo («Operador 1», decisión del dueño, 2026-12-23); sin grupo, su nombre. */
+const memberNames = async (supabase: SupabaseClient, organizationId: string, userIds: string[]): Promise<Map<string, string>> => {
     const names = new Map<string, string>();
     if (!userIds.length) return names;
+    const groups = await memberGroupNames(supabase, organizationId);
     const { data } = await supabase.from("user_profiles").select("id, display_name, email").in("id", userIds);
     for (const row of data || []) {
-        names.set(row.id, cleanText(row.display_name) || cleanText(row.email).split("@")[0] || "Asesor");
+        names.set(row.id, groups.get(row.id) || cleanText(row.display_name) || cleanText(row.email).split("@")[0] || "Asesor");
     }
     return names;
 };
 
-const pendingLeadCount = async (supabase: SupabaseClient, organizationId: string, userId: string): Promise<number> => {
+const attendConversationIds = async (supabase: SupabaseClient, organizationId: string, userId: string): Promise<string[]> => {
     const { data, error } = await supabase.rpc("lead_advisor_attend_conversations", {
         p_organization_id: organizationId,
         p_user_id: userId,
     });
     if (error) throw new Error(error.message);
-    return (data || []).length;
+    return (data || []).map((row) => String(row.conversation_id));
+};
+
+const pendingLeadCount = async (supabase: SupabaseClient, organizationId: string, userId: string): Promise<number> =>
+    (await attendConversationIds(supabase, organizationId, userId)).length;
+
+/**
+ * «Avisarle por correo» en el reparto (2026-12-26): un correo por asesor con los leads que le tocaron. A quién quedó
+ * cada lead se lee de `lead_assignments` después de aprobar, porque la función SQL reparte por cantidades.
+ */
+const notifyRedistribution = async (
+    supabase: SupabaseClient,
+    input: {
+        organizationId: string;
+        senderUserId: string;
+        /** Quien se va: si algún lead suyo no se movió, no se le avisa de su propia bandeja. */
+        departingUserId: string;
+        conversationIds: string[];
+        notifyByEmail: boolean | null;
+    },
+): Promise<Record<string, number>> => {
+    const summary: Record<string, number> = {};
+    if (input.conversationIds.length === 0 || input.notifyByEmail === false) return summary;
+    const { data, error } = await supabase
+        .from("lead_assignments")
+        .select("conversation_id, assigned_user_id")
+        .eq("organization_id", input.organizationId)
+        .eq("status", "open")
+        .in("conversation_id", input.conversationIds);
+    if (error) {
+        console.error("lead-availability-api: leer el reparto para avisar:", error.message);
+        return { failed: 1 };
+    }
+    const byAdvisor = new Map<string, string[]>();
+    for (const row of data || []) {
+        if (!row.assigned_user_id || row.assigned_user_id === input.departingUserId) continue;
+        byAdvisor.set(row.assigned_user_id, [...(byAdvisor.get(row.assigned_user_id) ?? []), String(row.conversation_id)]);
+    }
+    const senderName = await memberDisplayName(supabase, input.organizationId, input.senderUserId).catch(() => null);
+    for (const [advisorUserId, conversationIds] of byAdvisor) {
+        const outcome: LeadNoticeOutcome = await sendLeadAssignedNotice({
+            db: supabase,
+            organizationId: input.organizationId,
+            advisorUserId,
+            senderUserId: input.senderUserId,
+            senderName,
+            conversationIds,
+            notifyByEmail: input.notifyByEmail,
+            reason: "redistributed",
+            dashboardUrl: resolveAppBaseUrl(),
+        });
+        summary[outcome] = (summary[outcome] ?? 0) + 1;
+    }
+    return summary;
 };
 
 const isAvailable = async (supabase: SupabaseClient, organizationId: string, userId: string): Promise<boolean> => {
@@ -120,40 +179,6 @@ const isAvailable = async (supabase: SupabaseClient, organizationId: string, use
         .maybeSingle();
     // Sin fila = disponible: es lo que hace el reparto cuando el dueño nunca configuró nada.
     return data?.available !== false;
-};
-
-/** Avisa a quienes pueden aprobar. Nunca tumba la solicitud: perder el correo es preferible a perder la solicitud. */
-const notifyManagers = async (
-    supabase: SupabaseClient,
-    organizationId: string,
-    advisorName: string,
-    note: string | null,
-    pendingLeads: number,
-) => {
-    try {
-        const { data: managers } = await supabase
-            .from("organization_members")
-            .select("user_id, role")
-            .eq("organization_id", organizationId)
-            .eq("status", "active")
-            .in("role", ["company_owner", "company_admin", "project_admin"]);
-        const ids = (managers || []).map((row) => row.user_id);
-        if (!ids.length) return;
-        const { data: profiles } = await supabase.from("user_profiles").select("email").in("id", ids);
-        const to = [...new Set((profiles || []).map((row) => cleanText(row.email).toLowerCase()).filter((email) => email.includes("@")))];
-        if (!to.length) return;
-        const { data: organization } = await supabase.from("organizations").select("name").eq("id", organizationId).maybeSingle();
-        const email = buildAvailabilityRequestEmail({
-            businessName: cleanText(organization?.name),
-            advisorName,
-            note,
-            pendingLeads,
-            dashboardUrl: resolveAppBaseUrl(),
-        });
-        await sendSimpliaEmail({ role: "operations", to, subject: email.subject, html: email.html, text: email.text });
-    } catch (error) {
-        console.error("No se pudo avisar a los administradores (no bloqueante):", errorMessage(error));
-    }
 };
 
 serve(async (req) => {
@@ -208,7 +233,7 @@ serve(async (req) => {
             }
             return await auditedAction(audit("request_lead_unavailability"), async () => {
                 if (!(await isAvailable(supabase, caller.organizationId, caller.userId))) {
-                    return { response: jsonResponse({ ok: false, error: "Ya estás como Ausente." }, { status: 409 }) };
+                    return { response: jsonResponse({ ok: false, error: "Ya estás como No disponible." }, { status: 409 }) };
                 }
                 const note = noteOf(body.note);
                 const { data: existing } = await supabase
@@ -228,8 +253,7 @@ serve(async (req) => {
                     .single();
                 if (insertError || !created) throw new Error(insertError?.message || "No se pudo registrar la solicitud.");
                 const pendingLeads = await pendingLeadCount(supabase, caller.organizationId, caller.userId);
-                const names = await memberNames(supabase, [caller.userId]);
-                await notifyManagers(supabase, caller.organizationId, names.get(caller.userId) || "Un asesor", note, pendingLeads);
+                // Sin correo (2026-12-15): el aviso es la pestaña «Disponibilidad» del módulo Aprobaciones y su contador.
                 return {
                     response: jsonResponse({ ok: true, requestId: created.id, pendingLeads }),
                     resourceType: "member",
@@ -268,7 +292,7 @@ serve(async (req) => {
                 .eq("status", "pending")
                 .order("requested_at", { ascending: true });
             if (error) throw new Error(error.message);
-            const names = await memberNames(supabase, (requests || []).map((row) => row.user_id));
+            const names = await memberNames(supabase, caller.organizationId, (requests || []).map((row) => row.user_id));
             const items = await Promise.all((requests || []).map(async (row) => ({
                 id: row.id,
                 userId: row.user_id,
@@ -313,7 +337,7 @@ serve(async (req) => {
                 p_user_id: target.userId,
             });
             if (error) throw new Error(error.message);
-            const names = await memberNames(supabase, [target.userId]);
+            const names = await memberNames(supabase, caller.organizationId, [target.userId]);
             return jsonResponse({
                 ok: true,
                 requestId: target.requestId,
@@ -356,6 +380,11 @@ serve(async (req) => {
                     }
                 }
                 const note = noteOf(body.note);
+                const notifyByEmail = typeof body.notifyByEmail === "boolean" ? body.notifyByEmail : null;
+                // Los leads que se van a repartir, para avisarle a cada quien de los suyos después.
+                const movingIds = notifyByEmail === false
+                    ? []
+                    : await attendConversationIds(supabase, caller.organizationId, target.userId).catch(() => [] as string[]);
                 const { data, error } = await supabase.rpc("approve_lead_availability_request", {
                     p_request_id: requestId,
                     p_plan: plan as Json,
@@ -372,11 +401,23 @@ serve(async (req) => {
                         errorMessage: error.message,
                     };
                 }
+                // El reparto ya quedó hecho: un correo que falla no lo deshace.
+                const emailNotices = await notifyRedistribution(supabase, {
+                    organizationId: caller.organizationId,
+                    senderUserId: caller.userId,
+                    departingUserId: target.userId,
+                    conversationIds: movingIds,
+                    notifyByEmail,
+                });
                 return {
-                    response: jsonResponse({ ok: true, result: data as Json }),
+                    response: jsonResponse({ ok: true, result: data as Json, emailNotices }),
                     resourceType: "member",
                     resourceId: target.userId,
-                    newValue: { solicitud: requestId, ...(data && typeof data === "object" ? data as UnknownRecord : {}) },
+                    newValue: {
+                        solicitud: requestId,
+                        ...(data && typeof data === "object" ? data as UnknownRecord : {}),
+                        ...(Object.keys(emailNotices).length ? { avisos_por_correo: emailNotices } : {}),
+                    },
                 };
             });
         }

@@ -7,13 +7,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Label } from "@/components/ui/label";
 import { PasswordInput } from "@/shared/ui/forms/PasswordInput";
 import { IntegrationGuideButton } from "@/shared/ui/integration-guide/IntegrationGuideButton";
-import { saveBotOpenAiKey } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
 import { OPENAI_BILLING_URL } from "@/domain/lead/leadCard";
 import type { OpenAiKeyCheck } from "@/domain/lead/openAiAccountFailure";
 
 export interface OpenAiBotKeyCardProps {
     configured: boolean;
     onSaved: () => void;
+    /** Quien la usa pasa el guardado (`saveBotOpenAiKey`): un componente de `shared` no llama a la infraestructura. */
+    saveKey: (apiKey: string) => Promise<OpenAiKeyCheck>;
     prominent?: boolean;
     submitLabel?: string;
 }
@@ -31,7 +32,7 @@ const NO_CREDIT_BODY = "Si tu asistente está encendido y un cliente escribe, no
 const UNVERIFIED_TITLE = "Guardamos tu clave, pero no pudimos comprobarla con OpenAI";
 const UNVERIFIED_BODY = "OpenAI no respondió a tiempo. Revisa que tu cuenta tenga saldo en platform.openai.com → Settings → Billing: sin saldo, el asistente no podrá responder.";
 
-export const OpenAiBotKeyCard = ({ configured, onSaved, prominent = false, submitLabel = "Guardar API key" }: OpenAiBotKeyCardProps) => {
+export const OpenAiBotKeyCard = ({ configured, onSaved, saveKey, prominent = false, submitLabel = "Guardar API key" }: OpenAiBotKeyCardProps) => {
     const [apiKey, setApiKey] = useState("");
     const [saving, setSaving] = useState(false);
     const [lastCheck, setLastCheck] = useState<OpenAiKeyCheck | null>(null);
@@ -39,7 +40,7 @@ export const OpenAiBotKeyCard = ({ configured, onSaved, prominent = false, submi
     const handleSave = async () => {
         setSaving(true);
         try {
-            const keyCheck = await saveBotOpenAiKey(apiKey.trim());
+            const keyCheck = await saveKey(apiKey.trim());
             setApiKey("");
             setLastCheck(keyCheck);
             if (keyCheck === "no_credit") toast.warning(NO_CREDIT_TITLE, { description: NO_CREDIT_BODY, duration: 20_000 });

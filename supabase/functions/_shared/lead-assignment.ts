@@ -17,6 +17,8 @@ import {
     resolveProductBucket,
     UNASSIGNED_PRODUCT_VALUE,
 } from "./assignable-products.ts";
+import { memberGroupNames } from "./member-group-names.ts";
+import { markAssignmentOrigin } from "./assignment-origin.ts";
 
 /** La etiqueta que mete un lead en la Cola de Trabajo Diaria. */
 export const HUMAN_QUEUE_LABEL = "seguimiento_humano";
@@ -84,19 +86,41 @@ const reflectAdvisorInChatwoot = async (
 };
 
 /**
- * El producto de un lead que pasa a una persona, de la fuente más fiable a la menos.
+ * ¿El árbol publicado relaciona alguna salida que pasa al equipo con un producto del catálogo («¿Relacionar este flujo
+ * con un producto?», 2026-12-21)? Se mira en la instantánea de la solicitud, la que el negocio publicó: un negocio que
+ * no volvió a publicar no trae ninguna y conserva el reparto de antes (`resolveHandoffProduct`).
+ */
+export const treeRelatesProducts = (tree: unknown): boolean => {
+    const questions = (tree as { questions?: unknown } | null)?.questions;
+    if (!Array.isArray(questions)) return false;
+    const named = (value: unknown) => cleanText(value) !== "";
+    return questions.some((question: UnknownRecord | null) => {
+        if (!question) return false;
+        if (named(question.completionRelatedProductName) || named(question.fallbackRelatedProductName)) return true;
+        const options = Array.isArray(question.options) ? question.options as Array<UnknownRecord | null> : [];
+        return options.some((option) => named(option?.relatedProductName));
+    });
+};
+
+/**
+ * El producto de un lead que pasa a una persona.
  *
- * Hasta el 2026-11-30 la derivación solo miraba las capturas del motor, y esas solo las escriben las
- * preguntas filtro: un negocio SIN preguntas filtro nunca tenía producto, así que el lead caía en
- * «Sin asignar» y al asesor no le llegaba nada. Comprobado: de 18 derivaciones con árbol, 4 traían
- * producto; Test 3 (sin árbol) derivó dos veces con `captures: {}`.
+ * **Con producto relacionado en el árbol** (`treeRelatesProducts`): sale de la SALIDA que lo pasó al equipo
+ * (`state.exit.relatedProductName`, bloque 3 del motor), y de ninguna otra parte. Casilla apagada en esa salida, o un
+ * asesor pedido fuera de las preguntas (no escribe `state.exit`), es **sin producto**: el producto ya no se adivina.
+ *
+ * **Sin producto relacionado en el árbol** (un negocio que no volvió a publicar): la cadena de siempre, de la fuente
+ * más fiable a la menos. Hasta el 2026-11-30 la derivación solo miraba las capturas del motor, y esas solo las
+ * escriben las preguntas filtro: un negocio SIN preguntas filtro nunca tenía producto, así que el lead caía en
+ * «Sin asignar». Comprobado: de 18 derivaciones con árbol, 4 traían producto; Test 3 (sin árbol) derivó dos veces
+ * con `captures: {}`.
  *
  *   1. Capturas del motor: lo que el cliente eligió en una pregunta filtro.
- *   2. El atributo `producto` de la conversación sincronizada (`cw.conversations_current_v2`). Lo
- *      escribe `EXTRAER_DATOS_TEMPRANO` de n8n emparejando el mensaje contra el catálogo, con árbol
- *      o sin él. Primero el del contacto, que es donde n8n lo guarda.
- *   3. El que n8n detectó en ESTE mismo turno (`productHint`): la sincronización puede ir un mensaje
- *      atrás de lo que el cliente acaba de escribir.
+ *   2. El atributo `producto` de la conversación sincronizada (`cw.conversations_current_v2`). Lo escribe
+ *      `EXTRAER_DATOS_TEMPRANO` de n8n emparejando el mensaje contra el catálogo, con árbol o sin él. Primero el del
+ *      contacto, que es donde n8n lo guarda.
+ *   3. El que n8n detectó en ESTE mismo turno (`productHint`): la sincronización puede ir un mensaje atrás de lo
+ *      que el cliente acaba de escribir.
  *
  * Devuelve el texto crudo; `assignLeadOnHandoff` lo canoniza contra la lista de productos asignables.
  */
@@ -105,7 +129,15 @@ export const resolveHandoffProduct = (sources: {
     contactAttributes?: UnknownRecord | null;
     conversationAttributes?: UnknownRecord | null;
     hint?: unknown;
+    /** `state.exit` de la solicitud: cómo terminaron las preguntas filtro. */
+    exit?: UnknownRecord | null;
+    /** `treeRelatesProducts(request.tree_snapshot)`. Sin él (avisos al equipo, sin solicitud) rige la cadena de siempre. */
+    treeRelatesProducts?: boolean;
 }): string | null => {
+    if (sources.treeRelatesProducts) {
+        const related = cleanText(sources.exit?.relatedProductName);
+        return related ? related.slice(0, 200) : null;
+    }
     const captures = sources.captures ?? {};
     const candidates = [
         captures.producto_interes,
@@ -122,12 +154,51 @@ export const resolveHandoffProduct = (sources: {
     return null;
 };
 
+/**
+ * Qué escribir en el atributo de contacto `producto_relacionado` de Chatwoot: el producto con el que se repartió el
+ * lead, o vacío si no tiene. Nulo = ya está igual, no hace falta escribir. Vacío en vez de borrar la clave: Chatwoot
+ * reemplaza `custom_attributes` entero, y una clave ausente en el reemplazo es una clave borrada sin aviso.
+ */
+export const relatedProductAttributePatch = (
+    currentAttributes: UnknownRecord | null | undefined,
+    productValue: string | null | undefined,
+): UnknownRecord | null => {
+    const wanted = cleanText(productValue).slice(0, 200);
+    const current = cleanText(currentAttributes?.producto_relacionado);
+    return wanted === current ? null : { producto_relacionado: wanted };
+};
+
+/**
+ * Refleja `producto_relacionado` en el contacto de Chatwoot, con lo que ya trae `currentAttributes` (la lectura viva
+ * de la conversación): Chatwoot reemplaza el objeto entero, así que se mezcla con lo que había. Mejor esfuerzo: nunca
+ * lanza, porque la fuente de verdad es `lead_assignments` y esto es solo lo que ve el equipo en Chatwoot.
+ */
+export const reflectRelatedProductInChatwoot = async (
+    access: { baseUrl: string; accountId: number; apiToken: string },
+    contactId: number,
+    currentAttributes: UnknownRecord,
+    productValue: string | null,
+): Promise<{ written: boolean; warning?: string }> => {
+    const patch = relatedProductAttributePatch(currentAttributes, productValue);
+    if (!patch) return { written: false };
+    try {
+        const response = await fetch(`${access.baseUrl}/api/v1/accounts/${access.accountId}/contacts/${contactId}`, {
+            method: "PUT",
+            headers: { api_access_token: access.apiToken, "Content-Type": "application/json" },
+            body: JSON.stringify({ custom_attributes: { ...currentAttributes, ...patch } }),
+            signal: AbortSignal.timeout(10000),
+        });
+        if (!response.ok) return { written: false, warning: `Chatwoot rechazó producto_relacionado (HTTP ${response.status})` };
+        return { written: true };
+    } catch (error) {
+        return { written: false, warning: error instanceof Error ? error.message : String(error) };
+    }
+};
+
 export interface SyncLeadAssignmentInput {
     supabase: Client;
     organizationId: string;
     conversationId: string;
-    /** Etiquetas que tiene la conversación DESPUÉS del cambio. */
-    nextLabels: string[];
     /** Atributos del contacto, de donde sale `producto`. */
     contactAttributes: UnknownRecord;
     /** Para reflejar el asesor en Chatwoot. Sin esto, solo se guarda en Postgres. */
@@ -142,29 +213,32 @@ export interface SyncLeadAssignmentResult {
 }
 
 /**
- * Sincroniza la asignación con el estado de las etiquetas.
+ * Qué le pasa a la asignación del lead cuando cambian sus etiquetas (una sola etiqueta, 2026-12-08,
+ * docs/operacion/BANDEJAS_Y_APROBACIONES.md). Solo CIERRA: nunca reparte por una etiqueta.
  *
- * Entra en la cola  -> asigna (o deja en la bandeja del admin si nadie cubre).
- * Sale de la cola   -> cierra la asignación, que es lo que libera el contador
- *                      de carga del asesor. Sin cerrar, alguien que ya resolvió
- *                      50 leads seguiría contando 50 y dejaría de recibir.
+ * - Entra a la Cola de Trabajo Diaria (`seguimiento_humano`): la Cola no tiene dueño; cualquiera la
+ *   toma o un administrador la asigna (lead-workflow-api). Antes repartía aquí.
+ * - El asistente reservó (`cita_agendada`): sale de «Leads por atender» a Citas Agendadas y libera al
+ *   asesor en el reparto.
+ * - Sale de la Cola: nada. Ese cambio lo hace lead-workflow-api al asignarla, y cerrar aquí borraría la
+ *   asignación que acaba de crear (antes cerraba).
+ *
+ * Las derivaciones del asistente reparten en qualification-handoff-dispatcher (`assignLeadOnHandoff`)
+ * y las acciones de una persona en lead-workflow-api.
  */
+export const assignmentEffectForLabels = (added: readonly unknown[]): "close" | null =>
+    added.some((label) => [HUMAN_QUEUE_LABEL, "cita_agendada"].includes(cleanText(label).toLowerCase())) ? "close" : null;
+
 export const syncLeadAssignment = async (
-    input: SyncLeadAssignmentInput,
+    input: Pick<SyncLeadAssignmentInput, "supabase" | "organizationId" | "conversationId"> & { addedLabels: readonly unknown[] },
 ): Promise<SyncLeadAssignmentResult> => {
-    const { supabase, organizationId, conversationId, nextLabels } = input;
-    const inQueue = nextLabels.some((label) => cleanText(label).toLowerCase() === HUMAN_QUEUE_LABEL);
-
-    if (!inQueue) {
-        const { data, error } = await supabase.rpc("close_lead_assignment", {
-            p_organization_id: organizationId,
-            p_conversation_id: conversationId,
-        });
-        if (error) return { action: "noop", warning: `No se pudo cerrar la asignación: ${error.message}` };
-        return { action: Number(data) > 0 ? "closed" : "noop" };
-    }
-
-    return assignLeadOnHandoff(input);
+    if (assignmentEffectForLabels(input.addedLabels) !== "close") return { action: "noop" };
+    const { data, error } = await input.supabase.rpc("close_lead_assignment", {
+        p_organization_id: input.organizationId,
+        p_conversation_id: input.conversationId,
+    });
+    if (error) return { action: "noop", warning: `No se pudo cerrar la asignación: ${error.message}` };
+    return { action: Number(data) > 0 ? "closed" : "noop" };
 };
 
 /**
@@ -183,7 +257,7 @@ export const syncLeadAssignment = async (
  * que llamarla por las dos vías sobre el mismo lead no reasigna ni mueve `assigned_at`.
  */
 export const assignLeadOnHandoff = async (
-    input: Omit<SyncLeadAssignmentInput, "nextLabels"> & {
+    input: SyncLeadAssignmentInput & {
         /** El proyecto de la solicitud. Sin él se usa el más antiguo del negocio, como Resolve Business. */
         projectId?: string | null;
     },
@@ -221,12 +295,21 @@ export const assignLeadOnHandoff = async (
         return { action: "unassigned", productValue };
     }
 
+    // Routing writes `assigned_by = 'auto'`, which does not say where it came from: it is an assistant handoff
+    // (advisor reminder, `_shared/assignment-origin.ts`). If it already had an owner and origin, it is left alone.
+    await markAssignmentOrigin(supabase, organizationId, conversationId, "assistant_handoff", {
+        onlyIfUnset: true,
+        assignedUserId,
+    });
+
     let warning: string | undefined;
     if (input.chatwoot) {
         try {
-            const { data: profile } = await supabase.from("user_profiles")
+            // `responsable` va con el grupo del asesor («Operador 1», decisión del dueño, 2026-12-23).
+            const group = (await memberGroupNames(supabase, organizationId)).get(assignedUserId);
+            const { data: profile } = group ? { data: null } : await supabase.from("user_profiles")
                 .select("display_name, email").eq("id", assignedUserId).maybeSingle();
-            const displayName = cleanText(profile?.display_name) || cleanText(profile?.email) || "Asesor";
+            const displayName = group || cleanText(profile?.display_name) || cleanText(profile?.email) || "Asesor";
             await reflectAdvisorInChatwoot(
                 input.chatwoot.baseUrl,
                 input.chatwoot.accountId,

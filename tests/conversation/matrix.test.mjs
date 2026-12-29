@@ -261,7 +261,10 @@ for (const flow of FLOWS) {
                         const after = await conversation.send(message);
                         const expected = verdict(MAP[stage][kind], message);
                         const where = `${stage} × ${kind}: «${message}»`;
-                        if (expected.action) assert.equal(after.action, expected.action, where);
+                        // Con sedes en las preguntas, dónde están y a qué hora atienden se responde sin modelo.
+                        const knownBranches = expected.action === 'answer_catalog' && after.action === 'location_info'
+                            && fixture.tree.questions.some((question) => question.options.some((option) => option.location));
+                        if (expected.action && !knownBranches) assert.equal(after.action, expected.action, where);
                         if (expected.stays) assert.equal(snapshot(conversation), before, `${where} no debe cambiar nada`);
                         if (expected.messageKind) assert.equal(after.messageKind, expected.messageKind, where);
                         if (expected.noted) assert.equal(after.noted, true, where);

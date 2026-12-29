@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Versión** | 1.4 |
-| **Fecha** | 2026-11-06 |
+| **Versión** | 1.5 |
+| **Fecha** | 2026-12-21 (1.5: sedes, horario de la sede y SQL calificado) |
 | **Alcance** | Motor de calificación, política de turnos y nodos de n8n de citas y reuniones |
 | **Dónde corre** | `npm run test:conversation`, dentro de `npm run check`. Sin modelo, sin base de datos y sin costo |
 
@@ -24,7 +24,7 @@ n8n es un flujo compartido: cada parche llega a todos los negocios al instante. 
 `tests/conversation/` corre el código real (`qualifying-runtime`, `qualification-turn-policy`, `qualification-intent` y los nodos `QUALIFICATION_RUNTIME_ADVANCE` y `QUALIFICATION_DIRECT_REPLY` de los dos flujos) contra:
 
 - **Árboles reales:** `fixtures/real/`, lo publicado por cada negocio.
-- **Arquetipos que hoy nadie usa:** `fixtures/synthetic/` (varias opciones, raíz abierta, sin camino a agenda), para no descubrirlos con un cliente.
+- **Arquetipos que hoy nadie usa:** `fixtures/synthetic/` (varias opciones, raíz abierta, sin camino a agenda, ciudad → sede, sede → otra pregunta → cita), para no descubrirlos con un cliente.
 
 | Archivo | Qué contiene |
 |---|---|
@@ -65,6 +65,10 @@ n8n es un flujo compartido: cada parche llega a todos los negocios al instante. 
 28. El emoji del turno nunca queda sobre una opción; si la burbuja solo tiene opciones, no se agrega (`tests/features/emojiAndCachePolicy.test.mjs`, con el literal de PRODESEG).
 29. Si el modelo adelanta una pregunta con opciones o ejemplos, se van con ella; una respuesta real después de la pregunta se conserva (misma prueba y `conversationIdentityLabels.test.mjs`).
 30. En reuniones, la regla interna de agenda no llega al modelo como un dato de la empresa, y la plataforma sale del calendario: ninguna si no hay uno conectado (misma prueba). Lo que redacta el modelo se comprueba aparte, con `scripts/qa/model-rules-check.mjs`.
+31. Ninguna salida «sin respuesta clara» produce un SQL calificado, aunque el cliente dé sus datos, y ninguna solicitud produce dos. La regla es la misma en TypeScript y en Postgres (`tests/features/qualificationSqlV3.test.mjs`, caso por caso).
+32. La sede de la cita es la que el cliente eligió en las preguntas, no la que escriba el modelo, y una hora fuera de su horario ni se confirma ni se guarda (`tests/features/branchHoursN8n.test.mjs`, con el código real de los nodos).
+33. Una pregunta por las sedes se responde solo con las que el negocio configuró; un lugar que no está en ellas no se contesta sin modelo (`tests/features/branchQuestions.test.mjs`).
+34. En reuniones, correo y ciudad no frenan el paso al equipo y siguen siendo obligatorios hacia la reunión.
 
 ## Cómo se usa
 
@@ -89,7 +93,7 @@ Si la configuración nueva rompe una regla, es información valiosa: el negocio 
 
 ## Qué no cubre
 
-El simulador guarda en memoria los datos adelantados y `book()` da por hecha una reserva, pero no simula la captura temprana del nombre ni la lectura real de los datos, que dependen de la base y del modelo. Tampoco juzga lo que redacta el modelo, solo lo que decide el código. Para eso sigue la QA en vivo ([arnés por el widget](./BATERIA_CONVERSACIONAL.md#arnés-por-el-widget-de-chatwoot-2026-10-28)), que cuesta dinero y exige aprobación. El 5-nov encontró cinco fallos con todo esto en verde ([reporte](./REPORTE_QA_MAPA_CONVERSACION_2026-11-05.md)).
+El simulador guarda en memoria los datos adelantados, `book()` da por hecha una reserva y `travelTo()` y `resolveByTeam()` cierran un caso, pero no simula la captura temprana del nombre ni la lectura real de los datos, que dependen de la base y del modelo. Tampoco juzga lo que redacta el modelo, solo lo que decide el código. Para eso sigue la QA en vivo ([arnés por el widget](./BATERIA_CONVERSACIONAL.md#arnés-por-el-widget-de-chatwoot-2026-10-28)), que cuesta dinero y exige aprobación. El 5-nov encontró cinco fallos con todo esto en verde ([reporte](./REPORTE_QA_MAPA_CONVERSACION_2026-11-05.md)).
 
 `send()` en `simulator.mjs` sigue el orden de la acción `advance` de `qualification-runtime-api`, pero es una copia. Si cambias ese orden, cámbialo en los dos lados: las decisiones viven en módulos compartidos justo para que esa copia sea mínima.
 

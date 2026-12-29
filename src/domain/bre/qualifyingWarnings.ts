@@ -19,7 +19,6 @@ import {
     type QualifyingQuestion,
     type QualifyingTree,
 } from "./qualifyingTree";
-import { canReachBooking } from "./qualifyingRuntime";
 import { hasLeadFieldCondition, leadFieldGeneralScope, leadFieldStorageKey, type LeadFieldCondition } from "./leadFieldConditions";
 import { collectsDataBeforeHandoff, listQualifyingExits, teamFieldKeysInUse, teamFieldsForExit, type FlowLeadField } from "./qualifyingFlow";
 
@@ -35,6 +34,35 @@ export interface QualifyingWarning {
     questionKey?: string;
     message: string;
 }
+
+/** Aviso (no bloquea) cuando un recorrido ya va por la 4.ª pregunta seguida. Es el mismo para todos los negocios. */
+export const DEEP_QUESTION_WARNING_MESSAGE = "Tu recorrido ya va por la 4.ª pregunta seguida. Con cada pregunta extra, más clientes dejan de responder antes de agendar o de hablar con tu equipo. Deja solo las que cambian el camino. Los demás detalles pídelos en «Datos del lead» o déjalos para tu asesor.";
+
+/** Desde esta pregunta seguida el recorrido se considera largo. */
+export const DEEP_QUESTION_LEVEL = 4;
+
+/**
+ * La primera pregunta (en el orden P1..Pn) que algún recorrido alcanza como 4.ª o más, o null. Cuenta la
+ * profundidad del camino MÁS LARGO hasta cada pregunta: basta un camino de cuatro para que ese cliente ya haya
+ * respondido tres antes.
+ */
+export const firstDeepQuestion = (questions: QualifyingQuestion[]): QualifyingQuestion | null => {
+    const byKey = new Map(questions.map((question) => [question.nodeKey, question]));
+    const root = questions.find((question) => question.isRoot);
+    if (!root) return null;
+    const longest = new Map<string, number>();
+    const walk = (key: string, depth: number, path: Set<string>) => {
+        if (path.has(key)) return;
+        const question = byKey.get(key);
+        if (!question) return;
+        longest.set(key, Math.max(longest.get(key) ?? 0, depth));
+        const next = new Set(path);
+        next.add(key);
+        for (const successor of successorsOf(question)) walk(successor, depth + 1, next);
+    };
+    walk(root.nodeKey, 1, new Set());
+    return orderQualifyingQuestions(questions).find((question) => (longest.get(question.nodeKey) ?? 0) >= DEEP_QUESTION_LEVEL) ?? null;
+};
 
 const successorsOf = (question: QualifyingQuestion): string[] => {
     if (question.answerKind === "free_text") {
@@ -116,16 +144,13 @@ export const collectQualifyingWarnings = (
         message: `Una ruta puede exigir ${depth} preguntas. Revisa si cada una cambia una decisión comercial; las rutas largas suelen aumentar abandonos.`,
     });
 
-    // Quien llega aquí nunca podrá agendar con el asistente, responda lo que responda.
-    for (const question of questions) {
-        if (numbering[question.nodeKey]?.reachable && !canReachBooking(tree, question.nodeKey)) {
-            warnings.push({
-                id: `no-booking-path:${question.nodeKey}`,
-                questionKey: question.nodeKey,
-                message: `${questionLabel(question, numbering)} no lleva a agendar con ninguna respuesta: quien llegue ahí siempre pasa a una persona de tu equipo y el asistente no podrá agendarle.`,
-            });
-        }
-    }
+    // Un solo aviso por árbol, en la primera pregunta de nivel 4.
+    const deep = firstDeepQuestion(questions);
+    if (deep) warnings.push({ id: "deep-question", questionKey: deep.nodeKey, message: DEEP_QUESTION_WARNING_MESSAGE });
+
+    // NO se avisa (decisión del dueño, 2026-12-22) de una pregunta que no lleva a agendar, de una opción que pasa al
+    // equipo sin pedir datos ni de una opción sin datos propios cuando otras los piden: son flujos válidos (termina en
+    // cita o pasa a un asesor) y el aviso solo confundía. Se avisa de contradicciones y de datos que se pierden.
 
     // Pregunta abierta sin dónde guardar la respuesta: se pregunta y se descarta.
     for (const question of questions) {
@@ -136,36 +161,6 @@ export const collectQualifyingWarnings = (
                 message: `${questionLabel(question, numbering)} es de texto libre pero no tiene dónde guardar la respuesta — el asistente la pregunta y la respuesta se pierde.`,
             });
         }
-    }
-
-    // Derivar sin pedir datos: el equipo recibe solo lo que el cliente haya escrito (2026-11-05). Desde el
-    // 2026-11-18 cada opción puede pedirlos antes («Pedir datos antes de pasar al equipo»).
-    for (const question of questions) {
-        const handedOff = question.options
-            .filter((option) => option.outcome === "handoff" && option.collectDataBeforeHandoff !== true)
-            .map((option) => `"${option.label}"`);
-        if (handedOff.length && numbering[question.nodeKey]?.reachable) {
-            warnings.push({
-                id: `handoff-without-data:${question.nodeKey}`,
-                questionKey: question.nodeKey,
-                message: `En ${questionLabel(question, numbering)}, ${handedOff.join(", ")} pasa${handedOff.length > 1 ? "n" : ""} a una persona sin pedir datos: tu equipo solo tendrá lo que el cliente haya escrito en el chat. Si quieres sus datos, marca «Pedir datos antes de pasar al equipo».`,
-            });
-        }
-    }
-
-    // Una opción sin datos propios cuando las demás los tienen suele ser un olvido, y llega sin lo necesario para cotizar.
-    const asksRouteData = (questionKey: string, optionKey: string) => leadFields.some((field) => field.enabled !== false
-        && (field.conditionExitRefs ?? []).some((ref) => ref.questionKey === questionKey && ref.exit === "option" && ref.optionKey === optionKey));
-    for (const question of questions) {
-        const booking = question.options.filter((option) => option.outcome === "qualify");
-        const withData = booking.filter((option) => asksRouteData(question.nodeKey, option.optionKey));
-        if (!withData.length || withData.length === booking.length) continue;
-        const without = booking.filter((option) => !withData.includes(option)).map((option) => `"${option.label}"`);
-        warnings.push({
-            id: `option-without-route-data:${question.nodeKey}`,
-            questionKey: question.nodeKey,
-            message: `En ${questionLabel(question, numbering)}, ${without.join(", ")} no pide${without.length > 1 ? "n" : ""} datos propios y otras opciones sí. Revisa si tu equipo necesita algo más para atender ese caso.`,
-        });
     }
 
     // «Pedir datos antes de pasar al equipo» (2026-11-19): cada salida que pasa al equipo elige sus datos, así

@@ -1,8 +1,8 @@
 # Borrado integral de contactos
 
-**Versión:** 1.3
+**Versión:** 1.6
 
-**Fecha:** 2026-12-23
+**Fecha:** 2026-12-25
 
 **Superficie:** `Entrar como administrador > Herramientas de Simplia > Borrado de contactos`, y para un negocio
 entero `scripts/ops/purge-all-contacts.mjs` (§10)
@@ -13,6 +13,9 @@ entero `scripts/ops/purge-all-contacts.mjs` (§10)
 |---|---|---|
 | 1.2 | 2026-10-23 | Borrado directo después del MFA, sin segunda aprobación. |
 | 1.3 | 2026-12-23 | Cubre las tablas nuevas, las ventas manuales y los webhooks crudos del contacto; una sola lista de borrado (`purge_lead_rows`); restos de conversaciones ya borradas (`purge_orphan_lead_data`); prueba de cobertura; borrar todos los contactos de un negocio. |
+| 1.4 | 2026-12-24 | Las conversaciones de restos dejan marca contra la reinserción (fila centinela del contacto 0). |
+| 1.5 | 2026-12-24 | Los recordatorios al asesor (`lead_attend_reminders`, en pruebas) caen en cascada con su asignación. |
+| 1.6 | 2026-12-25 | También cae en cascada `lead_attend_reminder_checks`, la próxima revisión de cada asignación (en pruebas). |
 
 ## 1. Objetivo
 
@@ -67,14 +70,15 @@ manual no se podía borrar desde la app.
 ## 4. Alcance técnico
 
 La lista de lo que se borra vive en **una sola función**, `public.purge_lead_rows(organización, conversaciones,
-contactos)` (migración `20261223180000`), que no se puede llamar desde fuera (ni siquiera con `service_role`). La
+contactos)` (las de venta manual no se marcan, por la misma razón que su contacto:
+la app reutiliza ese ID al registrar la misma venta) (migración `20261223180000`), que no se puede llamar desde fuera (ni siquiera con `service_role`). La
 llaman `purge_contact_data` (un contacto) y `purge_orphan_lead_data` (restos, §10). Elimina o desvincula:
 
 - contacto, conversaciones y mensajes sincronizados de Chatwoot (los mensajes, etiquetas, historial de atributos y
   `contact_inboxes_v2` caen en cascada);
 - memoria del bot en `public.n8n_*` y su archivo histórico operativo en `cw`;
-- citas, seguimientos, respuestas de calificación, clasificaciones, asignaciones
-  y eventos de estado;
+- citas, seguimientos, respuestas de calificación, clasificaciones, asignaciones (sus recordatorios al asesor,
+  `lead_attend_reminders` y `lead_attend_reminder_checks`, caen en cascada; en pruebas, pendiente de «a producción») y eventos de estado;
 - solicitudes de calificación, handoffs, alertas y archivos privados asociados;
 - entregas al asistente (`bot_event_deliveries`), respuestas humanas (`lead_human_replies`), salidas de «Leads por
   atender» (`lead_attend_outcomes`), avisos al equipo (`lead_team_notices`), incidentes del asistente
@@ -229,7 +233,10 @@ a reinsertarlos.
 alcanza (solicitudes de calificación, entregas al asistente, memoria). El script los busca, **confirma cada uno con un
 `GET` a Chatwoot que responda 404** y los borra con `public.purge_orphan_lead_data`. Esa función se niega si alguno
 sigue en la copia local o tiene cobros finalizados (por conversación **o** por `contact_id`), y deja tombstone por cada
-contacto positivo.
+contacto positivo. Las conversaciones de restos de Chatwoot (ID positivo) van a una **fila centinela del contacto 0** (ningún contacto real
+tiene ese ID), que `cw.block_purged_contact_reingest` ya lee por `chatwoot_conversation_ids`: un resto de solo
+conversación no tiene contacto conocido, y sin esa marca un webhook o un sync atrasado lo reinsertaría (migración
+`20261224120000`, en pruebas; sube con «a producción»).
 
 **Paginación de Chatwoot.** Se recorren todas las páginas hasta una vacía (o hasta que Chatwoot repite la misma). No se
 corta porque una página no traiga IDs nuevos: en conversaciones el ID que se junta es el del remitente, y una página

@@ -628,11 +628,11 @@
       ],
       "cta": {
         "label": "Ir a Facturación",
-        "url": "/ajustes/facturacion"
+        "url": "/ajustes/facturacion?modulo=pagos"
       },
       "attachments": [],
       "links": [
-        "/ajustes/facturacion"
+        "/ajustes/facturacion?modulo=pagos"
       ],
       "retries": "Outbox persistente; reintento con backoff y máximo configurado",
       "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
@@ -676,11 +676,11 @@
       ],
       "cta": {
         "label": "Ir a Facturación",
-        "url": "/ajustes/facturacion"
+        "url": "/ajustes/facturacion?modulo=pagos"
       },
       "attachments": [],
       "links": [
-        "/ajustes/facturacion"
+        "/ajustes/facturacion?modulo=pagos"
       ],
       "retries": "Outbox persistente; reintento con backoff y máximo configurado",
       "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
@@ -724,11 +724,11 @@
       ],
       "cta": {
         "label": "Ir a Facturación",
-        "url": "/ajustes/facturacion"
+        "url": "/ajustes/facturacion?modulo=pagos"
       },
       "attachments": [],
       "links": [
-        "/ajustes/facturacion"
+        "/ajustes/facturacion?modulo=pagos"
       ],
       "retries": "Outbox persistente; reintento con backoff y máximo configurado",
       "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
@@ -772,11 +772,11 @@
       ],
       "cta": {
         "label": "Ir a Facturación",
-        "url": "/ajustes/facturacion"
+        "url": "/ajustes/facturacion?modulo=pagos"
       },
       "attachments": [],
       "links": [
-        "/ajustes/facturacion"
+        "/ajustes/facturacion?modulo=pagos"
       ],
       "retries": "Outbox persistente; reintento con backoff y máximo configurado",
       "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
@@ -820,11 +820,11 @@
       ],
       "cta": {
         "label": "Ir a Facturación",
-        "url": "/ajustes/facturacion"
+        "url": "/ajustes/facturacion?modulo=pagos"
       },
       "attachments": [],
       "links": [
-        "/ajustes/facturacion"
+        "/ajustes/facturacion?modulo=pagos"
       ],
       "retries": "Outbox persistente; reintento con backoff y máximo configurado",
       "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
@@ -868,11 +868,11 @@
       ],
       "cta": {
         "label": "Ir a Facturación",
-        "url": "/ajustes/facturacion"
+        "url": "/ajustes/facturacion?modulo=pagos"
       },
       "attachments": [],
       "links": [
-        "/ajustes/facturacion"
+        "/ajustes/facturacion?modulo=pagos"
       ],
       "retries": "Outbox persistente; reintento con backoff y máximo configurado",
       "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
@@ -916,11 +916,11 @@
       ],
       "cta": {
         "label": "Ir a Facturación",
-        "url": "/ajustes/facturacion"
+        "url": "/ajustes/facturacion?modulo=pagos"
       },
       "attachments": [],
       "links": [
-        "/ajustes/facturacion"
+        "/ajustes/facturacion?modulo=pagos"
       ],
       "retries": "Outbox persistente; reintento con backoff y máximo configurado",
       "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
@@ -964,11 +964,11 @@
       ],
       "cta": {
         "label": "Ir a Facturación",
-        "url": "/ajustes/facturacion"
+        "url": "/ajustes/facturacion?modulo=pagos"
       },
       "attachments": [],
       "links": [
-        "/ajustes/facturacion"
+        "/ajustes/facturacion?modulo=pagos"
       ],
       "retries": "Outbox persistente; reintento con backoff y máximo configurado",
       "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
@@ -1008,11 +1008,11 @@
       ],
       "cta": {
         "label": "Ir a Facturación",
-        "url": "/ajustes/facturacion"
+        "url": "/ajustes/facturacion?modulo=pagos"
       },
       "attachments": [],
       "links": [
-        "/ajustes/facturacion"
+        "/ajustes/facturacion?modulo=pagos"
       ],
       "retries": "Outbox persistente; reintento con backoff y máximo configurado",
       "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
@@ -1052,11 +1052,11 @@
       ],
       "cta": {
         "label": "Ir a Facturación",
-        "url": "/ajustes/facturacion"
+        "url": "/ajustes/facturacion?modulo=pagos"
       },
       "attachments": [],
       "links": [
-        "/ajustes/facturacion"
+        "/ajustes/facturacion?modulo=pagos"
       ],
       "retries": "Outbox persistente; reintento con backoff y máximo configurado",
       "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
@@ -1096,11 +1096,11 @@
       ],
       "cta": {
         "label": "Ir a Facturación",
-        "url": "/ajustes/facturacion"
+        "url": "/ajustes/facturacion?modulo=pagos"
       },
       "attachments": [],
       "links": [
-        "/ajustes/facturacion"
+        "/ajustes/facturacion?modulo=pagos"
       ],
       "retries": "Outbox persistente; reintento con backoff y máximo configurado",
       "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
@@ -1140,11 +1140,11 @@
       ],
       "cta": {
         "label": "Ir a Facturación",
-        "url": "/ajustes/facturacion"
+        "url": "/ajustes/facturacion?modulo=pagos"
       },
       "attachments": [],
       "links": [
-        "/ajustes/facturacion"
+        "/ajustes/facturacion?modulo=pagos"
       ],
       "retries": "Outbox persistente; reintento con backoff y máximo configurado",
       "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
@@ -1184,11 +1184,11 @@
       ],
       "cta": {
         "label": "Ir a Facturación",
-        "url": "/ajustes/facturacion"
+        "url": "/ajustes/facturacion?modulo=pagos"
       },
       "attachments": [],
       "links": [
-        "/ajustes/facturacion"
+        "/ajustes/facturacion?modulo=pagos"
       ],
       "retries": "Outbox persistente; reintento con backoff y máximo configurado",
       "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
@@ -1228,11 +1228,11 @@
       ],
       "cta": {
         "label": "Ver comprobante",
-        "url": "/ajustes/facturacion"
+        "url": "/ajustes/facturacion?modulo=facturas"
       },
       "attachments": [],
       "links": [
-        "/ajustes/facturacion"
+        "/ajustes/facturacion?modulo=facturas"
       ],
       "retries": "Outbox persistente; reintento con backoff y máximo configurado",
       "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
@@ -1271,12 +1271,12 @@
         "bankAccount/openPeriods"
       ],
       "cta": {
-        "label": "Ir a Facturación",
-        "url": "/ajustes/facturacion"
+        "label": "Pagar en Facturación",
+        "url": "/ajustes/facturacion?modulo=pagos"
       },
       "attachments": [],
       "links": [
-        "/ajustes/facturacion"
+        "/ajustes/facturacion?modulo=pagos"
       ],
       "retries": "Outbox persistente; reintento con backoff y máximo configurado",
       "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
@@ -1316,11 +1316,11 @@
       ],
       "cta": {
         "label": "Ir a Facturación",
-        "url": "/ajustes/facturacion"
+        "url": "/ajustes/facturacion?modulo=plan"
       },
       "attachments": [],
       "links": [
-        "/ajustes/facturacion"
+        "/ajustes/facturacion?modulo=plan"
       ],
       "retries": "Outbox persistente; reintento con backoff y máximo configurado",
       "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
@@ -1360,11 +1360,11 @@
       ],
       "cta": {
         "label": "Ir a Facturación",
-        "url": "/ajustes/facturacion"
+        "url": "/ajustes/facturacion?modulo=plan"
       },
       "attachments": [],
       "links": [
-        "/ajustes/facturacion"
+        "/ajustes/facturacion?modulo=plan"
       ],
       "retries": "Outbox persistente; reintento con backoff y máximo configurado",
       "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
@@ -1404,11 +1404,11 @@
       ],
       "cta": {
         "label": "Ir a Facturación",
-        "url": "/ajustes/facturacion"
+        "url": "/ajustes/facturacion?modulo=plan"
       },
       "attachments": [],
       "links": [
-        "/ajustes/facturacion"
+        "/ajustes/facturacion?modulo=plan"
       ],
       "retries": "Outbox persistente; reintento con backoff y máximo configurado",
       "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
@@ -1448,11 +1448,11 @@
       ],
       "cta": {
         "label": "Ir a Facturación",
-        "url": "/ajustes/facturacion"
+        "url": "/ajustes/facturacion?modulo=plan"
       },
       "attachments": [],
       "links": [
-        "/ajustes/facturacion"
+        "/ajustes/facturacion?modulo=plan"
       ],
       "retries": "Outbox persistente; reintento con backoff y máximo configurado",
       "idempotency": "billing_notification_deliveries.idempotency_key y evento único por período/destinatario",
@@ -2153,9 +2153,9 @@
       "id": "PAY-INITIAL-INTERNAL-REVIEW",
       "family": "payments",
       "process": "Pago inicial",
-      "moment": "Al recibir un comprobante inicial",
-      "trigger": "payments-onboarding-api · submit_payment_proof",
-      "reason": "El negocio envió un comprobante. Revisa la referencia y el monto esperado en el portal interno.",
+      "moment": "Al recibir un comprobante inicial, o cuando una tarjeta del primer pago necesita a Simplia (en verificación, monto distinto, posible pago doble, checkout cerrado, sin respuesta de PayPhone, rechazada después de verificar o aviso tardío)",
+      "trigger": "payments-onboarding-api · submit_payment_proof / settleCheckoutCardPayment (cardAlert)",
+      "reason": "El negocio envió un comprobante. Revisa la referencia y el monto esperado en el portal interno.\n\nLos avisos de una tarjeta del primer pago usan esta plantilla con el asunto «[SimpliaLeads][Pago con tarjeta][…]» y dicen qué hacer en /admin → Pagos.",
       "audience": "internal",
       "recipient": "Correo interno admin_notification_email",
       "fallback": "Sin envío si no existe configuración",
@@ -2165,7 +2165,7 @@
       "subject": "[SimpliaLeads][Pagos][Revisión pendiente] {{businessName}}",
       "preheader": "Nuevo comprobante por revisar",
       "title": "Nuevo comprobante por revisar",
-      "body": "El negocio envió un comprobante. Revisa la referencia y el monto esperado en el portal interno.",
+      "body": "El negocio envió un comprobante. Revisa la referencia y el monto esperado en el portal interno.\n\nLos avisos de una tarjeta del primer pago usan esta plantilla con el asunto «[SimpliaLeads][Pago con tarjeta][…]» y dicen qué hacer en /admin → Pagos.",
       "variables": [
         "businessName/organizationName",
         "token",
@@ -2239,9 +2239,9 @@
       "id": "PAY-INITIAL-REJECTED",
       "family": "payments",
       "process": "Pago inicial",
-      "moment": "Al rechazar el comprobante",
+      "moment": "Al rechazar el comprobante o un pago con tarjeta en verificación",
       "trigger": "payments-onboarding-api · reviewPayment(rejected)",
-      "reason": "Revisamos el comprobante. Corrige la observación visible y vuelve a cargar la información solicitada.",
+      "reason": "Revisamos el comprobante. Corrige la observación visible y vuelve a cargar la información solicitada.\n\nSi era un pago con tarjeta, el asunto y el título dicen «No pudimos aprobar tu pago con tarjeta»: no hay comprobante que corregir, así que puede volver a pagar con tarjeta o por transferencia.",
       "audience": "customer",
       "recipient": "Correo administrativo y correo de facturación del checkout",
       "fallback": "Se deduplican ambos correos",
@@ -2251,7 +2251,7 @@
       "subject": "No pudimos validar tu comprobante",
       "preheader": "No pudimos validar tu comprobante",
       "title": "No pudimos validar tu comprobante",
-      "body": "Revisamos el comprobante. Corrige la observación visible y vuelve a cargar la información solicitada.",
+      "body": "Revisamos el comprobante. Corrige la observación visible y vuelve a cargar la información solicitada.\n\nSi era un pago con tarjeta, el asunto y el título dicen «No pudimos aprobar tu pago con tarjeta»: no hay comprobante que corregir, así que puede volver a pagar con tarjeta o por transferencia.",
       "variables": [
         "businessName/organizationName",
         "token",

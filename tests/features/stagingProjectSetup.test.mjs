@@ -390,13 +390,20 @@ test("Management API: a producción solo GET; toda escritura al ref de pruebas",
         const body = url.endsWith("/secrets")
             ? [{ name: "OPENAI_API_KEY", value: "resumen-que-nunca-sale" }]
             : url.endsWith("/functions") ? [{ slug: "x", verify_jwt: true }]
-                : url.endsWith("/postgrest") ? { db_schema: "public,cw", max_rows: 1000, jwt_secret: "JWT-QUE-NUNCA-SALE" } : {};
+                : url.endsWith("/postgrest") ? { db_schema: "public,cw", max_rows: 1000, jwt_secret: "JWT-QUE-NUNCA-SALE" }
+                    : url.endsWith("/database/migrations") ? [{ version: "20261216100000", name: "x", statements: ["SQL-QUE-NUNCA-SALE"] }]
+                        : url.endsWith("/database/backups")
+                            ? { pitr_enabled: false, backups: [{ inserted_at: "2026-12-27T05:11:00Z", status: "COMPLETED", id: 7 }] }
+                            : {};
         return new Response(JSON.stringify(body), { status: 200 });
     };
     const client = createManagementClient({ token: "sbp_falso", stagingRef: STAGING_REF, productionRef: PRODUCTION_REF, fetchImpl });
-    assert.deepEqual(Object.keys(client.production).sort(), ["auth", "functions", "postgrest", "secretNames"], "producción no sabe escribir");
+    assert.deepEqual(Object.keys(client.production).sort(), ["auth", "backups", "functions", "migrations", "postgrest", "secretNames"], "producción no sabe escribir");
     await client.production.functions();
     await client.production.auth();
+    // scripts/publicar.mjs: las versiones aplicadas y los respaldos, solo con los campos que usa.
+    assert.deepEqual(await client.production.migrations(), ["20261216100000"]);
+    assert.deepEqual(await client.production.backups(), { pitrEnabled: false, backups: [{ insertedAt: "2026-12-27T05:11:00Z", status: "COMPLETED" }] });
     assert.deepEqual([...await client.production.secretNames()], ["OPENAI_API_KEY"]);
     // /postgrest trae jwt_secret: el cliente devuelve solo la lista blanca, también al escribir.
     assert.deepEqual(await client.production.postgrest(), { db_schema: "public,cw", max_rows: 1000 });

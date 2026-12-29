@@ -1,8 +1,8 @@
 # Confiabilidad operativa — dead man's switch de cron y expiración de aprobaciones
 
-**Versión:** 2.0
-**Fecha:** 2026-08-31 / 2026-09-01 / 2026-09-14 / 2026-09-30 / 2026-11-09 / 2026-12-09
-**Estado:** Desplegado en producción y verificado en vivo. **27 de 27 `cron.job` cubiertos** (26 vía `cron_job_heartbeats`, y `cron-heartbeat-monitor` vía healthchecks.io). `cronHeartbeatCoverage` falla si un cron nuevo no deja latido. Incidente de "thundering herd" del 2026-09-10/14 cerrado — ver §10. Retención de logs y alerta de capacidad de la base — ver §11.
+**Versión:** 2.1
+**Fecha:** 2026-08-31 / 2026-09-01 / 2026-09-14 / 2026-09-30 / 2026-11-09 / 2026-12-09 / 2026-12-24
+**Estado:** Desplegado en producción y verificado en vivo. **27 de 27 `cron.job` cubiertos** (26 vía `cron_job_heartbeats`, y `cron-heartbeat-monitor` vía healthchecks.io). En pruebas, **pendiente de «a producción»**, se suma el 28.º, `lead-attend-reminder-sweep` (con latido): al subir quedan 28 de 28, 27 con latido. `cronHeartbeatCoverage` falla si un cron nuevo no deja latido. Incidente de "thundering herd" del 2026-09-10/14 cerrado — ver §10. Retención de logs y alerta de capacidad de la base — ver §11.
 
 ## Control de documento
 
@@ -18,6 +18,7 @@
 | 1.7 | 2026-09-30 | Conteo corregido contra `cron.job` en vivo: después del 14-sep se sumaron `bre-scrape-stall-sweep` (2026-09-16) y `partner-rewards-second-period-scan` (2026-09-15), ambos con latido desde su creación, y hoy `log-retention-sweep`. Total: 22. Alerta de capacidad de la base agregada a `cron-heartbeat-monitor`. Hallazgo: los jobs SQL que relanzan el error en su manejador de fallo nunca llegan a guardar su latido de fallo. Ver §11. |
 | 1.8 | 2026-11-09 | `partner-rewards-second-period-scan` renombrado a `partner-rewards-third-period-scan` (migración `20261109150000_partner_referrals_third_period.sql` desagenda la fila vieja con `cron.unschedule` y agenda la nueva en el mismo despliegue, regla de esta misma guía) — el hito de recompensa de partner pasó del 2º al 3er mes pagado, alineado a la permanencia mínima de 3 meses que ahora rige todos los planes (ver `docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md` §9). El latido viejo se borró después, con `20261115120000_drop_orphan_partner_heartbeat.sql`. |
 | 1.9 | 2026-11-15 | **El monitor revisa todas las filas de `cron_job_heartbeats`, no solo las de jobs presentes en `cron.job`.** Dejar el latido viejo de `partner-rewards-second-period-scan` disparó un aviso diario «sin heartbeat exitoso». Se borró con `20261115120000_drop_orphan_partner_heartbeat.sql`. No se cambia el monitor: un job borrado por error debe seguir avisando. **Al renombrar o retirar un job, borra su fila de latido en la misma migración.** |
+| 2.1 | 2026-12-24 | Job nuevo `lead-attend-reminder-sweep` (`11-59/15`, residuo 1 mod 5. Ya no queda residuo libre de jobs HTTP de 5 min: 0 `marketing-campaign-sender`, 1 `provider-status-chatwoot`, 2 `reconcile-chatwoot-inventory`, 3 `send-scheduled-reports`, 4 `campaign-dispatch-worker`. Comparte minuto solo con `provider-status-chatwoot`, una sonda liviana; ningún otro de 15 min usa los minutos 11, 26, 41 y 56. **Nunca el residuo 2:** es el de `reconcile-chatwoot-inventory`, el más pesado, que tumbó el 100 % de las corridas de `support-sla-sweep` en el minuto 12, §10). Manda el recordatorio al asesor por leads sin responder y deja latido de 15 min desde su creación. Migración `20261225100000_recordatorio_asesor_leads_por_atender.sql`. **En pruebas, pendiente de «a producción»** (`TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md` §8). |
 | 2.0 | 2026-12-09 | §12: los latidos de `chatwoot-sync` ya no cuentan a los 5 Chatwoot de prueba, que van al final de la fila con sonda y límites propios (en producción desde el 2026-12-13; `ENTORNO_DE_PRUEBAS.md` §10). |
 | 1.9 | 2026-11-09 | Job nuevo `campaign-dispatch-worker` (`4-59/5`, residuo 4 mod 5: el único libre de jobs HTTP de 5 min; comparte minuto con jobs de 15/30 min, mismo trade-off de §10). Envía las campañas puntuales y deja latido de 5 min desde su creación (`_shared/cron-heartbeat.ts`). Migración `20261109190000_campaigns_window_and_templates.sql`. |
 
@@ -29,7 +30,7 @@ Pregunta original: "¿qué pasa si algo queda inactivo, se quedó en espera infi
 
 Cada job instrumentado registra un heartbeat real (éxito/fallo, con detalle) al terminar. Un cron nuevo, `cron-heartbeat-monitor` (cada 15 min), revisa cuáles llevan más de `expected_interval_minutes × 3` sin un heartbeat exitoso, o 3+ fallos consecutivos, y avisa por correo a los destinatarios técnicos de Simplia — reusando `n8n_alert_targets()`/`n8n_alert_recipients` (la lista ya existente de a quién avisar cuando algo de la plataforma se rompe).
 
-**26 de 27 `cron.job` reportan aquí.** Un job que también se llama de forma puntual (`deliveryId` en `bot-delivery-worker`, `requestId` en `qualification-handoff-dispatcher`, `organizationId` o `dryRun` en `meta-capi-sweeper`) solo deja latido en el barrido del cron. `qualification-handoff-notifications` registra fallo si ningún aviso salió y alguno falló. Desde el 2026-11-30 ese mismo job vacía también `public.lead_team_notices` (avisos al equipo sin derivación: asistente sin publicar, reserva no guardada, fallo del modelo), sin cron nuevo; el latido cuenta las dos bandejas, y una llamada puntual con `teamNoticeId` tampoco deja latido.
+**26 de 27 `cron.job` reportan aquí** (27 de 28 cuando suba `lead-attend-reminder-sweep`, hoy en pruebas). Un job que también se llama de forma puntual (`deliveryId` en `bot-delivery-worker`, `requestId` en `qualification-handoff-dispatcher`, `organizationId` o `dryRun` en `meta-capi-sweeper`) solo deja latido en el barrido del cron. `qualification-handoff-notifications` registra fallo si ningún aviso salió y alguno falló. Desde el 2026-11-30 ese mismo job vacía también `public.lead_team_notices` (avisos al equipo sin derivación: asistente sin publicar, reserva no guardada, fallo del modelo), sin cron nuevo; el latido cuenta las dos bandejas, y una llamada puntual con `teamNoticeId` tampoco deja latido.
 
 | Job | Patrón | Intervalo esperado |
 |---|---|---|
@@ -55,6 +56,7 @@ Cada job instrumentado registra un heartbeat real (éxito/fallo, con detalle) al
 | `bre-scrape-stall-sweep` | SQL puro (`expire_stale_bre_scrape_runs`) | 15 min |
 | `log-retention-sweep` | SQL puro (`run_log_retention`, §11) | 1440 min (diario) |
 | `campaign-dispatch-worker` | Edge Function (Deno, `4-59/5`) — campañas puntuales | 5 min |
+| `lead-attend-reminder-sweep` | Edge Function (Deno, `11-59/15`) — recordatorio al asesor; falla si falla algún recordatorio. **En pruebas, pendiente de «a producción»** | 15 min |
 
 Dos patrones de instrumentación quedan como referencia reutilizable: `_shared/cron-heartbeat.ts` (`recordCronHeartbeat()`) para Edge Functions Deno, y `perform public.record_cron_heartbeat(...)` directo dentro de una función PL/pgSQL cuando no hay Edge Function de por medio.
 

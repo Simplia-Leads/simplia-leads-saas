@@ -9,6 +9,9 @@
  * hubo cambio y es el texto que muestra la comparación de versiones. Ignora los `id`, que cambian en
  * cada guardado, y trata una clave ausente de una versión vieja igual que un valor vacío.
  *
+ * Las sedes de una respuesta (con su horario), el producto relacionado con cada salida al equipo y quién pasa a
+ * dónde tampoco están en el texto de las preguntas: viajan en la instantánea y las lee el motor (2026-12-20).
+ *
  * **Todo ajuste nuevo que solo lea el motor se agrega aquí.**
  */
 import type { QualifyingTree } from "./qualifying-tree.ts";
@@ -16,6 +19,7 @@ import { LEAD_MESSAGE_MAX_FIELDS, splitsLeadRequest } from "./lead-field-groupin
 import { contactOfferSettings } from "./contact-offer.ts";
 import { hasLeadFieldCondition, leadFieldGeneralScope, leadFieldStorageKey, type LeadFieldCondition } from "./lead-field-conditions.ts";
 import { normalizeHandoffFieldKeys } from "./qualifying-tree.ts";
+import { formatLocationForCustomer, isCompleteQualifyingLocation } from "./qualifying-locations.ts";
 
 /** No es un bloque de `bre.prompt_blocks`: solo existe en el diff de publicación. */
 export const RUNTIME_RULES_BLOCK_KEY = "runtime_rules";
@@ -54,9 +58,22 @@ export const describeRuntimeRules = (
             const where = `«${clean(option.label)}» (en «${clean(question.question)}»)`;
             const aliases = (Array.isArray(option.aliases) ? option.aliases : []).map(clean).filter(Boolean);
             if (aliases.length) lines.push(`${where} también se reconoce como: ${aliases.join(", ")}`);
+            // Una sede lleva todos sus datos en una línea: cualquier cambio de ubicación u horario cambia el resumen.
+            if (isCompleteQualifyingLocation(option.location)) {
+                lines.push(`${where} es una sede: ${clean(formatLocationForCustomer(option.location).replace(/\n/g, " | "))}`);
+            }
+            if (clean(option.relatedProductName)) {
+                lines.push(`${where} pasa al equipo relacionada con el producto «${clean(option.relatedProductName)}»`);
+            }
             if (option.outcome === "handoff" && option.collectDataBeforeHandoff === true) {
                 lines.push(handoffLine(where, option.handoffFieldKeys));
             }
+        }
+        if (clean(question.fallbackRelatedProductName)) {
+            lines.push(`Sin respuesta clara (en «${clean(question.question)}») pasa al equipo relacionada con el producto «${clean(question.fallbackRelatedProductName)}»`);
+        }
+        if (clean(question.completionRelatedProductName)) {
+            lines.push(`Su respuesta (en «${clean(question.question)}») pasa al equipo relacionada con el producto «${clean(question.completionRelatedProductName)}»`);
         }
         if (question.fallbackCollectDataBeforeHandoff === true) {
             lines.push(handoffLine(`Sin respuesta clara (en «${clean(question.question)}»)`, question.fallbackHandoffFieldKeys));

@@ -6,6 +6,7 @@ import type {
     HelpFaqItem,
     HelpVideo,
     MySupportTicket,
+    SqlObjection,
     SupportAdminWorkspace,
     SupportWorkspaceDateRange,
     SupportAttachment,
@@ -376,5 +377,32 @@ export const supportClient = {
     async openAttachment(attachmentId: string): Promise<string> {
         const result = await invoke<BaseResponse & { url: string }>({ action: 'admin_get_attachment_url', attachmentId });
         return result.url;
+    },
+
+    /** Objeciones de SQL sin responder (SL-LEGAL-002 §9). Se leen aparte del workspace: cambian por su cuenta. */
+    async listSqlObjections(): Promise<SqlObjection[]> {
+        const result = await invoke<BaseResponse & { items: unknown }>({ action: 'admin_list_sql_objections' });
+        const items: unknown[] = Array.isArray(result.items) ? result.items : [];
+        return items.map((item) => {
+            const row = record(item);
+            return {
+                id: text(row.id),
+                organizationId: text(row.organization_id),
+                organizationName: text(row.organization_name) || 'Negocio sin nombre',
+                qualifiedLeadId: number(row.qualified_lead_id, 0),
+                conversationId: number(row.chatwoot_conversation_id, 0),
+                leadName: nullableText(row.lead_name),
+                qualifiedAt: text(row.qualified_at),
+                ruleSource: text(row.rule_source),
+                reason: text(row.reason),
+                createdAt: text(row.created_at),
+                ticketNumber: nullableText(row.ticket_number),
+            };
+        });
+    },
+
+    /** Aceptar quita el SQL del cobro; no aceptar solo guarda el motivo. En los dos casos se cierra. */
+    async resolveSqlObjection(objectionId: string, accept: boolean, note: string): Promise<void> {
+        await invoke<BaseResponse>({ action: 'admin_resolve_sql_objection', objectionId, accept, note });
     },
 };

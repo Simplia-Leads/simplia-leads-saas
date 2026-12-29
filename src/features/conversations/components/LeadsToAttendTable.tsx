@@ -1,17 +1,25 @@
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, MessageSquareText, RefreshCw, Search, X } from "lucide-react";
+import { Loader2, RefreshCw, Search, X } from "lucide-react";
+import { describeLeadChannel } from "@/domain/channels/leadChannel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { describeAttendWindow, sortLeadsToAttendByWindow, type AttendWindowTone } from "@/domain/lead/attendWindow";
 import { buildWindowedListState, WINDOWED_TABLE_MAX_HEIGHT_PX } from "@/lib/windowedList";
 import { TablePaginationControls } from "@/shared/ui/dashboard/TablePaginationControls";
 import {
+    LeadChannelCell,
+    LeadHistoryCell,
+    LeadNameCell,
+    LeadUrlCell,
+    type LeadRowDetails,
+} from "@/shared/ui/lead-table/LeadTableCells";
+import {
     EMPTY_LEAD_ATTEND_FILTERS,
     LEAD_ATTEND_REASON_LABEL,
-    describeLeadToAttend,
     filterLeadsToAttend,
     formatWaitingTime,
     hasLeadAttendFilters,
@@ -35,10 +43,32 @@ const REASON_CLASS: Record<LeadAttendReason, string> = {
     assigned: "border-[#8F64F4] text-[#773AFB]",
 };
 
-const PRIORITY_CLASS: Record<LeadAttendPriorityLevel, string> = {
-    Alta: "border-rose-300 bg-rose-50 text-rose-700",
-    Media: "border-amber-300 bg-amber-50 text-amber-700",
-    Baja: "border-[#DFDDED] bg-[#F5F5F8] text-[#5F6F8C]",
+/**
+ * The priority is a colored stripe on the row's left edge instead of a column (2026-12-26): the table had grown to
+ * twelve columns, and the stripe still says «this one first» at a glance.
+ */
+const PRIORITY_STRIPE_CLASS: Record<LeadAttendPriorityLevel, string> = {
+    Alta: "border-l-rose-400",
+    Media: "border-l-amber-400",
+    Baja: "border-l-transparent",
+};
+
+/** La columna «Ventana»: verde con más de 6 h, ámbar con 6 h o menos, gris cerrada (decisión del dueño, 2026-12-26). */
+const WINDOW_CLASS: Record<AttendWindowTone, string> = {
+    open: "border-emerald-300 bg-emerald-50 text-emerald-700",
+    closing: "border-amber-300 bg-amber-50 text-amber-800",
+    closed: "border-[#DFDDED] bg-[#F5F5F8] text-[#5F6F8C]",
+    none: "",
+};
+
+/** La hora con la que se mide la ventana; se mueve sola cada minuto. */
+const useMinuteClock = () => {
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+        const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+        return () => window.clearInterval(timer);
+    }, []);
+    return now;
 };
 
 /** Antigüedad de la espera. No es un rango de calendario a propósito: esto es una cola de trabajo. */
@@ -59,8 +89,15 @@ type LeadsToAttendTableProps = {
     loading: boolean;
     /** El nombre que ya conoce el dashboard, por si el lead todavía no lo dio al asistente. */
     resolveName: (lead: LeadToAttend) => string;
+    /** Canal, campaña, URL y fechas que ya conoce el dashboard (la función SQL no los trae). */
+    describeRow: (conversationId: string) => LeadRowDetails | null;
     onOpen: (lead: LeadToAttend) => void;
     onRefresh: () => void;
+    /**
+     * Los filtros de la barra común (canal, campaña, producto, etiquetas), ya aplicados antes de llegar aquí. "" = ninguno.
+     * Cambiarlos vuelve a la página 1; una recarga de la lista no.
+     */
+    externalFiltersKey?: string;
 };
 
 /**
@@ -70,10 +107,15 @@ type LeadsToAttendTableProps = {
  *
  * Estado: «Sin responder» hasta que una persona le responde desde la app, y entonces «Activo». Sale de aquí al
  * Historial de leads con una cita, una venta o «Enviar al historial» (los tres botones del diálogo).
+ *
+ * Ventana (2026-12-26): cuánto le queda para responderle sin plantilla; dentro de la misma prioridad, la que está por
+ * cerrar va primero (`sortLeadsToAttendByWindow`). Punto verde: mensajes que esta persona no ha leído.
  */
-export const LeadsToAttendTable = ({ leads, advisorFilter, seesEverything, loading, resolveName, onOpen, onRefresh }: LeadsToAttendTableProps) => {
+export const LeadsToAttendTable = ({ leads, advisorFilter, seesEverything, loading, resolveName, describeRow, onOpen, onRefresh, externalFiltersKey = "" }: LeadsToAttendTableProps) => {
     const [filters, setFilters] = useState<LeadToAttendFilters>(EMPTY_LEAD_ATTEND_FILTERS);
+    const [onlyClosingWindow, setOnlyClosingWindow] = useState(false);
     const [page, setPage] = useState(1);
+    const now = useMinuteClock();
 
     // Solo los motivos que de verdad hay en la lista: un desplegable con ocho opciones de las que siete no
     // existen en este negocio solo hace perder el tiempo.
@@ -82,16 +124,17 @@ export const LeadsToAttendTable = ({ leads, advisorFilter, seesEverything, loadi
         return (Object.keys(LEAD_ATTEND_REASON_LABEL) as LeadAttendReason[]).filter((reason) => present.has(reason));
     }, [leads]);
 
-    const filtered = useMemo(
-        () => filterLeadsToAttend(leads, { ...filters, advisor: advisorFilter }, resolveName),
-        [leads, filters, advisorFilter, resolveName],
-    );
+    const filtered = useMemo(() => {
+        const base = filterLeadsToAttend(leads, { ...filters, advisor: advisorFilter }, resolveName);
+        const narrowed = onlyClosingWindow ? base.filter((lead) => describeAttendWindow(lead, now).tone === "closing") : base;
+        return sortLeadsToAttendByWindow(narrowed, now);
+    }, [leads, filters, advisorFilter, resolveName, onlyClosingWindow, now]);
     const windowed = buildWindowedListState(filtered, page);
-    const filtersActive = hasLeadAttendFilters(filters);
-    const columnCount = seesEverything ? 10 : 9;
+    const filtersActive = hasLeadAttendFilters(filters) || onlyClosingWindow || externalFiltersKey !== "";
+    const columnCount = seesEverything ? 12 : 11;
 
     // Al cambiar un filtro o de asesor, la página 4 puede dejar de existir.
-    useEffect(() => { setPage(1); }, [filters, advisorFilter]);
+    useEffect(() => { setPage(1); }, [filters, advisorFilter, onlyClosingWindow, externalFiltersKey]);
 
     return (
         <div className="space-y-4">
@@ -159,8 +202,22 @@ export const LeadsToAttendTable = ({ leads, advisorFilter, seesEverything, loadi
                         Solo sin responder
                     </Label>
                 </div>
-                {filtersActive && (
-                    <Button type="button" variant="ghost" size="sm" className="h-9 gap-1 text-xs" onClick={() => setFilters(EMPTY_LEAD_ATTEND_FILTERS)}>
+                <div className="flex h-9 items-center gap-2 rounded-md border px-3">
+                    <Checkbox
+                        id="leads-to-attend-closing-window"
+                        checked={onlyClosingWindow}
+                        onCheckedChange={(checked) => setOnlyClosingWindow(checked === true)}
+                    />
+                    <Label
+                        htmlFor="leads-to-attend-closing-window"
+                        className="cursor-pointer text-sm font-normal"
+                        title="Les quedan 6 horas o menos para responderles sin plantilla."
+                    >
+                        Ventana por cerrar
+                    </Label>
+                </div>
+                {(hasLeadAttendFilters(filters) || onlyClosingWindow) && (
+                    <Button type="button" variant="ghost" size="sm" className="h-9 gap-1 text-xs" onClick={() => { setFilters(EMPTY_LEAD_ATTEND_FILTERS); setOnlyClosingWindow(false); }}>
                         <X className="h-3.5 w-3.5" />
                         Limpiar filtros
                     </Button>
@@ -175,19 +232,23 @@ export const LeadsToAttendTable = ({ leads, advisorFilter, seesEverything, loadi
                     className={windowed.hasVerticalScroll ? "overflow-auto overscroll-contain" : "overflow-x-auto"}
                     style={windowed.hasVerticalScroll ? { maxHeight: `${WINDOWED_TABLE_MAX_HEIGHT_PX}px` } : undefined}
                 >
-                    <table className="w-full min-w-[1400px] border-collapse text-left text-sm">
+                    <table className="w-full min-w-[1620px] border-collapse text-left text-sm">
                         <thead className="sticky top-0 z-10 bg-muted/95 backdrop-blur supports-[backdrop-filter]:bg-muted/80">
+                            {/* Las mismas columnas que el Listado y Seguimiento (dueño, 2026-12-26), más lo propio de la
+                                bandeja: estado con su motivo, espera y asesor. «Qué hacer» vive en la ficha del lead. */}
                             <tr className="border-b text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                                <th className="px-6 py-4">Prioridad</th>
                                 <th className="px-6 py-4">Nombre del lead</th>
+                                <th className="px-6 py-4">Canal</th>
+                                <th className="px-6 py-4">Campaña</th>
+                                <th className="px-6 py-4">Producto</th>
                                 <th className="px-6 py-4">Estado</th>
-                                <th className="px-6 py-4">Motivo</th>
-                                <th className="px-6 py-4">Qué hacer</th>
+                                <th className="px-6 py-4" title="Cuánto queda para responderle sin plantilla (24 h desde su último mensaje en WhatsApp, Instagram y Facebook).">Ventana</th>
                                 <th className="px-6 py-4">Espera</th>
                                 {seesEverything && <th className="px-6 py-4">Asesor</th>}
-                                <th className="px-6 py-4">Producto</th>
-                                <th className="px-6 py-4">Contacto</th>
                                 <th className="px-6 py-4">Historial de mensajes</th>
+                                <th className="px-6 py-4">URL</th>
+                                <th className="px-6 py-4">Fecha de ingreso</th>
+                                <th className="px-6 py-4">Última interacción</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border">
@@ -208,54 +269,66 @@ export const LeadsToAttendTable = ({ leads, advisorFilter, seesEverything, loadi
                             ) : windowed.visibleItems.map((lead) => {
                                 const level = leadAttendPriorityLevel(lead.priority);
                                 const status = leadAttendStatus(lead);
+                                const details = describeRow(lead.conversationId);
+                                const replyWindow = describeAttendWindow(lead, now);
                                 return (
                                     <tr key={lead.conversationId} className="transition-colors hover:bg-muted/20">
-                                        <td className="px-6 py-4">
-                                            <Badge variant="outline" className={`text-[10px] font-bold ${PRIORITY_CLASS[level]}`}>{level}</Badge>
+                                        <td
+                                            className={`border-l-4 px-6 py-4 ${PRIORITY_STRIPE_CLASS[level]}`}
+                                            title={`Prioridad ${level.toLowerCase()}`}
+                                        >
+                                            <LeadNameCell
+                                                name={resolveName(lead)}
+                                                conversationId={lead.conversationId}
+                                                contact={lead.contact || details?.phone || null}
+                                                unread={lead.unreadCount ?? 0}
+                                            />
                                         </td>
                                         <td className="px-6 py-4">
-                                            <div className="font-semibold text-foreground">{resolveName(lead)}</div>
-                                            {/* Mismo formato que el Listado: así se distinguen dos conversaciones de la misma persona. */}
-                                            <div className="font-mono text-[10px] text-muted-foreground">ID {lead.conversationId}</div>
+                                            {details ? <LeadChannelCell channel={describeLeadChannel(details.channelName)} /> : <span className="text-xs text-muted-foreground">-</span>}
                                         </td>
-                                        <td className="whitespace-nowrap px-6 py-4 text-xs">
-                                            {status === "Activo" ? (
-                                                <div>
+                                        <td className="px-6 py-4 text-xs font-medium text-foreground">{details?.campaign ?? "-"}</td>
+                                        <td className="px-6 py-4 text-xs font-medium text-foreground">{lead.product || "-"}</td>
+                                        <td className="px-6 py-4 text-xs">
+                                            <div className="flex flex-col items-start gap-1">
+                                                {status === "Activo" ? (
                                                     <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-[10px] font-bold text-emerald-700">Activo</Badge>
-                                                    {lead.lastHumanReplyAt && (
-                                                        <div className="mt-1 text-[10px] text-muted-foreground">
-                                                            Respondido {formatWaitingTime(lead.lastHumanReplyAt).toLowerCase()}
-                                                        </div>
-                                                    )}
-                                                </div>
+                                                ) : (
+                                                    <Badge variant="outline" className="border-rose-300 bg-rose-50 text-[10px] font-bold text-rose-700">Sin responder</Badge>
+                                                )}
+                                                <Badge variant="outline" className={`whitespace-nowrap text-[10px] font-bold ${REASON_CLASS[lead.reason]}`}>
+                                                    {LEAD_ATTEND_REASON_LABEL[lead.reason]}
+                                                </Badge>
+                                                {status === "Activo" && lead.lastHumanReplyAt && (
+                                                    <span className="text-[10px] text-muted-foreground">
+                                                        Respondido {formatWaitingTime(lead.lastHumanReplyAt).toLowerCase()}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </td>
+                                        <td className="whitespace-nowrap px-6 py-4 text-xs" title={replyWindow.detail}>
+                                            {replyWindow.tone === "none" ? (
+                                                <span className="text-muted-foreground">—</span>
                                             ) : (
-                                                <Badge variant="outline" className="border-rose-300 bg-rose-50 text-[10px] font-bold text-rose-700">Sin responder</Badge>
+                                                <Badge variant="outline" className={`whitespace-nowrap text-[10px] font-bold ${WINDOW_CLASS[replyWindow.tone]}`}>
+                                                    {replyWindow.label}
+                                                </Badge>
                                             )}
                                         </td>
-                                        <td className="px-6 py-4">
-                                            <Badge variant="outline" className={`whitespace-nowrap text-[10px] font-bold ${REASON_CLASS[lead.reason]}`}>
-                                                {LEAD_ATTEND_REASON_LABEL[lead.reason]}
-                                            </Badge>
-                                        </td>
-                                        <td className="max-w-[280px] px-6 py-4 text-xs text-foreground">{describeLeadToAttend(lead)}</td>
                                         <td className="whitespace-nowrap px-6 py-4 text-xs text-muted-foreground">{formatWaitingTime(lead.waitingSince)}</td>
                                         {seesEverything && (
                                             <td className="px-6 py-4 text-xs">
                                                 {lead.assignedUserName || <span className="text-muted-foreground">Sin asignar</span>}
                                             </td>
                                         )}
-                                        <td className="px-6 py-4 text-xs font-medium text-foreground">{lead.product || "-"}</td>
-                                        <td className="break-words px-6 py-4 text-xs text-muted-foreground">{lead.contact || "-"}</td>
                                         <td className="px-6 py-4">
-                                            <button
-                                                type="button"
-                                                onClick={() => onOpen(lead)}
-                                                className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/15"
-                                            >
-                                                <MessageSquareText className="h-3.5 w-3.5" />
-                                                Ver historial de conversación
-                                            </button>
+                                            <LeadHistoryCell onOpen={() => onOpen(lead)} />
                                         </td>
+                                        <td className="px-6 py-4">
+                                            <LeadUrlCell url={details?.externalUrl} />
+                                        </td>
+                                        <td className="whitespace-nowrap px-6 py-4 text-xs text-muted-foreground">{details?.createdAt ?? "-"}</td>
+                                        <td className="whitespace-nowrap px-6 py-4 text-xs text-muted-foreground">{details?.lastInteractionAt ?? "-"}</td>
                                     </tr>
                                 );
                             })}

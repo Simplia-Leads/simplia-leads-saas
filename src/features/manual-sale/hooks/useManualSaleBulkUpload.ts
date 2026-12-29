@@ -2,28 +2,36 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/context/useAuth";
 import { ensureActingForMember } from "@/hooks/useActingForMember";
-import { parseAmountValue } from "@/features/import/model/importNormalizers";
+import { useOrganizationMembers } from "@/hooks/useOrganizationMembers";
+import { DIRECT_BULK_CHUNK_SIZE, chunkBulkRows } from "@/domain/lead/leadBulkSubmit";
+import type { BulkRowOutcome } from "@/domain/lead/leadBulkRules";
+import { describeMetaSaleOutcome, mergeMetaSaleOutcomes, type MetaSaleOutcome } from "@/domain/lead/metaSaleNotice";
+import { showToastNotice } from "@/shared/ui/toastNotice";
 import { manualSaleRepository } from "../infrastructure/ManualSaleRepository";
 import { ManualSaleBulkFileError, readManualSaleBulkFile } from "../model/manualSaleBulkParser";
-import { MANUAL_SALE_BULK_CHUNK_SIZE, type ManualSaleBulkParseResult, type ManualSaleBulkRow } from "../domain/manualSaleBulkTypes";
+import { toManualSaleSubmitRow } from "../model/manualSaleValidation";
+import type { ManualSaleBulkParseResult, ManualSaleBulkRow } from "../domain/manualSaleBulkTypes";
 
 export type ManualSaleBulkStep = "upload" | "preview" | "processing" | "done";
 
 export interface ManualSaleBulkRowResult extends ManualSaleBulkRow {
-    status: "pending" | "saved" | "failed";
+    /** `skipped` = el servidor la dejó como estaba. */
+    status: "pending" | "saved" | "skipped" | "failed";
     saveError?: string;
 }
 
-const chunk = <T,>(items: T[], size: number): T[][] => {
-    const chunks: T[][] = [];
-    for (let index = 0; index < items.length; index += size) {
-        chunks.push(items.slice(index, index + size));
-    }
-    return chunks;
+const outcomeToResult = (row: ManualSaleBulkRow, outcome: BulkRowOutcome | undefined): ManualSaleBulkRowResult => {
+    if (!outcome) return { ...row, status: "failed", saveError: "El servidor no respondió por esta fila." };
+    if (outcome.status === "created" || outcome.status === "updated" || outcome.status === "moved") return { ...row, status: "saved" };
+    if (outcome.status === "skipped") return { ...row, status: "skipped", saveError: outcome.reason };
+    return { ...row, status: "failed", saveError: outcome.reason || "No se pudo guardar esta fila." };
 };
 
 export const useManualSaleBulkUpload = (onSuccess?: () => void) => {
-    const { user, organizationId, isAdminViewingAs } = useAuth();
+    // Solo administradores (y Simplia como el administrador que elige) cargan ventas, y siempre al momento: el camino
+    // de aprobación se quitó el 2026-12-27 (desde el 2026-12-26 un asesor recibe 403 y no puede pedirlo).
+    const { isAdminViewingAs } = useAuth();
+    const { bulkMembers, loading: membersLoading } = useOrganizationMembers();
     const [step, setStep] = useState<ManualSaleBulkStep>("upload");
     const [loadingFile, setLoadingFile] = useState(false);
     const [parsed, setParsed] = useState<ManualSaleBulkParseResult | null>(null);
@@ -33,6 +41,7 @@ export const useManualSaleBulkUpload = (onSuccess?: () => void) => {
     const validRows = parsed?.rows.filter((row) => row.errors.length === 0) ?? [];
     const invalidRows = parsed?.rows.filter((row) => row.errors.length > 0) ?? [];
     const savedCount = results.filter((row) => row.status === "saved").length;
+    const skippedCount = results.filter((row) => row.status === "skipped").length;
     const failedCount = results.filter((row) => row.status === "failed").length;
 
     const reset = () => {
@@ -47,9 +56,14 @@ export const useManualSaleBulkUpload = (onSuccess?: () => void) => {
         if (!file) return;
         event.target.value = "";
 
+        if (bulkMembers.length === 0) {
+            toast.error("Todavía no se cargó el equipo del negocio. Espera un momento y vuelve a intentar.");
+            return;
+        }
+
         try {
             setLoadingFile(true);
-            const parsedFile = await readManualSaleBulkFile(file);
+            const parsedFile = await readManualSaleBulkFile(file, bulkMembers);
             setParsed(parsedFile);
             setStep("preview");
         } catch (error) {
@@ -65,7 +79,7 @@ export const useManualSaleBulkUpload = (onSuccess?: () => void) => {
     };
 
     const handleProcess = async () => {
-        // Simplia mirando el negocio carga a nombre de un miembro; la RPC también lo exige (fase 2, 2026-12-01).
+        // Simplia mirando el negocio carga a nombre de un miembro; el servidor también lo exige (fase 2, 2026-12-01).
         try {
             ensureActingForMember(isAdminViewingAs);
         } catch {
@@ -75,52 +89,38 @@ export const useManualSaleBulkUpload = (onSuccess?: () => void) => {
             toast.error("No hay filas válidas para guardar.");
             return;
         }
-        if (!organizationId) {
-            toast.error("No se pudo resolver la organización actual.");
-            return;
-        }
 
         setStep("processing");
         setProcessedCount(0);
-        const initialResults: ManualSaleBulkRowResult[] = validRows.map((row) => ({ ...row, status: "pending" }));
-        setResults(initialResults);
+        const finalResults: ManualSaleBulkRowResult[] = validRows.map((row) => ({ ...row, status: "pending" }));
+        setResults([...finalResults]);
 
-        const chunks = chunk(validRows, MANUAL_SALE_BULK_CHUNK_SIZE);
-        const finalResults: ManualSaleBulkRowResult[] = [...initialResults];
-
-        for (const batch of chunks) {
-            const settled = await Promise.allSettled(
-                batch.map((row) => {
-                    const amountParsed = parseAmountValue(row.values.monto_operacion);
-                    return manualSaleRepository.saveManualSale({
-                        nombre_completo: row.values.nombre_completo.trim(),
-                        cedula: row.values.cedula?.trim() || "",
-                        celular: row.values.celular?.trim() || "",
-                        fecha_monto_operacion: row.values.fecha_monto_operacion.trim(),
-                        monto_operacion_raw: row.values.monto_operacion.trim() || String(amountParsed.number),
-                        monto_operacion_numero: amountParsed.number,
-                        agencia: row.values.agencia?.trim() || "",
-                        responsable: row.values.responsable?.trim() || "",
-                        target_label: "venta_exitosa",
-                    }, organizationId, user?.id);
-                }),
-            );
-
-            settled.forEach((outcome, index) => {
-                const rowNumber = batch[index].rowNumber;
-                const resultIndex = finalResults.findIndex((item) => item.rowNumber === rowNumber);
-                if (resultIndex === -1) return;
-                finalResults[resultIndex] = outcome.status === "fulfilled"
-                    ? { ...finalResults[resultIndex], status: "saved" }
-                    : {
-                        ...finalResults[resultIndex],
-                        status: "failed",
-                        saveError: outcome.reason instanceof Error ? outcome.reason.message : "No se pudo guardar esta fila.",
-                    };
-            });
-
+        const size = DIRECT_BULK_CHUNK_SIZE;
+        const metaSales: MetaSaleOutcome[] = [];
+        let offset = 0;
+        for (const batch of chunkBulkRows(validRows, size)) {
+            try {
+                const response = await manualSaleRepository.submit(batch.map((row) => toManualSaleSubmitRow(row.values, bulkMembers)));
+                if (response.mode === "direct") {
+                    if (response.metaSale) metaSales.push(response.metaSale);
+                    batch.forEach((row, index) => {
+                        finalResults[offset + index] = outcomeToResult(row, response.outcomes.find((outcome) => outcome.index === index));
+                    });
+                } else {
+                    // Ya no hay aprobación para la venta manual: si el servidor no guardó al momento, no se guardó.
+                    batch.forEach((row, index) => {
+                        finalResults[offset + index] = { ...row, status: "failed", saveError: "El servidor no guardó esta tanda." };
+                    });
+                }
+            } catch (error) {
+                const message = error instanceof Error ? error.message : "No se pudo guardar esta tanda.";
+                batch.forEach((row, index) => {
+                    finalResults[offset + index] = { ...row, status: "failed", saveError: message };
+                });
+            }
+            offset += batch.length;
             setResults([...finalResults]);
-            setProcessedCount((current) => current + batch.length);
+            setProcessedCount(offset);
         }
 
         setStep("done");
@@ -129,8 +129,10 @@ export const useManualSaleBulkUpload = (onSuccess?: () => void) => {
         if (failed === 0) {
             toast.success(`${saved} ventas guardadas correctamente.`);
         } else {
-            toast.error(`${saved} guardadas, ${failed} con error. Revisa el detalle para corregir y volver a subir.`);
+            toast.error(`${saved} listas, ${failed} con error. Revisa el detalle para corregir y volver a subir.`);
         }
+        // The server sent the Meta sale event while saving each batch; here we notify only once.
+        showToastNotice(describeMetaSaleOutcome(mergeMetaSaleOutcomes(metaSales)));
         await onSuccess?.();
     };
 
@@ -138,12 +140,15 @@ export const useManualSaleBulkUpload = (onSuccess?: () => void) => {
         step,
         setStep,
         loadingFile,
+        membersLoading,
+        bulkMembers,
         parsed,
         validRows,
         invalidRows,
         results,
         processedCount,
         savedCount,
+        skippedCount,
         failedCount,
         reset,
         handleFileChange,

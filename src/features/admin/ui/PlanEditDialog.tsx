@@ -15,9 +15,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
+import { StepUpDialog } from "@/features/admin/ui/security/StepUpDialog";
 import { adminCreatePlan, adminUpdatePlan } from "@/infrastructure/supabase/AdminPortalClient";
-import type { AdminPlanRow } from "@/features/admin/model/types";
+import type { AdminPlanRow } from "@/domain/admin/types";
 
 interface PlanEditDialogProps {
     plan: AdminPlanRow | null; // null = modo creación

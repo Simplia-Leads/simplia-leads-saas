@@ -1,4 +1,5 @@
 import type { FlowDestination } from "@/domain/bre/qualifyingFlow";
+import { DISQUALIFY_LABEL, QUALIFY_BLOCKED_SUFFIX } from "@/domain/bre/qualifyingEditor";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export type DestinationChoice = FlowDestination | { kind: "create" };
@@ -50,6 +51,9 @@ export const DestinationSelect = ({
     ariaLabel,
     disabled,
     objective,
+    qualifyBlocked,
+    describedBy,
+    triggerId,
 }: {
     value: FlowDestination;
     questions: DestinationQuestionOption[];
@@ -57,17 +61,24 @@ export const DestinationSelect = ({
     ariaLabel: string;
     disabled?: boolean;
     objective?: "appointments" | "meetings" | null;
+    /** En citas, «Puede continuar hacia la cita» no se ofrece mientras el cliente no pase por una sede. */
+    qualifyBlocked?: boolean;
+    /** Id del texto que explica por qué una opción no está disponible. */
+    describedBy?: string;
+    triggerId?: string;
 }) => {
     const booking = objective === "meetings" ? "la reunión" : objective === "appointments" ? "la cita" : "la agenda";
     return (
         <Select value={toValue(value)} onValueChange={(next) => onChange(fromValue(next))} disabled={disabled}>
-            <SelectTrigger aria-label={ariaLabel} className="min-h-11"><SelectValue /></SelectTrigger>
+            <SelectTrigger id={triggerId} aria-label={ariaLabel} aria-describedby={describedBy} className="min-h-11"><SelectValue /></SelectTrigger>
             <SelectContent>
                 <SelectGroup>
                     <SelectLabel>Termina aquí</SelectLabel>
-                    <SelectItem value={QUALIFY}>Puede continuar hacia {booking}</SelectItem>
+                    <SelectItem value={QUALIFY} disabled={Boolean(qualifyBlocked) && value.kind !== "qualify"}>
+                        Puede continuar hacia {booking}{qualifyBlocked && value.kind !== "qualify" ? QUALIFY_BLOCKED_SUFFIX : ""}
+                    </SelectItem>
                     <SelectItem value={HANDOFF}>Pasa al equipo humano</SelectItem>
-                    <SelectItem value={DISQUALIFY}>No aplica: no ofrecer agenda</SelectItem>
+                    <SelectItem value={DISQUALIFY}>{DISQUALIFY_LABEL}</SelectItem>
                     {value.kind === "end_branch" && <SelectItem value={END_BRANCH}>Fin antiguo (revisar)</SelectItem>}
                 </SelectGroup>
                 <SelectSeparator />
@@ -88,7 +99,7 @@ export const DestinationSelect = ({
 export const destinationText = (destination: FlowDestination, questionLabel: (key: string) => string, objective?: "appointments" | "meetings" | null): string => {
     if (destination.kind === "question") return `Sigue con ${questionLabel(destination.questionKey)}`;
     if (destination.kind === "qualify") return objective === "meetings" ? "Puede continuar hacia la reunión" : objective === "appointments" ? "Puede continuar hacia la cita" : "Puede continuar hacia la agenda";
-    if (destination.kind === "disqualify") return "No aplica: no ofrecer agenda";
+    if (destination.kind === "disqualify") return DISQUALIFY_LABEL;
     if (destination.kind === "end_branch") return "Fin antiguo: revisa a dónde va";
     return "Pasa al equipo humano";
 };

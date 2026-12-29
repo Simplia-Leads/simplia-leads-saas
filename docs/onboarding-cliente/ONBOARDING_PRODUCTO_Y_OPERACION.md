@@ -66,20 +66,20 @@ Desactivar las preguntas ya no las pierde: el árbol y las condiciones de sus da
 
 ### 3.3 Conecta y activa
 
-`ConnectStep` presenta una pantalla a la vez, con navegación Anterior/Continuar y acceso directo a cada pantalla:
+`ConnectStep` presenta una pantalla a la vez, con navegación Anterior/Continuar y acceso directo a cada pantalla. **Las pantallas dependen del plan** (`connectSlideRoutesFor`, `buildConnectStepRequirements`; cierre completo en la §12 y en `CIERRE_POR_PLAN_Y_AGENDAMIENTO_SIN_CORREO.md`):
 
-| Paso | Obligatorio | Para qué sirve |
-|---|---:|---|
-| `activate.google` | Sí | Define desde qué Gmail u Outlook salen las confirmaciones. Para citas solo se configura correo. Para reuniones también se elige Google Calendar/Meet o Microsoft Calendar/Teams. |
-| `activate.telegram` | No | Prepara un bot de Telegram con el token de BotFather; el canal se provisiona cuando Simplia activa Chatwoot. Incluye el mismo manual paso a paso disponible en Integraciones. |
-| `activate.website` | No | Prepara el widget del sitio web; el código se consulta después desde Integraciones. Incluye un manual compartido que explica la preparación, instalación y prueba. |
-| `activate.notifications` | Sí | Define los correos que reciben avisos por dudas, errores y cancelaciones. |
-| `activate.openai` | Solo alta pagada o conversión | Guarda la clave propia del negocio que permite al bot responder conversaciones. En demo se oculta porque Simplia carga una clave temporal. |
-| `activate.waiting` | — | Revisa requisitos, solicita la activación idempotente y espera a que Simplia conecte Chatwoot. |
+| Paso | Prueba | Pago | Para qué sirve |
+|---|---|---|---|
+| `activate.telegram` | Opcional | No aparece | Prepara un bot de Telegram con el token de BotFather; el canal se provisiona cuando Simplia activa Chatwoot. Incluye el mismo manual paso a paso disponible en Integraciones. |
+| `activate.website` | Opcional | No aparece | Prepara el widget del sitio web; el código se consulta después desde Integraciones. Incluye un manual compartido que explica la preparación, instalación y prueba. |
+| `activate.google` | Bloqueado (modo `demo`) | **Opcional** | Define desde qué Gmail u Outlook salen las confirmaciones. Para citas solo se configura correo; para reuniones también se elige Google Calendar/Meet o Microsoft Calendar/Teams. Sin él el asistente agenda en modo `no_email`. |
+| `activate.openai` | No aparece | **Obligatoria** | Guarda la clave propia del negocio que permite al asistente responder conversaciones. En prueba la pone Simplia. |
+| `activate.notifications` | No aparece | Opcional, **solo si ya hay un correo conectado** | Define los correos que reciben avisos por dudas, errores y cancelaciones; sin correo no hay cómo enviarlos. |
+| `activate.waiting` | Sí | Sí | Revisa requisitos, solicita la activación idempotente y espera a que Simplia conecte Chatwoot. |
 
-En demo la activación cuenta dos conexiones obligatorias: correo y correos de notificación. Telegram y sitio web son opcionales. Meta Ads y Meta CAPI ya no aparecen en el onboarding y se configuran posteriormente desde Integraciones. En un alta pagada también se exige la clave propia de OpenAI.
+En prueba no hay ninguna conexión obligatoria: el cierre es «Antes de terminar» (Telegram y sitio web, opcionales) y la espera. En un alta pagada la única obligatoria es la clave propia de OpenAI. Meta Ads y Meta CAPI no aparecen en el onboarding y se configuran después desde Integraciones. El servidor sigue la misma regla: `request_activation` no exige correo ni avisos, y `assertTrialActivationReady` tampoco, porque si lo exigiera ninguna prueba podría arrancar.
 
-Al activar una demo, Simplia carga desde `/admin` tres piezas técnicas: Chatwoot, `openai_api_key_bot` temporal y `openai_api_key_app`. La procedencia de la clave del bot se registra como `simplia_trial`. Cuando la organización convierte a un plan, `ProtectedRoute` obliga a abrir `activate.openai` en una compuerta de pantalla completa: el resto de la aplicación queda oculto, pero siguen disponibles la guía integrada y Ayuda. La entrada sin `projectId` conserva `?paso=activate.openai` al resolver el proyecto para evitar rebotes. Guardar la clave propia cambia la procedencia a `customer`, refresca el estado y desbloquea la app. Las claves existentes anteriores a este contrato se consideran del cliente por compatibilidad. El vencimiento sin pago conserva su ciclo de expiración; no convierte por sí solo la clave temporal en una clave exigible.
+Al activar una prueba, Simplia carga desde `/admin` tres piezas técnicas: Chatwoot, `openai_api_key_bot` temporal y `openai_api_key_app`. La procedencia de la clave del bot se registra como `simplia_trial`. Cuando la organización convierte a un plan, `ProtectedRoute` obliga a abrir `activate.openai` en una compuerta de pantalla completa: el resto de la aplicación queda oculto, pero siguen disponibles la guía integrada y Ayuda. La entrada sin `projectId` conserva `?paso=activate.openai` al resolver el proyecto para evitar rebotes. Guardar la clave propia cambia la procedencia a `customer`, refresca el estado y desbloquea la app. Las claves existentes anteriores a este contrato se consideran del cliente por compatibilidad. El vencimiento sin pago conserva su ciclo de expiración; no convierte por sí solo la clave temporal en una clave exigible.
 
 Para reuniones, correo y calendario pueden usar proveedores distintos si ambos están conectados. Para citas, `calendarProvider` no interviene en el requisito: basta el proveedor seleccionado para correo.
 
@@ -174,8 +174,8 @@ El smoke debe verificar como mínimo:
   configuración y sus títulos visibles; el árbol de preguntas, las respuestas ya
   recibidas y las solicitudes cerradas permanecen intactos;
 - ausencia de Revisión técnica para el cliente y presencia para `platform_admin`;
-- las seis pantallas de conexión y su copy dependiente del objetivo;
-- Meta omitible y activación bloqueada si falta un requisito obligatorio;
+- las pantallas de conexión de cada plan (prueba: Telegram y sitio web; pago: correo, clave de OpenAI y avisos) y su copy dependiente del objetivo;
+- activación bloqueada si falta un requisito obligatorio (en pago, la clave de OpenAI);
 - teclado, movimiento reducido, consola limpia y ausencia de overflow.
 
 ## 10. Producción y rollback

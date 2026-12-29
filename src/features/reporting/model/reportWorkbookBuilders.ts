@@ -338,7 +338,7 @@ export const exportFollowupWorkbook = (input: DashboardReportInput, fileName: st
     const filteredConversations = input.conversations; // Simplify or use filterReportConversations if available
     const inboxMap = getInboxMap(input.inboxes);
     const followupTags = input.tagSettings.humanFollowupQueueTags || ["seguimiento_humano"];
-    const appointmentTags = input.tagSettings.humanSalesQueueTags || ["cita_agendada", "cita_agendada_humano"];
+    const appointmentTags = input.tagSettings.humanSalesQueueTags || ["cita_agendada"];
 
     const followupRows = filteredConversations.filter((conversation) => hasAnyLabel(conversation, followupTags));
     const appointmentRows = filteredConversations.filter((conversation) => hasAnyLabel(conversation, appointmentTags));

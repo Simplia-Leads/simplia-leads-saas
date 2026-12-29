@@ -1,22 +1,23 @@
 import { Users, Target, Calendar as CalendarIcon, CheckSquare, TrendingUp, Percent, DollarSign, Layers, Loader2, AlertTriangle } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { KPICard } from "@/shared/ui/dashboard/KPICard";
 import { useDashboardData } from "@/features/dashboard/hooks/useDashboardData";
+import { useBilledQualifiedSqlCount } from "@/features/dashboard/hooks/useBilledQualifiedSqlCount";
 import { useDashboardContext } from "@/context/useDashboardContext";
-import type { DashboardMetricMode } from "@/domain/dashboard";
 
 const ExecutiveOverview = () => {
     const { globalFilters, tagSettings } = useDashboardContext();
-    const [metricMode, setMetricMode] = useState<DashboardMetricMode>('cumulative');
     const filters = useMemo(() => ({
         ...globalFilters,
         ...tagSettings,
-        metricMode,
-    }), [globalFilters, tagSettings, metricMode]);
+    }), [globalFilters, tagSettings]);
 
     const { loading, error, data, refetch } = useDashboardData(filters);
+    // «Leads calificados» son los SQL que se COBRAN (SL-LEGAL-002), no los leads que pasaron por «interesado»:
+    // la tarjeta tiene que decir lo mismo que la factura (docs/ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md).
+    const billedSqls = useBilledQualifiedSqlCount(globalFilters.startDate ?? null, globalFilters.endDate ?? null);
 
     if (loading) {
         return (
@@ -63,32 +64,9 @@ const ExecutiveOverview = () => {
                         <p className="text-xs text-muted-foreground uppercase">{periodLabel}</p>
                     </div>
                 </div>
-                <div className="flex flex-col items-start gap-1 md:items-end">
-                    <div className="inline-flex rounded-xl border border-border bg-muted/40 p-1" role="group" aria-label="Modo de métricas">
-                        <button
-                            type="button"
-                            onClick={() => setMetricMode('cumulative')}
-                            aria-pressed={metricMode === 'cumulative'}
-                            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${metricMode === 'cumulative' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
-                        >
-                            Hitos acumulados
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setMetricMode('current_stage')}
-                            aria-pressed={metricMode === 'current_stage'}
-                            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${metricMode === 'current_stage' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
-                        >
-                            Etapa actual
-                        </button>
-                    </div>
-                    <p className="text-[11px] text-muted-foreground">
-                        {metricMode === 'cumulative'
-                            ? 'Cada lead cuenta en todos los hitos alcanzados.'
-                            : 'Cada lead cuenta únicamente en su etapa vigente.'}
-                        {metadata.freshnessSeconds !== null ? ` Actualizado hace ${metadata.freshnessSeconds}s.` : ''}
-                    </p>
-                </div>
+                {metadata.freshnessSeconds !== null && (
+                    <p className="text-[11px] text-muted-foreground">Actualizado hace {metadata.freshnessSeconds}s.</p>
+                )}
             </div>
 
             {synchronizationNeedsAttention && (
@@ -112,22 +90,24 @@ const ExecutiveOverview = () => {
                 />
                 <KPICard
                     title="Leads calificados"
-                    value={kpis.interestedLeads.toLocaleString()}
-                    subtitle="Según los estados comerciales configurados"
+                    value={(billedSqls.count ?? kpis.interestedLeads).toLocaleString()}
+                    subtitle={billedSqls.count === null
+                        ? "Acumulado: estuvieron interesados alguna vez"
+                        : "SQL calificados que se cobran en el periodo"}
                     icon={Target}
                     variant="primary"
                 />
                 <KPICard
                     title="Citas Agendadas"
                     value={kpis.scheduledAppointments.toLocaleString()}
-                    subtitle="Leads marcados como cita"
+                    subtitle="Etapa actual: con cita vigente"
                     icon={CalendarIcon}
                     variant="success"
                 />
                 <KPICard
                     title="Cierre / Ventas"
                     value={kpis.closedSales?.toLocaleString() || "0"}
-                    subtitle="Leads marcados como venta"
+                    subtitle="Etapa actual: con venta vigente"
                     icon={CheckSquare}
                     variant="success"
                 />

@@ -1,7 +1,7 @@
 # Campañas puntuales y plantillas de WhatsApp
 
-**Versión:** 1.6
-**Fecha:** 2026-11-24
+**Versión:** 1.8
+**Fecha:** 2026-12-26
 **Estado:** En producción.
 - 2026-11-09: migración `20261109190000` y primer latido del worker a las 23:14 UTC, sin errores.
 - 2026-11-16: migraciones `20261116120000` (variables con datos del lead) y `20261116150000` (quitar leads a mano), `campaigns-api` v4 y `campaign-dispatch-worker` v2. **Falta la QA en vivo**, que hará el dueño con Prodeseg Test pasado a Chatwoot Cloud con WhatsApp conectado (§9).
@@ -16,6 +16,8 @@
 | 1.3 | 2026-11-16 | Variables de plantilla (§4.1): fuente «dato del lead» (producto, ciudad, cita, sede), decisión obligatoria si falta el dato (respaldo o no enviarle), cobertura antes de lanzar, y fin del «-» en mensajes con datos vacíos. Migración `20261116120000`. |
 | 1.4 | 2026-11-16 | Ver la audiencia de «Leads que ya escribieron» y quitar leads a mano (§4.2). Migración `20261116150000`. |
 | 1.5 | 2026-11-20 | Campañas por correo, en el mismo módulo y con las mismas tablas: manual aparte en [`CAMPANAS_POR_CORREO.md`](CAMPANAS_POR_CORREO.md). Arreglo de la importación de Excel: la restricción única `(campaign_id, phone_e164)` ya no es un índice parcial (§6). Migración `20261120120000`. |
+| 1.7 | 2026-12-17 | Campañas de asesor (§7 bis): `campaigns.advisor_user_id`, cola `campaign_recipients.advisor_route_*` y asignación de las respuestas a los «Leads por atender» del asesor; `reconcile_campaign_replies` cruza también por correo. Migración `20261217200000` (sin aplicar). |
+| 1.8 | 2026-12-26 | «Enviar plantilla» desde la conversación con la ventana de 24 h cerrada (§7 ter): una campaña de un destinatario con `campaigns.origin = 'conversation'`, `start_conversation_template_send` y las acciones `list_conversation_templates` / `send_conversation_template` de `campaigns-api`. Migración `20261226150000` (en pruebas; a producción con «a producción»). |
 | 1.6 | 2026-11-24 | `/campanas` en dos niveles: cuatro módulos (Seguimiento automático, WhatsApp y chats, Correo, Historial) con subpestañas dentro de WhatsApp y de Correo; «Costos» pasa a «WhatsApp y chats». Las ocho pestañas en una fila se montaban unas sobre otras. `?tab=` no cambió (§1). |
 
 ## 1. Qué es
@@ -212,8 +214,43 @@ En «Leads que ya escribieron» (ventana abierta o plantilla), junto al contador
 
 1. Si el destinatario tiene conversación (campañas desde conversaciones): primer mensaje entrante en esa conversación después de `sent_at`.
 2. Si no (Excel): busca contactos de Chatwoot cuyo `phone_number`, en dígitos, coincide con el celular, y el primer mensaje entrante de sus conversaciones después de `sent_at`.
+3. Si el destinatario tiene correo (campañas de correo): lo mismo, cruzando por el `email` del contacto en minúsculas.
 
 Guarda `replied_at`, `reply_conversation_id` y los primeros 280 caracteres de la respuesta. «No respondió» = `sent` sin `replied_at`. En el detalle, «Ver conversación» abre el historial en la misma página (`CampaignConversationDialog`, con `loadConversationHistory`), no con el enlace `/?tab=chats&conversation=`, que solo encuentra conversaciones dentro de la ventana de fechas del dashboard.
+
+### 7 bis. Campaña de asesor (2026-12-17)
+
+Una campaña, de WhatsApp o de correo, puede hacerse **para un asesor**. En la sección «Respuestas» del editor, quien la arma (propietario o administrador) elige a un miembro activo; vacío = campaña normal. Se guarda en `campaigns.advisor_user_id` y `campaigns-api` rechaza a quien no sea miembro activo del negocio.
+
+- **Qué pasa con una respuesta:** `reconcile_campaign_replies` la deja en `campaign_recipients.advisor_route_state = 'pending'`. En la misma pasada, `campaign-dispatch-worker` llama a `routeCampaignAdvisorReplies`: reclama la cola (`claim_campaign_advisor_routes`), lee el lead vivo y, si está libre, lo asigna al asesor (`gestion_humana`, `assigned_by = 'admin'`), de modo que aparece en **su** «Leads por atender». El administrador lo sigue viendo todo.
+- **Qué NO hace:** no le quita el lead a otro asesor (`kept_owner`), no toca un lead que ya está en el Historial (rige §6 de `BANDEJAS_Y_APROBACIONES.md`: vuelve o abre un lead extra) ni una cita que agendó el asistente (`booked`). El motivo de cada fila queda en `advisor_route_outcome`; un error de Chatwoot devuelve la fila a la cola y a los 5 intentos queda `failed`.
+- **Correo:** el cruce se hace por el correo del contacto (índice `contacts_current_v2_email_lower_idx`), porque la campaña de correo no guarda celular. La app no lee el buzón del negocio: solo se detecta la respuesta si entra a un inbox de Chatwoot con ese correo.
+- Guardas: `campaignAdvisorRoutingSql.test.mjs` (PGlite) y `leadReentryAndFollowup.test.mjs`. Funciones a redesplegar: `campaigns-api`, `campaign-dispatch-worker`.
+
+### 7 ter. Plantilla desde la conversación (2026-12-26)
+
+Decisión del dueño (2026-12-26, «Mostrar, priorizar y plantilla»): cuando pasaron más de 24 horas desde el último mensaje del cliente, WhatsApp solo deja escribirle con una plantilla aprobada. En vez de esperar a que el cliente vuelva a escribir, quien atiende puede enviarle una desde la misma conversación.
+
+- **Dónde:** en las ventanas de historial de Conversaciones y Seguimiento. En Calidad no: su historial es solo para ver (decisión del dueño, 2026-12-29). Con la ventana cerrada, el bloque ámbar del panel de atención (`ConversationComposer`) muestra **«Enviar plantilla»**. Solo aparece en WhatsApp, con plan de pago y para quien puede usar el panel.
+- **La ventana** (`SendTemplateDialog`, presentacional, con el hook `useConversationTemplateSend`):
+  - lista las plantillas `APPROVED` del negocio (las de «WhatsApp y chats» → «Plantillas»), cada una con su categoría y el costo de este envío (`campaign_cost_category` + `whatsapp_message_price`, según el país del número);
+  - llena solas las variables de nombre (`nombre`, `name`, `cliente`, `first_name`, `primer_nombre`) con el primer nombre del cliente; el resto lo escribe quien envía, con el ejemplo de la plantilla como guía;
+  - muestra lo que recibirá el cliente (`renderTemplatePreview`) y no deja enviar mientras falte un dato;
+  - si el negocio no tiene WhatsApp Cloud conectado, no tiene plantillas aprobadas o el cliente pidió no recibir campañas (`campaign_suppressions`), lo explica y no deja enviar.
+- **El envío** (`campaigns-api` → `send_conversation_template`, código en `campaigns-api/conversation-template.ts`):
+  1. Valida la conversación (solo `Channel::Whatsapp`), el número (`cw.contacts_current_v2.phone_number`, si no `celular`), la plantilla, las variables, la baja y las credenciales. Nada de eso llega a Graph si falla.
+  2. `public.start_conversation_template_send` crea **una campaña de un solo destinatario**: `kind = 'template'`, `status = 'completed'`, `origin = 'conversation'`, y su destinatario ya `claimed`. Por eso `campaign-dispatch-worker` nunca lo toma y no cuenta en «Campañas activas a la vez».
+  3. Envía por Graph con el token del negocio, igual que una campaña (`sendTemplateMessage` + `buildTemplateSendComponents`).
+  4. Libera el destinatario con `release_campaign_recipient`: `sent` congela su costo como el de cualquier campaña. Si falla, queda `failed` de dos maneras:
+     - **Rechazo de Meta** (una respuesta de error 4xx): la plantilla seguro no salió. La función responde con el código `template_not_sent` y la pantalla prepara otra solicitud, así que el siguiente clic la vuelve a enviar.
+     - **Entrega sin confirmar** (tiempo agotado, red caída o un 5xx): Meta pudo haberla entregado y la respuesta se perdió. El destinatario guarda «Entrega sin confirmar…» y la función responde `template_delivery_unknown`. La pantalla conserva la solicitud y pide revisar la conversación antes de volver a enviar. Reintentar solo podría mandarla y cobrarla dos veces (revisión de Codex, PR #153).
+  5. Deja la nota privada en Chatwoot (no bloquea si falla) y, salvo que envíe Simplia en «Entrar como administrador», escribe `lead_human_replies`: el lead pasa de «Sin responder» a «Activo».
+  6. Devuelve el costo congelado, que la pantalla muestra en el aviso.
+- **Doble clic:** cada apertura de la ventana lleva un `requestId` (índice único `campaigns_conversation_request_key`). Repetirlo nunca manda otra plantilla: la función responde `duplicate` con el estado del intento anterior (`previousStatus`), y la pantalla solo lo cuenta: ya salió, se está enviando o no se pudo confirmar. **La pantalla nunca reenvía por su cuenta.** Solo cambia de solicitud tras un rechazo confirmado (`template_not_sent`) o un rechazo antes de llegar a Meta (400, 403, 404, 409). Para volver a enviar después de una entrega sin confirmar, la persona cierra la ventana y la abre otra vez, una vez que comprobó que no llegó.
+- **Dónde queda:** en Campañas → Historial, como «Desde una conversación · …», con su costo en «Costos». No se edita, no se relanza y no se borra: es el registro de ese mensaje y su costo (`assertCampaignOriginEditable` en la función y los botones ocultos en `CampaignBoard`). La respuesta del cliente la cruza `reconcile_campaign_replies` por la conversación, como en cualquier campaña.
+- **Quién:** los roles que responden desde el panel de atención (`CONVERSATION_TEMPLATE_ROLES`): propietario, administrador, administrador de proyecto y asesor (Conversaciones y Seguimiento). Marketing y `viewer` no: marketing solo ve Calidad, que desde el 2026-12-29 es solo para ver. Las demás acciones de Campañas siguen siendo solo de propietario y administrador. En prueba gratuita está bloqueado (403), como todo Campañas.
+- **Límites:** no aplican los de campañas (5 000 destinatarios, 5 activas, tandas): es un mensaje a una persona, como responder en el chat.
+- Guardas: `conversationTemplateSend.test.mjs` (reglas, el envío con base y Graph simulados, roles y pantalla) y `conversationTemplateSendSql.test.mjs` (PGlite, con las tablas y `release_campaign_recipient` reales). Función a redesplegar: `campaigns-api`.
 
 ## 8. Planes, costos y límites
 
@@ -234,7 +271,7 @@ Guarda `replied_at`, `reply_conversation_id` y los primeros 280 caracteres de la
   | Minutos entre tandas | 5–1 440 |
   | Largo del mensaje con ventana | 2 000 |
 
-- **Rol:** gestionan campañas `company_owner` y `company_admin` (la ruta ya estaba restringida a ellos).
+- **Rol:** gestionan campañas `company_owner` y `company_admin` (la ruta ya estaba restringida a ellos). «Enviar plantilla» desde la conversación lo puede usar quien responde desde el panel de atención (§7 ter).
 
 ## 9. Despliegue (hecho) y QA (pendiente)
 
@@ -285,6 +322,7 @@ select * from public.cron_job_heartbeats where job_name = 'campaign-dispatch-wor
 ## 11. Pendiente
 
 - La QA en vivo (§9).
+- La QA en vivo de «Enviar plantilla» desde la conversación (§7 ter): cuesta un mensaje de Meta, así que se hace con el visto bueno del dueño, en Prodeseg Test o Test 100 y a un número propio.
 - Opt-out automático: hoy «No contactar» es manual. Detectar «BAJA» en la respuesta queda pendiente.
 - Encabezados con imagen, video o documento, y botones con variable en la URL.
 - Estados de entrega y lectura de Meta (necesitan el webhook del número, que hoy es de Chatwoot).

@@ -4,7 +4,7 @@ import type {
     MetaAdsCampaignConfigResponse,
     MetaCampaignInsightsResponse,
     SaveMetaAdsCampaignConfigParams,
-} from "@/features/meta-ads/model/metaAdsInsightsModel";
+} from "@/domain/meta/metaAdsInsightsModel";
 
 export interface FetchMetaCampaignInsightsParams {
     since: string;

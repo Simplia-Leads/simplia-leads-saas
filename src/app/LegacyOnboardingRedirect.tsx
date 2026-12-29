@@ -1,5 +1,5 @@
 import { Navigate, useLocation, useParams } from 'react-router-dom';
-import { ONBOARDING_PATH, onboardingProjectPath } from '@/app/routes';
+import { ONBOARDING_PATH, onboardingProjectPath } from '@/shared/navigation/routes';
 
 /**
  * Redirige la ruta antigua `/onboarding-bre[/:projectId]` a `/configuracion-inicial`.

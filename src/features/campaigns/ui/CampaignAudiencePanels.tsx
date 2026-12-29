@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { StatusBadge } from '@/shared/ui/brand';
 import { formatDateTime } from '@/lib/leadDisplay';
+import { buildWindowedListState } from '@/lib/windowedList';
+import { TablePaginationControls } from '@/shared/ui/dashboard/TablePaginationControls';
 import {
     CAMPAIGN_CHANNEL_RULES,
     formatWindowCountdown,
@@ -146,6 +148,9 @@ export const SuppressionsCard = ({ organizationId, actions, locked }: Suppressio
     const suppressions = useCampaignSuppressions(organizationId);
     // Solo celulares: los correos tienen su propia lista en Correo → Campañas.
     const phoneRows = (suppressions.data ?? []).filter((item): item is typeof item & { phoneE164: string } => Boolean(item.phoneE164));
+    // Crece con cada baja: 20 por página (docs/architecture/PAGINACION_DE_LISTAS.md).
+    const [page, setPage] = useState(1);
+    const pageState = buildWindowedListState(phoneRows, page);
     const [phone, setPhone] = useState('');
     const [reason, setReason] = useState('');
     const add = async () => {
@@ -172,7 +177,7 @@ export const SuppressionsCard = ({ organizationId, actions, locked }: Suppressio
                 </div>
                 {phoneRows.length > 0 && (
                     <ul className="divide-y divide-border rounded-xl border border-border">
-                        {phoneRows.map((item) => (
+                        {pageState.visibleItems.map((item) => (
                             <li key={item.phoneE164} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
                                 <span>
                                     <span className="font-medium">{item.phoneE164}</span>
@@ -186,6 +191,7 @@ export const SuppressionsCard = ({ organizationId, actions, locked }: Suppressio
                         ))}
                     </ul>
                 )}
+                <TablePaginationControls pageState={pageState} onPageChange={setPage} />
             </CardContent>
         </Card>
     );

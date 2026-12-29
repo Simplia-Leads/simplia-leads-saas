@@ -29,7 +29,7 @@ const ENVIRONMENT_MODULE = "_shared/environment.ts";
 const IGNORED = new Set([ENVIRONMENT_MODULE, "_shared/database.types.ts"]);
 
 const PRODUCTION_ADDRESS = /https?:\/\/(?:www\.)?simplialeads\.com|n8n-padre\.simpliaconsulting\.com|imfgvtcqisknzuyzhsur|leads\.simpliaconsulting\.com|recepcion\.simplialeads\.com/i;
-const ENVIRONMENT_VARIABLE_READ = /Deno\.env\.get\(\s*["'`](APP_ENV|APP_BASE_URL|APP_PUBLIC_URL|N8N_BASE_URL|EMAIL_ASSET_BASE_URL|BILLING_REPLY_DOMAIN|EMAIL_ALLOWED_RECIPIENTS|META_TEST_EVENT_CODE)["'`]/;
+const ENVIRONMENT_VARIABLE_READ = /Deno\.env\.get\(\s*["'`](APP_ENV|APP_BASE_URL|APP_PUBLIC_URL|N8N_BASE_URL|EMAIL_ASSET_BASE_URL|BILLING_REPLY_DOMAIN|EMAIL_ALLOWED_RECIPIENTS|META_TEST_EVENT_CODE|LEGAL_SYNC_PEER_URL)["'`]/;
 
 const walk = (dir) => readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);

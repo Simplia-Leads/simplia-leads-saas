@@ -17,7 +17,7 @@ const {
     ADMIN_PORTAL_TABS,
     COMPANIES_SUB_TABS,
     FINANCE_SUB_TABS,
-} = jiti("../../src/features/admin/model/types.ts");
+} = jiti("../../src/domain/admin/types.ts");
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const test = (name, fn) => {
@@ -45,6 +45,7 @@ test("el sidebar administrativo conserva el orden exacto solicitado", () => {
         CUSTOMER_NAV_ITEMS.map(({ label, href }) => [label, href]),
         [
             ["Dashboard", "/"],
+            ["Aprobaciones", "/aprobaciones"],
             ["Ayuda", "/ayuda"],
             ["Ajustes", "/ajustes"],
             ["Asistente de Ventas", "/asistente-de-ventas"],
@@ -52,7 +53,9 @@ test("el sidebar administrativo conserva el orden exacto solicitado", () => {
             ["Campañas", "/campanas"],
         ],
     );
+    // Aprobaciones (2026-12-15) solo para administradores de leads: se pide aparte con `canApprove`.
     assert.equal(getCustomerNavItems(true).length, 6);
+    assert.equal(getCustomerNavItems(true, true).length, 7);
     assert.deepEqual(getCustomerNavItems(false).map((item) => item.label), ["Dashboard", "Ayuda", "Ajustes"]);
     assert.equal(isCustomerNavItemActive("/ajustes/facturacion", "/ajustes"), true);
 });
@@ -136,7 +139,7 @@ test("las rutas antiguas redirigen conservando query y hash y PayPhone usa la ru
 });
 
 test("el portal organiza Empresas y Finanzas, y Métricas ya no es un placeholder", () => {
-    assert.deepEqual(ADMIN_PORTAL_TABS, ["overview", "companies", "finance", "support", "operations", "marketing", "partners", "security"]);
+    assert.deepEqual(ADMIN_PORTAL_TABS, ["overview", "companies", "finance", "support", "operations", "marketing", "partners", "legal", "security"]);
     assert.deepEqual(COMPANIES_SUB_TABS, ["subscriptions", "activations", "invoices"]);
     assert.deepEqual(FINANCE_SUB_TABS, ["plans", "metrics", "whatsapp_prices"]);
     const portal = read("src/features/admin/ui/AdminPortalPage.tsx");

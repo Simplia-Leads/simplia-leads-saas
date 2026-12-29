@@ -121,6 +121,18 @@ export const leadFieldApplies = (
     return scope === "all" || (scope === "handoff") === handoffAfterData;
 };
 
+/**
+ * Whether not having a field stops the visitor. Meetings store email and city as required because the invitation needs
+ * them; on the way to the team there is no invitation, so there they are asked once and never hold anyone (owner,
+ * 2026-12-21). Same rule in SQL: `skip_qualification_lead_field`.
+ */
+export const leadFieldIsRequired = (
+    field: { fieldKey?: unknown; customKey?: unknown; required?: boolean | null },
+    objective: string | null | undefined,
+    handoffAfterData = false,
+): boolean => field.required === true
+    && !(handoffAfterData && objective === "meetings" && ["email", "city"].includes(leadFieldStorageKey(field)));
+
 export const leadFieldConditionOptions = (tree: QualifyingTree | null | undefined): LeadFieldConditionOption[] => {
     if (!tree?.config.enabled) return [];
     const seen = new Set<string>();

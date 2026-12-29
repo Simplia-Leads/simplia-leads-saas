@@ -5,12 +5,12 @@ import type { Database } from "../_shared/database.types.ts";
 import { PublicInsert, PublicUpdate, asInsert, toJson } from "../_shared/db-typing.ts";
 import { deleteChatwootWebhooksByUrl, deleteForeignSimpliaWebhooks, ensureChatwootWebhook } from "../_shared/chatwoot-webhooks.ts";
 import { n8nBotWebhookBaseUrls, withIntegrationToken } from "../_shared/n8n-bot-webhook.ts";
-import { n8nObjectName, resolveAppBaseUrl, resolveN8nBaseUrl } from "../_shared/environment.ts";
+import { appEnvironment, n8nObjectName, resolveAppBaseUrl, resolveN8nBaseUrl } from "../_shared/environment.ts";
 import { ensureBotDeliverySigningSecret } from "../_shared/bot-delivery-secret.ts";
 import { tenantTableName } from "../_shared/tenant-safe-cw.ts";
 import { ensureMessagingDataset } from "../_shared/meta-capi-transport.ts";
 import { normalizeMetaEventSourceUrl } from "../_shared/meta-event-source-url.ts";
-import { ensureChatwootLabels, ensureChatwootContactAttributes } from "../_shared/chatwoot-provisioning.ts";
+import { ensureChatwootLabels, ensureChatwootCustomAttributes } from "../_shared/chatwoot-provisioning.ts";
 import {
     listChatwootInboxes,
     createTelegramInbox,
@@ -43,8 +43,10 @@ import { resolveOrgPlanTier, resolveOrgPlanTierOrThrow } from "../_shared/plan-t
 import {
     loadChannelNoticeSettingsByInbox,
     loadDisabledBotInboxIds,
+    loadWebsiteWhatsAppInvitesByInbox,
     seedNewChannelNoticeSettings,
 } from "../_shared/channel-bot.ts";
+import { EMPTY_WEBSITE_WHATSAPP_INVITE, validateWebsiteWhatsAppInvite } from "../_shared/website-whatsapp-invite.ts";
 import { DEFAULT_CHANNEL_NOTICE_SETTINGS } from "../_shared/channel-service-notices.ts";
 import { probeOpenAiKey } from "../_shared/openai-key-probe.ts";
 import { isSelfHostedChatwootInstance, resolveChatwootProfileAccess, resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
@@ -67,6 +69,20 @@ import { parsePurgeStorageTargets } from "../_shared/organization-purge.ts";
 import { requireCapabilityForAction, resolveEffectiveCapabilities } from "../_shared/internal-auth.ts";
 import type { InternalCapability } from "../_shared/internal-permissions.ts";
 import { requireVerifiedStepUp } from "../_shared/step-up.ts";
+import { compareTermsVersions, EDITABLE_TERMS_DOCUMENTS, editableTermsDocument, termsDraftError } from "../_shared/terms-editor.ts";
+import { TERMS_ACCEPTANCE_CHECKBOX_TEXT } from "../_shared/terms-acceptance.ts";
+import {
+    applySyncedTermsDocument,
+    callLegalSyncPeer,
+    comparePeerDocument,
+    environmentLabel,
+    normalizeTermsContent,
+    otherEnvironment,
+    peerDocumentsByCode,
+    termsContentHash,
+    termsSyncDatabase,
+} from "../_shared/legal-terms-sync.ts";
+import { asUntypedRpcClient } from "../_shared/chatwoot-test-instances.ts";
 import { createApprovalRequest, decideApprovalRequest, registerApprovalExecutor } from "../_shared/approvals.ts";
 import { logAuditEvent, resolveRequestIp } from "../_shared/audit-log.ts";
 import { auditedAction } from "../_shared/organization-action-log.ts";
@@ -112,6 +128,8 @@ const ORG_INTEGRATIONS_ACTION_CAPABILITIES: Record<string, InternalCapability[]>
     admin_update_chatwoot_oauth_apps_status: CLIENTS_WRITE_OR_TECHNICAL,
     admin_save_chatwoot_admin_login: CLIENTS_WRITE_OR_TECHNICAL,
     admin_save_app_openai_key: CLIENTS_WRITE_OR_TECHNICAL,
+    admin_save_qa_openai_key: CLIENTS_WRITE_OR_TECHNICAL,
+    admin_remove_qa_openai_key: CLIENTS_WRITE_OR_TECHNICAL,
     admin_save_whatsapp_group: CLIENTS_WRITE_OR_TECHNICAL,
     admin_remove_whatsapp_group: CLIENTS_WRITE_OR_TECHNICAL,
     admin_list_subscriptions: CLIENTS_READ,
@@ -136,6 +154,10 @@ const ORG_INTEGRATIONS_ACTION_CAPABILITIES: Record<string, InternalCapability[]>
     // en Campañas. Step-up + motivo + audit_events; sin maker/checker (no
     // cambia ningún cobro de Simplia). La lectura va por PostgREST.
     admin_update_whatsapp_prices: ["manage_finance"],
+    admin_list_terms_documents: ["manage_legal_documents"],
+    admin_get_terms_document: ["manage_legal_documents"],
+    admin_publish_terms_document: ["manage_legal_documents"],
+    admin_sync_terms_document: ["manage_legal_documents"],
     // Finanzas → Métricas (/admin): 7 lecturas agregadas nuevas — ninguna
     // pasa por maker/checker, "Marcar pago" sigue siendo
     // admin_update_billing_period_payment de arriba, reutilizado tal cual.
@@ -393,6 +415,7 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         webhookSecretSet,
         openaiBotKeySet,
         openaiAppKeySet,
+        openaiQaKeySet,
         gcalClientIdSet,
         gcalClientSecretSet,
         microsoftClientIdSet,
@@ -411,12 +434,17 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
     ] = await Promise.all([
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "chatwoot_api_token" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "chatwoot_webhook_secret" }),
-        // Dos claves de OpenAI con dueños de costo distintos (SL-PMO-010):
+        // TRES claves de OpenAI con dueños de costo distintos (SL-PMO-010):
         // _bot la crea y paga el negocio (alimenta n8n) y la carga él mismo en
         // su configuración inicial; _app la crea Simplia en un Project propio
-        // por cliente y la carga en /admin al activar Chatwoot.
+        // por cliente y la carga en /admin al activar Chatwoot; _qa la carga
+        // Simplia en /admin y solo paga las conversaciones marcadas como
+        // prueba (`simplia_prueba = silenciosa`), para que una corrida de QA
+        // sobre un negocio real nunca le cobre al cliente. Sin ella, esas
+        // conversaciones siguen cayendo en _bot, como antes.
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "openai_api_key_bot" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "openai_api_key_app" }),
+        supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "openai_api_key_qa" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "google_calendar_client_id" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "google_calendar_client_secret" }),
         supabase.rpc("has_organization_secret", { p_organization_id: organizationId, p_secret_key: "microsoft_client_id" }),
@@ -586,6 +614,9 @@ const getStatusForOrg = async (supabase: SupabaseClient, supabaseUrl: string, or
         openaiBotKeySource: cleanText((openaiBotKeyStateRow.data as UnknownRecord | null)?.key_source) || null,
         // Clave de la app: la carga Simplia en /admin junto con Chatwoot.
         openaiAppConfigured: Boolean(openaiAppKeySet.data),
+        // Clave de QA: opcional. Puesta, el asistente la usa en las
+        // conversaciones de prueba silenciosa y el negocio no paga esos turnos.
+        openaiQaConfigured: Boolean(openaiQaKeySet.data),
         whatsappGroup: whatsappGroupRow.data
             ? {
                 id: cleanText((whatsappGroupRow.data as UnknownRecord).id),
@@ -989,8 +1020,9 @@ const saveChatwootCredentialsForOrg = async (
         }
     }
 
-    // Seed the standard SimpliaLeads labels + contact attributes into the
-    // account (idempotent). Like the webhooks, failures here are surfaced as
+    // Seed the standard SimpliaLeads labels + custom attributes (contact and
+    // conversation) into the account, and bring their descriptions up to date
+    // (idempotent). Like the webhooks, failures here are surfaced as
     // warnings — the credentials are already saved and the dashboard can run
     // without them; missing catalog entries only degrade categorization.
     try {
@@ -1003,7 +1035,7 @@ const saveChatwootCredentialsForOrg = async (
     }
 
     try {
-        const attributeResult = await ensureChatwootContactAttributes(chatwootBaseUrl, accountId, apiToken);
+        const attributeResult = await ensureChatwootCustomAttributes(chatwootBaseUrl, accountId, apiToken);
         if (attributeResult.errors.length) {
             warnings.push(`Atributos: no se pudieron crear ${attributeResult.errors.length} (${attributeResult.errors.join("; ")}).`);
         }
@@ -2508,7 +2540,7 @@ serve(async (req) => {
                 .eq("chatwoot_account_id", access.accountId);
             const provenanceInboxIds = new Set(((provenanceRows ?? []) as UnknownRecord[]).map((row) => Number(row.chatwoot_inbox_id)));
 
-            const [{ providerStatusBySlug, providerLastSuccessAt }, lastInboundByInbox, planTier, botOffInboxIds, noticeSettingsByInbox] = await Promise.all([
+            const [{ providerStatusBySlug, providerLastSuccessAt }, lastInboundByInbox, planTier, botOffInboxIds, noticeSettingsByInbox, websiteInvitesByInbox] = await Promise.all([
                 loadChannelProviderStatus(supabase),
                 loadLastInboundByInbox(supabase, profile.organizationId, access.accountId),
                 // Simplia entrando como administrador no tiene las restricciones de la prueba (2026-10-27).
@@ -2517,6 +2549,9 @@ serve(async (req) => {
                 // Los dos avisos de cada canal (2026-12-15). Si falla la lectura, la lista sigue con los valores de siempre.
                 loadChannelNoticeSettingsByInbox(supabase, profile.organizationId, access.accountId)
                     .catch(() => new Map<number, typeof DEFAULT_CHANNEL_NOTICE_SETTINGS>()),
+                // Invitación a WhatsApp del canal Sitio web (2026-12-15). Si falla la lectura, sale apagada y vacía.
+                loadWebsiteWhatsAppInvitesByInbox(supabase, profile.organizationId, access.accountId)
+                    .catch(() => new Map<number, typeof EMPTY_WEBSITE_WHATSAPP_INVITE>()),
             ]);
 
             // Se devuelven TODOS los inboxes, no solo los tipos conocidos: el
@@ -2548,6 +2583,10 @@ serve(async (req) => {
                     // (con el asistente apagado). Sin fila: el primero encendido y el segundo apagado, como antes.
                     offHoursNoticeEnabled: (noticeSettingsByInbox.get(inbox.id) ?? DEFAULT_CHANNEL_NOTICE_SETTINGS).offHoursNoticeEnabled,
                     botOffNoticeEnabled: (noticeSettingsByInbox.get(inbox.id) ?? DEFAULT_CHANNEL_NOTICE_SETTINGS).botOffNoticeEnabled,
+                    // Solo el canal Sitio web tiene invitación a WhatsApp; los demás devuelven null.
+                    websiteWhatsAppInvite: slug === "web_widget"
+                        ? (websiteInvitesByInbox.get(inbox.id) ?? EMPTY_WEBSITE_WHATSAPP_INVITE)
+                        : null,
                 };
             });
 
@@ -2980,6 +3019,73 @@ serve(async (req) => {
                     previousValue: { notice, enabled: previousEnabled },
                     newValue: { notice, enabled, channelName: cleanText(body.channelName) || null },
                     response: jsonResponse({ ok: true, inboxId, notice, enabled }),
+                };
+            });
+        }
+
+        // Invitación a WhatsApp del canal «Sitio web» (2026-12-15): mensaje editable + enlace de WhatsApp que el
+        // asistente manda UNA vez, en el primer mensaje de cada conversación nueva del widget
+        // (`chatwoot-label-webhook`). El dominio valida: solo wa.me o api.whatsapp.com/send, mensaje de hasta 300
+        // caracteres y sin HTML. Guardar no toca los demás interruptores del canal.
+        if (action === "set_website_whatsapp_invite") {
+            return await auditedAction(orgActionAuditCtx(), async () => {
+                if (!requireOrgAdmin(profile)) {
+                    return { response: jsonResponse({ ok: false, error: "Solo el administrador del negocio puede cambiar la invitación a WhatsApp." }, { status: 403 }) };
+                }
+                const inboxId = normalizeAccountId(body.inboxId);
+                if (!inboxId) {
+                    return { response: jsonResponse({ ok: false, error: "inboxId es obligatorio." }, { status: 400 }) };
+                }
+                const validation = validateWebsiteWhatsAppInvite({
+                    enabled: body.enabled,
+                    message: body.message,
+                    whatsappUrl: body.whatsappUrl,
+                });
+                if (!validation.ok) {
+                    return { response: jsonResponse({ ok: false, error: validation.error }, { status: 400 }) };
+                }
+                const invite = validation.value;
+                const access = await resolveOrgChatwootAccess(supabase, profile.organizationId);
+                if (!access) {
+                    return { response: jsonResponse({ ok: false, error: "Tu cuenta de Chatwoot todavía no está activada." }, { status: 409 }) };
+                }
+                const inboxes = await listChatwootInboxes(access.baseUrl, access.accountId, access.apiToken);
+                const target = inboxes.find((inbox) => inbox.id === inboxId);
+                if (!target || resolveChannelSlug(target.channelType) !== "web_widget") {
+                    return { response: jsonResponse({ ok: false, error: "La invitación a WhatsApp solo aplica al canal Sitio web." }, { status: 400 }) };
+                }
+                // Las tres columnas son de la migración 20261215140000; los tipos generados las conocen cuando llega a producción.
+                // deno-lint-ignore no-explicit-any
+                const store = supabase as unknown as { from: (table: string) => any };
+                const { data: previous } = await store
+                    .from("organization_channel_bot_settings")
+                    .select("website_whatsapp_invite_enabled, website_whatsapp_invite_message, website_whatsapp_invite_url")
+                    .eq("organization_id", profile.organizationId)
+                    .eq("chatwoot_account_id", access.accountId)
+                    .eq("chatwoot_inbox_id", inboxId)
+                    .maybeSingle();
+                const { error: saveError } = await store
+                    .from("organization_channel_bot_settings")
+                    .upsert({
+                        organization_id: profile.organizationId,
+                        chatwoot_account_id: access.accountId,
+                        chatwoot_inbox_id: inboxId,
+                        website_whatsapp_invite_enabled: invite.enabled,
+                        website_whatsapp_invite_message: invite.message || null,
+                        website_whatsapp_invite_url: invite.whatsappUrl || null,
+                        updated_at: new Date().toISOString(),
+                        updated_by: profile.userId,
+                    }, { onConflict: "organization_id,chatwoot_account_id,chatwoot_inbox_id" });
+                if (saveError) throw saveError;
+                return {
+                    resourceType: "channel",
+                    resourceId: String(inboxId),
+                    previousValue: {
+                        enabled: previous?.website_whatsapp_invite_enabled === true,
+                        whatsappUrl: typeof previous?.website_whatsapp_invite_url === "string" ? previous.website_whatsapp_invite_url : null,
+                    },
+                    newValue: { enabled: invite.enabled, whatsappUrl: invite.whatsappUrl || null, channelName: cleanText(body.channelName) || null },
+                    response: jsonResponse({ ok: true, inboxId, invite }),
                 };
             });
         }
@@ -3677,6 +3783,58 @@ serve(async (req) => {
                 p_secret_value: apiKey,
             });
             if (error) throw new Error(`OpenAI (app): ${error.message}`);
+            return jsonResponse({ ok: true });
+        }
+
+        // Clave de QA (2026-12-13, pedido del dueño). Opcional y por negocio. La usa el asistente SOLO en las
+        // conversaciones marcadas como prueba silenciosa (`simplia_prueba = silenciosa`, la marca que pone el arnés
+        // de QA), que es donde antes se gastaba la clave del propio negocio: una corrida sobre Prodeseg o Test 3
+        // reales le cobraba al cliente. Sin clave de QA todo sigue igual, cayendo en `openai_api_key_bot`.
+        // Quien la elige es `Resolve Business` en n8n (citas y reuniones): ver N8N_WORKFLOW.md.
+        if (action === "admin_save_qa_openai_key") {
+            const targetOrganizationId = cleanText(body.targetOrganizationId);
+            const apiKey = cleanText(body.apiKey);
+            if (!targetOrganizationId || !apiKey) {
+                return jsonResponse({ ok: false, error: "targetOrganizationId y apiKey son obligatorios." }, { status: 400 });
+            }
+            if (!apiKey.startsWith("sk-") || apiKey.length < 20) {
+                return jsonResponse({ ok: false, error: "La API key de OpenAI no tiene el formato esperado (debe empezar con \"sk-\")." }, { status: 400 });
+            }
+            const { data: organization } = await supabase
+                .from("organizations")
+                .select("id")
+                .eq("id", targetOrganizationId)
+                .maybeSingle();
+            if (!organization) return jsonResponse({ ok: false, error: "La organización no existe." }, { status: 404 });
+
+            // Misma prueba que la clave del bot: una clave que OpenAI rechaza no se guarda, y la anterior sigue.
+            const keyCheck = await probeOpenAiKey(apiKey);
+            if (keyCheck === "invalid_key") {
+                return jsonResponse({
+                    ok: false,
+                    keyCheck,
+                    error: "OpenAI rechazó esta API key: no existe, fue revocada o está incompleta. Cópiala de nuevo desde platform.openai.com/api-keys.",
+                }, { status: 400 });
+            }
+            const { error } = await supabase.rpc("set_organization_secret", {
+                p_organization_id: targetOrganizationId,
+                p_secret_key: "openai_api_key_qa",
+                p_secret_value: apiKey,
+            });
+            if (error) throw new Error(`OpenAI (QA): ${error.message}`);
+            return jsonResponse({ ok: true, keyCheck });
+        }
+
+        if (action === "admin_remove_qa_openai_key") {
+            const targetOrganizationId = cleanText(body.targetOrganizationId);
+            if (!targetOrganizationId) {
+                return jsonResponse({ ok: false, error: "targetOrganizationId es obligatorio." }, { status: 400 });
+            }
+            const { error } = await supabase.rpc("delete_organization_secret", {
+                p_organization_id: targetOrganizationId,
+                p_secret_key: "openai_api_key_qa",
+            });
+            if (error) throw new Error(`OpenAI (QA): ${error.message}`);
             return jsonResponse({ ok: true });
         }
 
@@ -5112,6 +5270,326 @@ serve(async (req) => {
                 ip: resolveRequestIp(req),
             });
             return jsonResponse({ ok: true, changedRows: Number(changedRows ?? 0) });
+        }
+
+        // /admin → Legal: los textos legales que el cliente acepta (decisión del dueño, 2026-12-23; docs/legal/README.md,
+        // «Editar desde /admin»). Publicar crea una versión nueva y archiva la vigente, nunca sobrescribe: la versión que
+        // un cliente aceptó es la evidencia de lo que leyó. Rige al instante en el entorno donde se publica.
+        if (action === "admin_list_terms_documents") {
+            const codes = EDITABLE_TERMS_DOCUMENTS.map((document) => document.code);
+            const { data, error } = await supabase
+                .from("terms_documents")
+                .select("id, code, version, title, status, effective_at, created_by, metadata")
+                .in("code", codes)
+                .in("status", ["active", "archived"])
+                .order("effective_at", { ascending: false });
+            if (error) throw new Error(error.message);
+            const rows = (data ?? []) as UnknownRecord[];
+            const activeIds = rows.filter((row) => row.status === "active").map((row) => cleanText(row.id));
+            const authorIds = [...new Set(rows.map((row) => cleanText(row.created_by)).filter(Boolean))];
+            const [contentResult, authorResult] = await Promise.all([
+                activeIds.length
+                    ? supabase.from("terms_documents").select("id, content_md").in("id", activeIds)
+                    : Promise.resolve({ data: [] as UnknownRecord[], error: null }),
+                authorIds.length
+                    ? supabase.from("user_profiles").select("id, email, display_name").in("id", authorIds)
+                    : Promise.resolve({ data: [] as UnknownRecord[], error: null }),
+            ]);
+            if (contentResult.error) throw new Error(contentResult.error.message);
+            const contentById = new Map(((contentResult.data ?? []) as UnknownRecord[])
+                .map((row) => [cleanText(row.id), String(row.content_md ?? "")]));
+            const authorById = new Map(((authorResult.data ?? []) as UnknownRecord[])
+                .map((row) => [cleanText(row.id), cleanText(row.display_name) || cleanText(row.email)]));
+            const describe = (row: UnknownRecord) => {
+                const metadata = (row.metadata ?? {}) as UnknownRecord;
+                return {
+                    id: cleanText(row.id),
+                    version: cleanText(row.version),
+                    title: cleanText(row.title),
+                    status: cleanText(row.status),
+                    effectiveAt: row.effective_at ?? null,
+                    publishedFromAdmin: cleanText(metadata.published_from) === "admin_editor",
+                    publishedBy: authorById.get(cleanText(row.created_by)) || null,
+                    reason: cleanText(metadata.reason) || null,
+                    // Copiada desde el otro entorno (legal-terms-sync): de cuál.
+                    syncedFrom: cleanText(((metadata.synced_from ?? {}) as UnknownRecord).environment) || null,
+                };
+            };
+            // Pruebas y producción, siempre iguales (decisión del dueño, 2026-12-23): lo vigente del otro entorno, para
+            // comparar. Si no responde, la pantalla lo dice y lo de aquí se sigue viendo y editando.
+            const here = appEnvironment();
+            const peerEnvironment = otherEnvironment(here);
+            const peerStatus = await callLegalSyncPeer("status");
+            const peerDocuments = peerDocumentsByCode(peerStatus.ok ? peerStatus.data : {});
+            const documents = await Promise.all(EDITABLE_TERMS_DOCUMENTS.map(async (document) => {
+                const versions = rows.filter((row) => row.code === document.code);
+                const active = versions.find((row) => row.status === "active") ?? null;
+                const contentMd = active ? contentById.get(cleanText(active.id)) ?? "" : "";
+                const contentHash = active ? await termsContentHash(cleanText(active.title), contentMd) : "";
+                const peer = peerDocuments.get(document.code) ?? null;
+                return {
+                    ...document,
+                    active: active ? { ...describe(active), contentMd, contentHash } : null,
+                    history: versions.map(describe),
+                    peer: peerStatus.ok
+                        ? {
+                            state: comparePeerDocument(active ? { version: cleanText(active.version), contentHash } : null, peer),
+                            version: peer?.version ?? null,
+                            title: peer?.title ?? null,
+                            contentHash: peer?.contentHash ?? null,
+                            effectiveAt: peer?.effectiveAt ?? null,
+                        }
+                        : null,
+                };
+            }));
+            return jsonResponse({
+                ok: true,
+                documents,
+                checkoutPhrase: TERMS_ACCEPTANCE_CHECKBOX_TEXT,
+                sync: {
+                    environment: here,
+                    peerEnvironment,
+                    peerLabel: environmentLabel(peerEnvironment),
+                    available: peerStatus.ok,
+                    reason: peerStatus.ok ? null : peerStatus.reason,
+                    message: peerStatus.ok ? null : peerStatus.message,
+                },
+            });
+        }
+
+        if (action === "admin_get_terms_document") {
+            const documentId = cleanText(body.documentId);
+            if (!documentId) return jsonResponse({ ok: false, error: "Falta la versión." }, { status: 400 });
+            const { data, error } = await supabase
+                .from("terms_documents")
+                .select("id, code, version, title, content_md, status, effective_at")
+                .eq("id", documentId)
+                .maybeSingle();
+            if (error) throw new Error(error.message);
+            if (!data || !editableTermsDocument(cleanText(data.code))) {
+                return jsonResponse({ ok: false, error: "No se encontró esa versión." }, { status: 404 });
+            }
+            return jsonResponse({
+                ok: true,
+                document: {
+                    id: cleanText(data.id),
+                    code: cleanText(data.code),
+                    version: cleanText(data.version),
+                    title: cleanText(data.title),
+                    contentMd: String(data.content_md ?? ""),
+                    status: cleanText(data.status),
+                    effectiveAt: data.effective_at ?? null,
+                },
+            });
+        }
+
+        if (action === "admin_publish_terms_document") {
+            const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+            const code = cleanText(body.code);
+            const baseDocumentId = cleanText(body.baseDocumentId);
+            // Tal cual llegaron: el hash del step-up se calculó sobre estos valores exactos.
+            const version = String(body.version ?? "");
+            const title = String(body.title ?? "");
+            const contentMd = String(body.contentMd ?? "");
+            const reason = cleanText(body.reason);
+            if (!stepUpChallengeId) return jsonResponse({ ok: false, error: "Falta la reautenticación reforzada para esta acción." }, { status: 400 });
+            if (!editableTermsDocument(code)) return jsonResponse({ ok: false, error: "Ese documento no se edita desde aquí." }, { status: 400 });
+            if (!baseDocumentId) return jsonResponse({ ok: false, error: "Falta la versión sobre la que editaste." }, { status: 400 });
+
+            const { data: current, error: currentError } = await supabase
+                .from("terms_documents")
+                .select("id, version, title, content_md")
+                .eq("code", code)
+                .eq("status", "active")
+                .order("effective_at", { ascending: false })
+                .limit(1)
+                .maybeSingle();
+            if (currentError) throw new Error(currentError.message);
+            if (!current) return jsonResponse({ ok: false, error: "Ese documento no tiene una versión vigente." }, { status: 404 });
+            if (cleanText(current.id) !== baseDocumentId) {
+                return jsonResponse({
+                    ok: false,
+                    error: "Otra persona publicó una versión mientras editabas. Recarga y vuelve a aplicar tus cambios.",
+                }, { status: 409 });
+            }
+            const draftError = termsDraftError(
+                { code, version, title, contentMd, reason },
+                { version: cleanText(current.version), title: cleanText(current.title), contentMd: String(current.content_md ?? "") },
+                TERMS_ACCEPTANCE_CHECKBOX_TEXT,
+            );
+            if (draftError) return jsonResponse({ ok: false, error: draftError }, { status: 400 });
+            // El otro entorno no puede tener ya esa versión (u otra mayor): la copia chocaría y quedarían distintos.
+            // Si no responde, se publica igual aquí y la copia se repite después con «Copiar a …».
+            const peerBefore = await callLegalSyncPeer("status");
+            const peerCurrent = peerBefore.ok ? peerDocumentsByCode(peerBefore.data).get(code) : undefined;
+            if (peerCurrent && compareTermsVersions(version.trim(), peerCurrent.version) <= 0) {
+                const peerLabel = environmentLabel(otherEnvironment(appEnvironment()));
+                return jsonResponse({
+                    ok: false,
+                    error: `En ${peerLabel} ya rige la versión ${peerCurrent.version}. Usa una versión mayor para que los dos entornos queden iguales.`,
+                }, { status: 409 });
+            }
+
+            await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, {
+                actionType: "publish_terms_document",
+                resourceType: "terms_document",
+                resourceId: code,
+                payload: { code, baseDocumentId, version, title, contentMd },
+            });
+            // La función SQL es de 20261223140000 y database.types.ts se regenera desde la base: hasta entonces, sin tipos.
+            const { data: published, error } = await asUntypedRpcClient(supabase).rpc("admin_publish_terms_document", {
+                p_code: code,
+                p_base_document_id: baseDocumentId,
+                p_version: version.trim(),
+                p_title: title.trim(),
+                p_content_md: contentMd.replace(/\r\n/g, "\n").trim(),
+                p_reason: reason,
+                p_actor: profile.userId,
+            });
+            if (error) {
+                if (/Otra persona publicó|Ya existe la versión/.test(error.message)) {
+                    return jsonResponse({ ok: false, error: error.message }, { status: 409 });
+                }
+                throw new Error(error.message);
+            }
+            await logAuditEvent(supabase, {
+                actorUserId: profile.userId,
+                action: "terms_document.published",
+                resourceType: "terms_document",
+                resourceId: code,
+                previousValue: { documentId: baseDocumentId, version: cleanText(current.version), title: cleanText(current.title) },
+                newValue: { ...((published ?? {}) as UnknownRecord), title: title.trim() },
+                reason,
+                riskLevel: "N2",
+                ip: resolveRequestIp(req),
+            });
+            // Y el mismo texto, al otro entorno. Nunca se avisa a los clientes.
+            const copy = await callLegalSyncPeer("publish", {
+                code,
+                version: version.trim(),
+                title: title.trim(),
+                contentMd: normalizeTermsContent(contentMd),
+                reason,
+                sourceDocumentId: cleanText(((published ?? {}) as UnknownRecord).id) || null,
+                sourcePublishedBy: profile.email || null,
+            });
+            const peerLabel = environmentLabel(otherEnvironment(appEnvironment()));
+            return jsonResponse({
+                ok: true,
+                published,
+                sync: copy.ok
+                    ? { ok: true, peerLabel, status: cleanText(copy.data.status) || "published", message: null }
+                    : { ok: false, peerLabel, status: copy.reason, message: copy.message },
+            });
+        }
+
+        // «Copiar a …» / «Traer de …»: iguala un documento entre pruebas y producción cuando quedaron distintos (la copia
+        // automática falló, o se publicó con una migración en un solo entorno). Step-up atado a la versión y la huella
+        // exactas que se ven en pantalla: si cambió mientras tanto, se pide recargar.
+        if (action === "admin_sync_terms_document") {
+            const stepUpChallengeId = cleanText(body.stepUpChallengeId);
+            const code = cleanText(body.code);
+            const direction = cleanText(body.direction);
+            const version = cleanText(body.version);
+            const contentHash = cleanText(body.contentHash);
+            if (!stepUpChallengeId) return jsonResponse({ ok: false, error: "Falta la reautenticación reforzada para esta acción." }, { status: 400 });
+            if (!editableTermsDocument(code)) return jsonResponse({ ok: false, error: "Ese documento no se edita desde aquí." }, { status: 400 });
+            if (direction !== "push" && direction !== "pull") return jsonResponse({ ok: false, error: "Dirección inválida." }, { status: 400 });
+            if (!version || !contentHash) return jsonResponse({ ok: false, error: "Falta la versión que se va a copiar." }, { status: 400 });
+            const here = appEnvironment();
+            const peerEnvironment = otherEnvironment(here);
+            const peerLabel = environmentLabel(peerEnvironment);
+            const changedMessage = "El documento cambió mientras tanto. Recarga y vuelve a intentarlo.";
+
+            // Lo que se va a copiar, comprobado contra lo que se vio en pantalla.
+            let source: { id: string | null; version: string; title: string; contentMd: string; reason: string | null };
+            if (direction === "push") {
+                const { data: current, error: currentError } = await supabase
+                    .from("terms_documents")
+                    .select("id, version, title, content_md, metadata")
+                    .eq("code", code)
+                    .eq("status", "active")
+                    .order("effective_at", { ascending: false })
+                    .limit(1)
+                    .maybeSingle();
+                if (currentError) throw new Error(currentError.message);
+                if (!current) return jsonResponse({ ok: false, error: "Ese documento no tiene una versión vigente aquí." }, { status: 404 });
+                source = {
+                    id: cleanText(current.id),
+                    version: cleanText(current.version),
+                    title: cleanText(current.title),
+                    contentMd: String(current.content_md ?? ""),
+                    reason: cleanText(((current.metadata ?? {}) as UnknownRecord).reason) || null,
+                };
+            } else {
+                const fetched = await callLegalSyncPeer("get", { code });
+                if (!fetched.ok) return jsonResponse({ ok: false, error: fetched.message }, { status: 502 });
+                const document = (fetched.data.document ?? {}) as UnknownRecord;
+                source = {
+                    id: cleanText(document.id) || null,
+                    version: cleanText(document.version),
+                    title: cleanText(document.title),
+                    contentMd: String(document.contentMd ?? ""),
+                    reason: cleanText(document.reason) || null,
+                };
+            }
+            if (source.version !== version || await termsContentHash(source.title, source.contentMd) !== contentHash) {
+                return jsonResponse({ ok: false, error: changedMessage }, { status: 409 });
+            }
+
+            await requireVerifiedStepUp(supabase, profile.userId, stepUpChallengeId, {
+                actionType: "sync_terms_document",
+                resourceType: "terms_document",
+                resourceId: code,
+                payload: { code, direction, version, contentHash },
+            });
+
+            if (direction === "push") {
+                const copy = await callLegalSyncPeer("publish", {
+                    code,
+                    version: source.version,
+                    title: source.title,
+                    contentMd: normalizeTermsContent(source.contentMd),
+                    reason: source.reason ?? "",
+                    sourceDocumentId: source.id,
+                    sourcePublishedBy: profile.email || null,
+                });
+                if (!copy.ok) return jsonResponse({ ok: false, error: copy.message }, { status: copy.status === 409 ? 409 : 502 });
+                await logAuditEvent(supabase, {
+                    actorUserId: profile.userId,
+                    action: "terms_document.sync_requested",
+                    resourceType: "terms_document",
+                    resourceId: code,
+                    newValue: { direction, to: peerEnvironment, version: source.version, status: cleanText(copy.data.status) },
+                    riskLevel: "N2",
+                    ip: resolveRequestIp(req),
+                });
+                return jsonResponse({ ok: true, status: cleanText(copy.data.status) || "published", version: source.version, peerLabel });
+            }
+
+            const applied = await applySyncedTermsDocument(termsSyncDatabase(supabase), {
+                code,
+                version: source.version,
+                title: source.title,
+                contentMd: source.contentMd,
+                reason: source.reason ?? "",
+                sourceEnvironment: peerEnvironment,
+                sourceDocumentId: source.id,
+                sourcePublishedBy: null,
+                actorUserId: profile.userId,
+            });
+            if (!applied.ok) return jsonResponse({ ok: false, error: applied.error }, { status: applied.status });
+            await logAuditEvent(supabase, {
+                actorUserId: profile.userId,
+                action: "terms_document.sync_requested",
+                resourceType: "terms_document",
+                resourceId: code,
+                previousValue: { version: applied.previousVersion },
+                newValue: { direction, from: peerEnvironment, version: applied.version, status: applied.status, documentId: applied.documentId },
+                riskLevel: "N2",
+                ip: resolveRequestIp(req),
+            });
+            return jsonResponse({ ok: true, status: applied.status, version: applied.version, peerLabel });
         }
 
         // Decide (aprueba/rechaza) las solicitudes creadas por

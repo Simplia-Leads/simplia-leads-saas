@@ -1,36 +1,33 @@
-import { memberDisplayName, useOrganizationMembers } from '@/hooks/useOrganizationMembers';
-import { useActingForMember } from '@/hooks/useActingForMember';
-import { setActingForMember } from '@/lib/adminViewContext';
+import { useAuth } from '@/context/useAuth';
+import { useActingForCandidates } from '@/hooks/useActingForCandidates';
 import { ResponsableSelect } from '@/shared/ui/team/ResponsableSelect';
 
 /**
- * «Registrar mis cambios sobre leads a nombre de…», en la banda de «Entrar como administrador» (fase 2 del
- * rediseño, 2026-12-01). Simplia no es miembro del negocio: lo que haga sobre un lead (responder, cambiar la etapa,
- * una cita, una venta, los datos) cuenta para el miembro elegido, y Actividad lo muestra como «Simplia, en nombre
- * de X». Sin elegir, el servidor rechaza esas acciones (409). Campañas y configuración no lo necesitan.
+ * «Mis cambios quedan a nombre de…»: Simplia actúa como el administrador que elige (2026-12-27,
+ * `src/domain/team/actingFor.ts`). Va en la banda de «Entrar como administrador», en la barra del onboarding y en
+ * la pregunta que aparece si el servidor la pide (409). Lo que Simplia haga sobre un lead, una aprobación o la
+ * configuración inicial cuenta para ese administrador, y Actividad lo muestra como «Simplia, en nombre de X».
  *
- * Desde el 2026-12-08 muestra a cada persona como «grupo · nombre · correo», con los administradores primero
- * (`orderResponsableCandidates`), igual que cualquier desplegable de responsable.
+ * Solo lista administradores (Propietario, Administrador, Administrador de proyecto), por su grupo y con el
+ * Propietario primero, y viene elegido el Propietario. `organizationId`: el negocio, si no es el de la vista (el
+ * proyecto abierto con «Ver onboarding»).
  */
-export const ActingForMemberSelect = () => {
-    const { activeMembers, responsableOptions, loading } = useOrganizationMembers();
-    const actingFor = useActingForMember();
+export const ActingForMemberSelect = ({ organizationId }: { organizationId?: string | null }) => {
+    const auth = useAuth();
+    const { options, actingFor, choose, loading, hasCandidates } = useActingForCandidates(organizationId ?? auth.organizationId ?? null);
 
     return (
         <label className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="font-medium">Registrar mis cambios sobre leads a nombre de:</span>
+            <span className="font-medium">Mis cambios quedan a nombre de:</span>
             <ResponsableSelect
-                options={responsableOptions}
+                options={options}
                 value={actingFor?.userId ?? null}
-                onChange={(userId) => {
-                    const member = activeMembers.find((item) => item.userId === userId);
-                    setActingForMember(member ? { userId: member.userId, name: memberDisplayName(member) ?? 'Miembro' } : null);
-                }}
-                disabled={loading}
-                invalid={!actingFor}
-                placeholder="Elige un miembro"
+                onChange={choose}
+                disabled={loading || !hasCandidates}
+                invalid={!loading && !actingFor}
+                placeholder={!loading && !hasCandidates ? 'El negocio no tiene administradores activos' : 'Elige un administrador'}
                 className="h-8 w-80"
-                ariaLabel="A nombre de qué miembro"
+                ariaLabel="A nombre de qué administrador"
             />
         </label>
     );

@@ -7,6 +7,11 @@
  * Producción no cambia: sin `APP_ENV=staging` la lista es null, pasan todos los
  * destinatarios y el asunto queda igual.
  *
+ * Los correos que un administrador agrega a su equipo en pruebas también pasan, sin
+ * tocar la lista (`staging-team-recipients.ts`, 2026-12-23): `sendSimpliaEmail` los
+ * lee y se los pasa a `guardOutgoingEmail`. El buzón del negocio y los cobros no,
+ * porque le escriben a leads y clientes.
+ *
  * Lo usan los tres caminos que entregan correo desde las funciones:
  *   - `sendSimpliaEmail` (Amazon SES, `_shared/ses-email.ts`);
  *   - `sendBusinessEmail` (Gmail o Microsoft 365 del negocio, `_shared/business-mailbox.ts`);
@@ -122,16 +127,23 @@ export interface StagingEmailPlan {
     subject: string;
 }
 
-/** Puro. `allowList` null = producción: no cambia nada. */
+/**
+ * Puro. `allowList` null = producción: no cambia nada. `teamRecipients` son las direcciones (en minúsculas) que un
+ * administrador agregó a su equipo en pruebas (`staging-team-recipients.ts`): pasan aunque no estén en la lista.
+ */
 export const planStagingEmail = (
     recipients: readonly string[],
     subject: string,
     allowList: EmailAllowList | null,
+    teamRecipients: ReadonlySet<string> = new Set(),
 ): StagingEmailPlan => {
     if (!allowList) return { allowed: [...recipients], blocked: [], subject };
     const allowed: string[] = [];
     const blocked: string[] = [];
-    for (const recipient of recipients) (isAllowedRecipient(recipient, allowList) ? allowed : blocked).push(recipient);
+    for (const recipient of recipients) {
+        const passes = isAllowedRecipient(recipient, allowList) || teamRecipients.has(addressOf(recipient));
+        (passes ? allowed : blocked).push(recipient);
+    }
     return { allowed, blocked, subject: withStagingSubjectPrefix(subject) };
 };
 
@@ -140,12 +152,17 @@ export const planStagingEmail = (
  * retuvo. Si todos quedaron retenidos, el llamador no envía y devuelve
  * `blockedInStagingId()`: el flujo sigue y el registro muestra que no salió.
  */
-export const guardOutgoingEmail = (recipients: readonly string[], subject: string, source: string): StagingEmailPlan => {
+export const guardOutgoingEmail = (
+    recipients: readonly string[],
+    subject: string,
+    source: string,
+    teamRecipients: ReadonlySet<string> = new Set(),
+): StagingEmailPlan => {
     const raw = readStagingEmailAllowList();
-    const plan = planStagingEmail(recipients, subject, raw === null ? null : parseEmailAllowList(raw));
+    const plan = planStagingEmail(recipients, subject, raw === null ? null : parseEmailAllowList(raw), teamRecipients);
     if (plan.blocked.length) {
         const masked = plan.blocked.map((recipient) => maskEmailAddress(addressOf(recipient)) || "(dirección inválida)");
-        console.warn(`[pruebas] ${source}: correo retenido para ${masked.join(", ")}; no está en EMAIL_ALLOWED_RECIPIENTS.`);
+        console.warn(`[pruebas] ${source}: correo retenido para ${masked.join(", ")}; no está en EMAIL_ALLOWED_RECIPIENTS ni en el equipo.`);
     }
     return plan;
 };

@@ -97,5 +97,15 @@ export const useLeadConversationActions = ({
         }
     };
 
-    return { sendingMessage, savingAgentHandoff, sendMessage, toggleAgentHandoff };
+    // Tras «Enviar plantilla» (2026-12-26) el mensaje lo manda Graph, no este hook: solo hay que releer el historial.
+    const refreshMessages = async (lead: LeadLike | null) => {
+        if (!lead) return;
+        try {
+            replaceMessages(await reloadMessages(lead));
+        } catch (reloadError) {
+            console.error("[LeadConversation] Reload after template failed:", reloadError);
+        }
+    };
+
+    return { sendingMessage, savingAgentHandoff, sendMessage, toggleAgentHandoff, refreshMessages };
 };

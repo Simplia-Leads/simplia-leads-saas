@@ -5,7 +5,7 @@ import type { Database } from "../_shared/database.types.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
 import { logOrgActionEvent } from "../_shared/organization-action-log.ts";
 import { describeLeadAction, leadAttendOutcome, type LeadActionDescriptor } from "./leadActions.ts";
-import { ACTING_FOR_HEADER, decideLeadActor, parseActingForHeader } from "../_shared/lead-actor.ts";
+import { ACTING_FOR_HEADER, ACTING_FOR_ROLES, decideLeadActor, parseActingForHeader } from "../_shared/lead-actor.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
 import { redactChatwootSecrets } from "../_shared/chatwoot-secrets.ts";
 
@@ -257,7 +257,8 @@ serve(async (req) => {
         const descriptor = describeLeadAction(method, path, body.data, cleanText(body.leadConversationId) || null);
         const actingForHeader = req.headers.get(ACTING_FOR_HEADER);
         const actingFor = parseActingForHeader(actingForHeader);
-        let actingForIsActiveMember = false;
+        // Solo a nombre de un administrador activo (2026-12-27, `ACTING_FOR_ROLES`).
+        let actingForIsActiveAdmin = false;
         if (actingFor) {
             const { data: member, error: memberError } = await supabase
                 .from("organization_members")
@@ -265,16 +266,17 @@ serve(async (req) => {
                 .eq("organization_id", organizationId)
                 .eq("user_id", actingFor)
                 .eq("status", "active")
+                .in("role", [...ACTING_FOR_ROLES])
                 .maybeSingle();
             if (memberError) throw new Error(memberError.message);
-            actingForIsActiveMember = Boolean(member);
+            actingForIsActiveAdmin = Boolean(member);
         }
         const actor = decideLeadActor({
             realUserId: authContext.userId,
             isPlatformAdmin: authContext.isPlatformAdmin,
             viewingAs: Boolean(adminViewOrganizationId) && authContext.isPlatformAdmin,
             actingForHeader,
-            actingForIsActiveMember,
+            actingForIsActiveAdmin,
             isLeadWrite: Boolean(descriptor),
         });
         if (!actor.ok) {

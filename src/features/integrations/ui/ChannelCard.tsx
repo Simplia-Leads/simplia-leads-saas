@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Code2, Facebook, Globe, Instagram, Loader2, MessageCircle, Music2, Plus, RefreshCw, Send, Trash2 } from "lucide-react";
+import { Code2, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,24 +9,16 @@ import { IntegrationGuideButton } from "@/shared/ui/integration-guide/Integratio
 import { WebsiteInstallationGuideButton } from "@/shared/ui/integrations/WebsiteInstallationGuideButton";
 import { extraGuidesForChannel, guideIdForChannel } from "@/shared/integration-guides/channelGuides";
 import { deleteChannel, type ChatwootChannel } from "@/infrastructure/supabase/OrganizationIntegrationsClient";
-import type { ChannelSlug } from "@/domain/channels/channelCatalog";
+import { ChannelLogo } from "@/shared/ui/channel/ChannelLogo";
 import type { ChannelCardModel } from "../model/integrationsModel";
 import { ChannelHealthBadge } from "./ChannelHealthBadge";
 import { ChannelConnectDialog } from "./ChannelConnectDialog";
 import { ChannelReconnectDialog } from "./ChannelReconnectDialog";
 import { ChannelOAuthHandoffDialog } from "./ChannelOAuthHandoffDialog";
 import { ChannelBotSwitch } from "./ChannelBotSwitch";
+import { WebsiteWhatsAppInviteBlock } from "./WebsiteWhatsAppInviteBlock";
 import { isOauthHandoffChannel } from "../model/integrationsModel";
 
-const CHANNEL_ICONS: Record<ChannelSlug, typeof Globe> = {
-    whatsapp: MessageCircle,
-    telegram: Send,
-    web_widget: Globe,
-    facebook: Facebook,
-    instagram: Instagram,
-    tiktok: Music2,
-    otro: Globe,
-};
 
 interface ChannelCardProps {
     model: ChannelCardModel;
@@ -44,7 +36,6 @@ const ChannelCardContent = ({ model, onChanged, onWidgetSnippet }: ChannelCardPr
     const [deletingId, setDeletingId] = useState<number | null>(null);
 
     const { entry, channels, health, quotaReached, oauthHandoffReady } = model;
-    const Icon = CHANNEL_ICONS[entry.slug];
     const selfService = entry.connection === "self_service";
     const isHandoff = isOauthHandoffChannel(entry.slug);
     const guideId = guideIdForChannel(entry.slug);
@@ -74,7 +65,7 @@ const ChannelCardContent = ({ model, onChanged, onWidgetSnippet }: ChannelCardPr
             <CardHeader>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
-                        <Icon className="h-5 w-5 text-[#071D4F]" aria-hidden />
+                        <ChannelLogo slug={entry.slug} label={entry.label} className="h-6 w-6" />
                         <CardTitle>{entry.label}</CardTitle>
                         <ChannelHealthBadge health={health} />
                     </div>
@@ -196,6 +187,9 @@ const ChannelCardContent = ({ model, onChanged, onWidgetSnippet }: ChannelCardPr
                                     : <Trash2 className="h-4 w-4 text-destructive" />}
                             </Button>
                         </div>
+                        {entry.slug === "web_widget" && (
+                            <WebsiteWhatsAppInviteBlock channel={channel} onChanged={onChanged} />
+                        )}
                     </div>
                 ))}
             </CardContent>

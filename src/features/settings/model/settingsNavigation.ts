@@ -1,4 +1,4 @@
-import type { UserRole } from '../../../context/authContextValue';
+import type { UserRole } from '../../../domain/auth/userRole';
 import type { OrganizationAccessStatus } from '../../../domain/billing/trialLifecycle';
 import type { PlanTier } from '../../../domain/billing/planTier';
 import { canManageOrganization } from '../../../domain/auth/permissions';

@@ -23,6 +23,7 @@ import {
 } from "./ses-smtp.ts";
 import { resolveEmailAssetBaseUrl } from "./environment.ts";
 import { blockedInStagingId, guardOutgoingEmail } from "./staging-email-guard.ts";
+import { loadStagingTeamRecipients } from "./staging-team-recipients.ts";
 
 const DEFAULT_SUPPORT_EMAIL = "soporte@simplialeads.com";
 const DEFAULT_SMTP_HOST = "email-smtp.us-east-2.amazonaws.com";
@@ -263,9 +264,11 @@ export async function sendSimpliaEmail(params: SendSimpliaEmailParams): Promise<
     if (params.role === "marketing" && !cleanText(params.from)) {
         throw new Error("sendSimpliaEmail: el rol 'marketing' requiere un `from` explícito (remitente de la campaña).");
     }
-    // En pruebas solo sale a EMAIL_ALLOWED_RECIPIENTS y con «[PRUEBAS]» (staging-email-guard.ts).
-    // En producción no retiene a nadie, así que un `to` vacío sigue fallando como antes.
-    const guarded = guardOutgoingEmail(params.to, params.subject, `correo (${params.role})`);
+    // En pruebas solo sale a EMAIL_ALLOWED_RECIPIENTS, o a quien un administrador agregó a su equipo
+    // (staging-team-recipients.ts), y con «[PRUEBAS]» (staging-email-guard.ts). En producción no retiene a
+    // nadie ni lee la lista del equipo, así que un `to` vacío sigue fallando como antes.
+    const teamRecipients = await loadStagingTeamRecipients(params.to);
+    const guarded = guardOutgoingEmail(params.to, params.subject, `correo (${params.role})`, teamRecipients);
     if (guarded.blocked.length && !guarded.allowed.length) return { id: blockedInStagingId() };
     const creds = getSmtpCredentialsFromEnv();
     const missing = missingSmtpCredentials(creds);

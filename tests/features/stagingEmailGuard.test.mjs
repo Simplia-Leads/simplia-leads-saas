@@ -253,12 +253,116 @@ test("pruebas: la invitación a un correo que no está en la lista se avisa en p
     // exige que cada `inviteUserByEmail` tenga su aviso de punta a punta.
     const invitePaths = (invite.match(/inviteUserByEmail\(/g) ?? []).length;
     assert.ok(invitePaths >= 3, "invitar, «Actualizar contacto» y «Reenviar invitación»");
-    const flags = invite.match(/emailRetainedInStaging: isRetainedInStaging\([a-zA-Z.]+\)/g) ?? [];
+    // Y cada uno anota antes de enviar el correo que escribió el administrador (pruebas, 2026-12-23): Auth manda la
+    // invitación dentro de `inviteUserByEmail`, así que anotarlo después no serviría.
+    const invitePositions = [...invite.matchAll(/inviteUserByEmail\(/g)].map((match) => match.index);
+    const trustPositions = [...invite.matchAll(/const emailRetainedInStaging = await trustStagingTeamEmail\(\{/g)].map((match) => match.index);
+    assert.equal(trustPositions.length, invitePaths, "cada camino de invitación anota el correo");
+    invitePositions.forEach((position, index) => {
+        const previous = index ? invitePositions[index - 1] : -1;
+        assert.ok(trustPositions.some((trust) => trust > previous && trust < position), `la invitación n.º ${index + 1} anota el correo ANTES de enviar`);
+    });
+    const flags = invite.match(/\bemailRetainedInStaging(?=\s*[,}])/g) ?? [];
     assert.equal(flags.length, invitePaths, "cada camino de invitación dice si el correo queda retenido");
+    assert.doesNotMatch(invite, /isRetainedInStaging\(/, "la pantalla no puede decir «retenido» sin mirar la lista del equipo");
 
     const client = readFileSync(join(ROOT, "src", "infrastructure", "supabase", "TeamClient.ts"), "utf8");
     assert.equal((client.match(/emailRetainedInStaging: result\.emailRetainedInStaging === true/g) ?? []).length, invitePaths);
     const page = readFileSync(join(ROOT, "src", "pages", "Team.tsx"), "utf8");
     assert.equal((page.match(/\.emailRetainedInStaging\)/g) ?? []).length, invitePaths, "Equipo avisa en cada camino");
     assert.match(page, /no le llegará/);
+});
+
+// ── Pruebas: los correos del equipo salen sin tocar EMAIL_ALLOWED_RECIPIENTS (2026-12-23) ──────────────────────────
+// Antes había que sumar a mano cada correo nuevo del equipo; si se olvidaba, la invitación no llegaba. Ahora el
+// correo que un administrador escribe queda anotado en `staging_team_email_recipients` y SES lo deja salir. El buzón
+// del negocio y los cobros, que le escriben a leads y clientes, siguen solo con la lista.
+
+const team = jiti("../../supabase/functions/_shared/staging-team-recipients.ts");
+const STAGING_WITH_DB = {
+    ...STAGING,
+    SUPABASE_URL: "https://pruebas-ficticio.supabase.co",
+    SUPABASE_SECRET_KEYS: JSON.stringify({ default: "sb_secret_ficticia" }),
+};
+const jsonReply = (body, status = 200) => () => new Response(JSON.stringify(body), { status });
+
+test("la guarda deja pasar a quien está en la lista del equipo, aunque no esté en EMAIL_ALLOWED_RECIPIENTS", () => {
+    const list = guard.parseEmailAllowList(STAGING.EMAIL_ALLOWED_RECIPIENTS);
+    const plan = guard.planStagingEmail(["Operador 3 <operador.tres@gmail.com>", "lead.real@gmail.com"], "Invitación", list, new Set(["operador.tres@gmail.com"]));
+    assert.deepEqual(plan.allowed, ["Operador 3 <operador.tres@gmail.com>"]);
+    assert.deepEqual(plan.blocked, ["lead.real@gmail.com"], "un lead sigue retenido");
+    assert.deepEqual(guard.planStagingEmail(["x@gmail.com"], "Hola", null, new Set()).allowed, ["x@gmail.com"], "producción no cambia");
+});
+
+test("leer la lista del equipo: en producción nunca toca la red; en pruebas pregunta solo por esos destinatarios", async () => {
+    const production = await withFetch(jsonReply([{ email: "a@gmail.com" }]), () => withFakeDenoEnv({ SUPABASE_URL: "https://x.supabase.co" }, async () => {
+        assert.deepEqual([...(await team.loadStagingTeamRecipients(["a@gmail.com"]))], []);
+    }));
+    assert.deepEqual(production, [], "producción no lee la tabla");
+
+    const withoutDb = await withFetch(jsonReply([]), () => withFakeDenoEnv(STAGING, async () => {
+        assert.deepEqual([...(await team.loadStagingTeamRecipients(["a@gmail.com"]))], []);
+    }));
+    assert.deepEqual(withoutDb, [], "sin URL ni llave no hay a quién preguntar");
+
+    let found;
+    const calls = await withFetch(jsonReply([{ email: "operador.tres@gmail.com" }]), () => withFakeDenoEnv(STAGING_WITH_DB, async () => {
+        found = await team.loadStagingTeamRecipients(["Operador 3 <Operador.Tres@gmail.com>", "no-es-correo"]);
+    }));
+    assert.deepEqual([...found], ["operador.tres@gmail.com"]);
+    assert.equal(calls.length, 1);
+    const url = decodeURIComponent(calls[0].url);
+    assert.match(url, /\/rest\/v1\/staging_team_email_recipients\?select=email&email=in\.\("operador\.tres@gmail\.com"\)$/);
+    assert.equal(calls[0].init.headers.apikey, "sb_secret_ficticia");
+    assert.equal("Authorization" in calls[0].init.headers, false, "una llave nueva no va como Bearer");
+
+    let afterFailure;
+    const warnings = await withCapturedWarnings(() => withFetch(jsonReply({ message: "caída" }, 503), () => withFakeDenoEnv(STAGING_WITH_DB, async () => {
+        afterFailure = await team.loadStagingTeamRecipients(["operador.tres@gmail.com"]);
+    })));
+    assert.deepEqual([...afterFailure], [], "si la lectura falla, decide solo la lista");
+    assert.equal(warnings.length, 1);
+});
+
+test("anotar un correo del equipo: en pruebas se guarda en minúsculas y sin duplicar; en producción no se escribe nada", async () => {
+    const input = { email: " Operador.Tres@Gmail.com ", organizationId: "org-1", addedBy: "user-1", source: "invite" };
+    const production = await withFetch(jsonReply(null, 201), () => withFakeDenoEnv({ SUPABASE_URL: "https://x.supabase.co" }, async () => {
+        assert.equal(await team.trustStagingTeamRecipient(input), false);
+        assert.equal(await team.trustStagingTeamEmail(input), false, "producción nunca dice «retenido»");
+    }));
+    assert.deepEqual(production, []);
+
+    const calls = await withFetch(() => new Response(null, { status: 201 }), () => withFakeDenoEnv(STAGING_WITH_DB, async () => {
+        assert.equal(await team.trustStagingTeamRecipient(input), true);
+        assert.equal(await team.trustStagingTeamEmail(input), false, "anotado: no queda retenido");
+    }));
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].init.method, "POST");
+    assert.match(calls[0].init.headers.Prefer, /resolution=merge-duplicates/);
+    assert.deepEqual(JSON.parse(calls[0].init.body), { email: "operador.tres@gmail.com", organization_id: "org-1", added_by: "user-1", source: "invite" });
+
+    await withCapturedWarnings(() => withFetch(jsonReply({ message: "caída" }, 500), () => withFakeDenoEnv(STAGING_WITH_DB, async () => {
+        assert.equal(await team.trustStagingTeamEmail(input), true, "si no se pudo anotar y no está en la lista, la pantalla avisa");
+        assert.equal(await team.trustStagingTeamEmail({ ...input, email: "dueno.pruebas@ejemplo.com" }), false, "en la lista sale igual");
+    })));
+});
+
+test("SES en pruebas: a alguien del equipo pasa la guarda; a un lead, no", async () => {
+    const email = { role: "account", to: ["operador.tres@gmail.com"], subject: "Invitación", html: "<p>Hola</p>" };
+    // Sin credenciales SMTP, pasar la guarda se ve como «Faltan credenciales SMTP» (ya iba a abrir la conexión).
+    await withFetch(jsonReply([{ email: "operador.tres@gmail.com" }]), () => withFakeDenoEnv(STAGING_WITH_DB, () =>
+        assert.rejects(sendSimpliaEmail(email), /Faltan credenciales SMTP/)));
+    await withFetch(jsonReply([]), () => withFakeDenoEnv(STAGING_WITH_DB, async () => {
+        const result = await sendSimpliaEmail({ ...email, to: ["lead.real@gmail.com"] });
+        assert.match(result.id, /^bloqueado-en-pruebas:/);
+    }));
+});
+
+test("el buzón del negocio no mira la lista del equipo: le escribe a leads y clientes", () => {
+    const mailbox = functionSources.find((source) => source.file === "_shared/business-mailbox.ts").text;
+    const payments = functionSources.find((source) => source.file === "lead-payments-api/index.ts").text;
+    assert.doesNotMatch(mailbox, /staging-team-recipients|loadStagingTeamRecipients/);
+    assert.doesNotMatch(payments, /staging-team-recipients|loadStagingTeamRecipients/);
+    const ses = functionSources.find((source) => source.file === "_shared/ses-email.ts").text;
+    assert.ok(ses.indexOf("loadStagingTeamRecipients(params.to)") < ses.indexOf("guardOutgoingEmail("), "SES lee la lista antes de la guarda");
 });

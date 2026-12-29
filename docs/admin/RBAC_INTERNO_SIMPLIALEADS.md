@@ -1,6 +1,6 @@
 # RBAC interno del portal /admin — SimpliaLeads
 
-**Versión:** 2.2 (ubica el borrado integral dentro del negocio abierto con view-as)
+**Versión:** 2.4 (view-as en una sola petición, sin pasar por el portal)
 **Fecha:** 2026-10-22
 **Estado:** Fases A, B, C, D, E y F completas y cerradas. No queda ninguna fase pendiente del plan original.
 
@@ -21,6 +21,8 @@
 | 2.0 | 2026-08-28 | Cierre real de `marketing_admin`/`marketing_operator` contra `marketing-api`: 20/20 verificaciones en producción (§20 corregido, §22 nuevo). La v1.9 había dado por hecho ese cierre sin evidencia propia — quedaba solo lo verificado en el manual de Marketing a nivel de motor de aprobación, no por rol. Con esto, los 11 roles internos quedan verificados conductualmente contra al menos una acción real. |
 | 2.1 | 2026-10-22 | `purge_contact` se integra al motor maker/checker: la solicitud exige `manage_operations` o `manage_clients`, MFA fresco y otra persona con `approve_critical_action`; la ejecución se enruta a `organization-integrations-api`. Ver `docs/operacion/BORRADO_INTEGRAL_DE_CONTACTOS.md`. |
 | 2.2 | 2026-10-22 | La superficie se mueve desde Operación global hacia la app del negocio en modo view-as. Listado, búsqueda, ficha y solicitud quedan obligatoriamente aislados a la organización del encabezado administrativo. |
+| 2.4 | 2026-12-27 | «Entrar como administrador» sin pasar por el portal: cerrar la ventana 2FA después de verificar ya no cuenta como «Cancelar», y `log_view_as_access` confirma, exige y consume el reto en una sola petición (§16). |
+| 2.3 | 2026-12-23 | Capacidad nueva `manage_legal_documents` para /admin → Legal (editar y publicar los textos legales con step-up). Solo la tiene `platform_owner` (`ALL_CAPABILITIES`); se puede pedir por break-glass. Ver §24. |
 
 ## 1. Por qué existe
 
@@ -119,7 +121,7 @@ Nueva Edge Function, gate único vía `getInternalAuthContext()` + `requireCapab
 
 Nunca se construyó TOTP/passkey propio — todo pasa por `supabase.auth.mfa` (decisión ya confirmada con el usuario en la Fase A).
 
-**Step-up (reautenticación reforzada) antes de acciones sensibles**, doc §8.2/§9. Tabla `public.step_up_challenges` (vence en 5 min, de un solo uso), atada a `action_type`/`resource_type`/`resource_id`/`payload_hash`. Flujo (`src/shared/ui/security/StepUpDialog.tsx`):
+**Step-up (reautenticación reforzada) antes de acciones sensibles**, doc §8.2/§9. Tabla `public.step_up_challenges` (vence en 5 min, de un solo uso), atada a `action_type`/`resource_type`/`resource_id`/`payload_hash`. Flujo (`src/features/admin/ui/security/StepUpDialog.tsx`):
 1. `create_step_up_challenge` (Edge Function) crea el reto con el hash del payload.
 2. El frontend llama `supabase.auth.mfa.challengeAndVerify` con el código TOTP — esto sube el JWT actual a `aal2` con un `amr` de tipo `totp` con timestamp fresco.
 3. `confirm_step_up_challenge` decodifica ese JWT (`_shared/step-up.ts`, `hasFreshStepUpAssurance`) y exige `aal2` **y** un método `totp` en `amr` de los últimos 5 minutos — `aal2` solo no basta, porque persiste toda la sesión desde el login y no prueba nada "ahora".
@@ -231,6 +233,7 @@ El §15 dejó dos puntos fuera a propósito. Ambos se cerraron el mismo día:
 
 - Nueva acción `log_view_as_access` en `internal-admin-api` — verifica el reto de step-up (`requireVerifiedStepUp`, atado a `actionType: "view_as_organization"` + el `organizationId` exacto) y solo entonces escribe el evento de auditoría.
 - `AdminOrgDashboardView.tsx` (el componente que resuelve el negocio y arma `adminViewContext.ts`) ya **no arma nada automáticamente al montar**: primero resuelve el estado de Chatwoot del negocio (como antes), pero antes de llamar `setAdminViewTarget(...)` muestra un `StepUpDialog` — solo si `log_view_as_access` responde `ok:true` se arma el contexto y se redirige a `/`. Si la llamada falla (reto vencido, ya usado, etc.), el view-as nunca se arma.
+- **Una sola petición y sin pasar por el portal (2026-12-27, pedido del dueño):** antes, al confirmar el código, la ventana 2FA se cerraba y ese cierre contaba como «Cancelar» (`navigate("/admin")`), así que el portal se veía 2-3 s mientras se registraba el acceso. Ahora solo un cierre sin verificar vuelve al portal (`leaveOnDialogClose`, `src/features/admin/model/viewAsEntry.ts`) y la pantalla queda en «Abriendo {negocio}…». `StepUpDialog` con `deferConfirmation` no llama a `confirm_step_up_challenge`: `log_view_as_access` recibe `confirmStepUp: true` y confirma el reto con las mismas comprobaciones (`aal2`, `amr` reciente) **antes** de `requireVerifiedStepUp`, que lo exige y lo consume como siempre. La app del negocio se descarga mientras se escribe el código (`preloadCustomerApp`). Las demás ventanas 2FA no cambian.
 - El campo `resourceId` del step-up es el `organizationId` exacto, así que un código 2FA obtenido para ver el negocio A no sirve para armar el contexto del negocio B — cada apertura de "Entrar como administrador" exige su propio código, sin importar cuán reciente sea el anterior.
 
 **Verificado en producción** (10/10 verificaciones, usuarios y organización 100% desechables): `admin_create_plan` crea una solicitud pendiente que el propio solicitante no puede autoaprobar y que otra persona sí ejecuta de verdad (plan creado con `display_order` calculado correctamente); `log_view_as_access` rechaza sin `stepUpChallengeId`, acepta con un step-up real, deja la fila exacta en `audit_events`, y **el mismo reto no se puede reusar** para un segundo intento (de un solo uso, igual que cualquier otro step-up del sistema).
@@ -313,3 +316,25 @@ Con esto, **los 11 roles internos quedan verificados conductualmente contra al m
 ## 23. Qué falta
 
 **Nada.** Las 6 fases del plan original (`PLAN_CONSTRUCCION_ADMIN_SIMPLIALEADS.md`) están completas, desplegadas en producción y verificadas en vivo. Cualquier trabajo futuro sobre este RBAC (nuevas capacidades, nuevos roles, ajustes de umbrales, campañas de Marketing más sofisticadas) es una decisión de producto nueva, no una fase pendiente de este plan.
+
+## 24. Textos legales: `manage_legal_documents` (2026-12-23)
+
+La pestaña **Legal** de `/admin` (decisión del dueño, 2026-12-23) edita los cuatro textos que aceptan los clientes y
+publica una versión nueva al instante. Manual: `docs/legal/README.md` §«Editar desde /admin → Legal».
+
+- **Capacidad:** `manage_legal_documents`, solo en `platform_owner` (vía `ALL_CAPABILITIES`); ningún otro rol la
+  trae. Se puede pedir por break-glass («Editar los textos legales»).
+- **Acciones** (`organization-integrations-api`, mapa `ORG_INTEGRATIONS_ACTION_CAPABILITIES`):
+  `admin_list_terms_documents`, `admin_get_terms_document`, `admin_publish_terms_document` y
+  `admin_sync_terms_document` («Copiar a / Traer de» el otro entorno), las cuatro con `manage_legal_documents`.
+- **Publicar exige step-up** `publish_terms_document` (recurso `terms_document`, id = `code`), atado al payload
+  `{ code, baseDocumentId, version, title, contentMd }`: un código de 2FA no sirve para publicar otro texto. Sin
+  doble aprobación: el dueño pidió que fuera instantáneo. Queda en `audit_events` como `terms_document.published`.
+- **Publicar copia el texto al otro entorno** (pruebas ↔ producción, decisión del dueño 2026-12-23) por la función
+  `legal-terms-sync`, firmada con `LEGAL_SYNC_SECRET` y sin `verify_jwt`; allá queda como `terms_document.synced`, sin
+  actor. Igualar a mano exige el step-up `sync_terms_document`, atado a `{ code, direction, version, contentHash }`, y
+  queda como `terms_document.sync_requested` (`docs/legal/README.md`, «Pruebas y producción, siempre iguales»).
+- **El navegador ya no escribe `terms_documents`** (migración `20261223140000`): se quitó la política
+  `terms_documents_admin_all` y los permisos de escritura de `anon`/`authenticated`. La única escritura es
+  `public.admin_publish_terms_document`, que solo ejecuta `service_role`.
+- Guarda: `tests/features/termsEditor.test.mjs` y `tests/features/legalTermsSync.test.mjs`.

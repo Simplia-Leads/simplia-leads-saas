@@ -5,10 +5,6 @@ import { useDashboardContext } from "@/context/useDashboardContext";
 import { useScoringConfig } from "../hooks/useScoringConfig";
 import { useScoringData } from "../hooks/useScoringData";
 import { useScoringHistory } from "../hooks/useScoringHistory";
-import { getVisibleTabs } from "@/domain/auth/permissions";
-import { getLeadChannelName } from "@/lib/leadDisplay";
-import { useLeadConversationActions } from "@/hooks/useLeadConversationActions";
-import { useLeadWorkflowUpdate } from "@/features/followup/hooks/useLeadWorkflowUpdate";
 import { ScoringConfigPanel } from "./ScoringConfigPanel";
 import { ScoringFilters } from "./ScoringFilters";
 import { ScoringKPIs } from "./ScoringKPIs";
@@ -17,12 +13,8 @@ import { ScoringLeadsTable } from "./ScoringLeadsTable";
 import { ScoringHistoryDialog } from "./ScoringHistoryDialog";
 
 const LeadScoringLayer: React.FC = () => {
-    const { loading, conversations, replaceConversation, refetch: refetchContext } = useDashboardContext();
-    const { isAdminViewingAs, planTier, role } = useAuth();
-    const { applyLeadWorkflowUpdate } = useLeadWorkflowUpdate({
-        replaceConversation,
-        refetchContext,
-    });
+    const { loading, conversations } = useDashboardContext();
+    const { isAdminViewingAs } = useAuth();
 
     const scoringConfig = useScoringConfig();
     const {
@@ -44,27 +36,13 @@ const LeadScoringLayer: React.FC = () => {
     const scoringHistory = useScoringHistory();
 
     // Leído SIEMPRE de la lista viva del contexto, no del snapshot que capturó
-    // openHistory: tras guardar el toggle de `agente`, replaceConversation() deja
-    // esa conversación al día en `conversations`, pero sin esta relectura el
-    // diálogo seguía mostrando el estado de ANTES del guardado — el toast decía
-    // éxito, pero el checkbox y el resto del panel no se movían. Mismo arreglo
-    // que ya usa ConversationsLayer.tsx para viewingLead.
+    // openHistory: si la conversación cambia mientras la ventana está abierta
+    // (otra pestaña, el tiempo real), la ventana muestra lo de ahora. Mismo
+    // arreglo que usa ConversationsLayer.tsx para viewingLead.
     const liveViewingLead = useMemo(() => {
         if (!scoringHistory.viewingLead) return null;
         return conversations.find((item) => Number(item.id) === Number(scoringHistory.viewingLead!.id)) || scoringHistory.viewingLead;
     }, [conversations, scoringHistory.viewingLead]);
-
-    const {
-        sendingMessage,
-        savingAgentHandoff,
-        sendMessage,
-        toggleAgentHandoff,
-    } = useLeadConversationActions({
-        reloadMessages: (lead) => scoringHistory.loadMessages(lead as never),
-        setMessages: scoringHistory.setHistoryMessages,
-        replaceMessages: scoringHistory.setHistoryMessages,
-        applyLeadWorkflowUpdate,
-    });
 
     // Solo la PRIMERA carga bloquea la pantalla. `loading` es del contexto
     // global del dashboard: cualquier refetch en segundo plano (disparado desde
@@ -141,18 +119,12 @@ const LeadScoringLayer: React.FC = () => {
                 openHistory={scoringHistory.openHistory}
             />
 
+            {/* Solo para ver: sin responder, «Seguimiento manual», etiqueta ni plantilla (2026-12-29). */}
             <ScoringHistoryDialog
                 viewingLead={liveViewingLead}
                 historyMessages={scoringHistory.historyMessages}
                 loadingHistory={scoringHistory.loadingHistory}
                 closeHistory={scoringHistory.closeHistory}
-                planTier={planTier}
-                canUseConversationPanel={getVisibleTabs(role).includes('scoring')}
-                channelName={liveViewingLead ? getLeadChannelName(liveViewingLead) : ''}
-                sending={sendingMessage}
-                savingHandoff={savingAgentHandoff}
-                onSend={(content) => sendMessage(liveViewingLead, content)}
-                onToggleAgentHandoff={(enabled) => toggleAgentHandoff(liveViewingLead, enabled)}
             />
         </div>
     );

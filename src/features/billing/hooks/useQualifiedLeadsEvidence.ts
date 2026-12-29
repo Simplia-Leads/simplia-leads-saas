@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { qualifiedLeadsEvidenceClient } from "@/infrastructure/supabase/QualifiedLeadsEvidenceClient";
 import type { SqlEvidenceRow } from "@/domain/billing/sqlEvidence";
 
@@ -9,6 +9,9 @@ export const useQualifiedLeadsEvidence = (
 ) => {
     const [rows, setRows] = useState<SqlEvidenceRow[]>([]);
     const [loading, setLoading] = useState(false);
+    // Se vuelve a leer después de objetar: la fila pasa a «la estamos revisando» sin recargar la página.
+    const [reloadToken, setReloadToken] = useState(0);
+    const reload = useCallback(() => setReloadToken((value) => value + 1), []);
 
     useEffect(() => {
         if (!organizationId || !periodStart || !periodEnd) {
@@ -34,7 +37,7 @@ export const useQualifiedLeadsEvidence = (
         return () => {
             cancelled = true;
         };
-    }, [organizationId, periodStart, periodEnd]);
+    }, [organizationId, periodStart, periodEnd, reloadToken]);
 
-    return { rows, loading };
+    return { rows, loading, reload };
 };

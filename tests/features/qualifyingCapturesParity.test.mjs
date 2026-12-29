@@ -67,14 +67,12 @@ test("lead_clasificacion NO se persiste: la confirmación la lee el cliente", ()
     assert.ok(!PERSISTIDAS.some((e) => e.variable === "lead_clasificacion"));
 });
 
-test("el editor ofrece exactamente las capturas que se persisten", () => {
-    const fuente = leer("src/shared/ui/qualifying/QualifyingTreeEditor.tsx");
-    const bloque = fuente.slice(
-        fuente.indexOf("const CAPTURE_VARIABLES = ["),
-        fuente.indexOf("] as const;", fuente.indexOf("const CAPTURE_VARIABLES = [")),
-    );
-    const ofrecidas = [...bloque.matchAll(/value:\s*"([a-z_]+)"/g)].map((m) => m[1]);
-    assert.deepEqual(ofrecidas, PERSISTIDAS.map((e) => e.variable));
+test("el editor ya no ofrece guardar respuestas en la ficha, pero conserva lo guardado", () => {
+    // 2026-12-21: se quitó «Guardar en la ficha del lead (avanzado)». Los valores existentes no se borran:
+    // la pantalla no los toca y viajan intactos con el árbol.
+    const wizard = leer("src/shared/ui/qualifying-flow/QuestionWizard.tsx");
+    assert.doesNotMatch(wizard, /Guardar en la ficha del lead|QUALIFYING_PERSISTED_CAPTURES/);
+    assert.doesNotMatch(wizard, /captureValue:\s*null|captureVariable:\s*value/);
 });
 
 test("cada captura persistida tiene su atributo en el catálogo de Chatwoot", () => {

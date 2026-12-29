@@ -25,6 +25,15 @@ type AnyClient = SupabaseClient<any, any, any>;
 
 export const SILENT_TEST_ATTRIBUTE = "simplia_prueba";
 export const SILENT_TEST_VALUE = "silenciosa";
+/**
+ * La otra marca de QA (2026-12-14, decisión del dueño): una corrida de QA que SÍ le avisa al negocio, porque es un
+ * negocio de prueba y la derivación es parte de lo que se comprueba. Las dos marcas hacen que el turno lo pague la
+ * clave de QA del negocio (`openai_api_key_qa`, nodo `Resolve Business`); silenciar los avisos lo decide solo
+ * `SILENT_TEST_VALUE`, y por eso `isSilentTestContact` sigue comparando contra ese valor exacto.
+ */
+export const QA_TEST_VALUE = "qa";
+/** Las dos marcas, lista cerrada: la expresión del webhook no manda ninguna otra cosa. */
+export const QA_TEST_VALUES = [SILENT_TEST_VALUE, QA_TEST_VALUE] as const;
 /** Estado de `qualification_handoff_notifications` y `lead_team_notices` para un aviso que no se mandó por ser prueba. */
 export const SILENT_TEST_STATUS = "test_silenced";
 

@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Textarea } from "@/components/ui/textarea";
 import { hasLeadFieldCondition } from "@/domain/bre/leadFieldConditions";
 import { collectsDataBeforeHandoff, generalLeadFields, listQualifyingExits } from "@/domain/bre/qualifyingFlow";
-import { conversationOptionsFromTree } from "@/features/onboarding-bre/model/conversationOptions";
+import { conversationOptionsFromTree } from "@/domain/bre/conversationOptions";
 import { type OnboardingBreProjectV1 } from "@/features/onboarding-bre/domain/types";
 import { onboardingBreApiClient } from "@/features/onboarding-bre/infrastructure/OnboardingBreApiClient";
 import { canSeeTechnicalReview, type WizardStage } from "@/features/onboarding-bre/model/onboardingParts";
@@ -18,6 +18,7 @@ import { dataProtectionRecommendationForProject } from "@/features/onboarding-br
 import { useStepDraft } from "@/features/onboarding-bre/ui/shared/useStepDraft";
 import { StepFrame, draftStateOf } from "@/features/onboarding-bre/ui/shared/StepFrame";
 import { BotCostEstimateCard } from "@/shared/ui/integrations/BotCostEstimateCard";
+import { getBotCostEstimate } from "@/infrastructure/supabase/BotCostEstimateClient";
 
 const EMOJI_LABEL: Record<string, string> = { moderate: "Emojis moderados", none: "Sin emojis", commercial_only: "Emojis solo en bienvenida y ofertas" };
 
@@ -66,20 +67,17 @@ export const GenerateStep = ({ project, onReady, onEditStage }: { project: Onboa
     const tree = project.qualifyingTree;
     const teamExits = tree?.config.enabled ? listQualifyingExits(tree).filter((exit) => collectsDataBeforeHandoff(tree, exit.ref)).length : 0;
     const conversation = conversationOptionsFromTree(project.qualifyingTree);
-    const dataStage: WizardStage = qualifyingCount ? "qualifying" : "lead_fields";
-    // Orden 2026-10-26 (objetivo → tiempo → tono → preguntas y datos). Con
-    // preguntas, los datos se editan dentro de «Qué preguntar antes».
+    // Orden: objetivo → tiempo → tono → preguntas (con sus sedes y sus datos). Todo se edita dentro de «Qué preguntar antes».
     const rows: SummaryRow[] = [
         { stage: "catalog", icon: Package, title: "Qué vendes", value: `${project.catalog?.items.length ?? 0} producto(s) o servicio(s)` },
         { stage: "objective", icon: Target, title: "Qué quieres lograr", value: isMeetings ? "Reuniones online" : "Citas presenciales" },
-        ...(!isMeetings ? [{ stage: "locations" as WizardStage, icon: MapPin, title: "Tus sedes", value: `${project.locations.length} sede(s)` }] : []),
         { stage: "agenda", icon: CalendarClock, title: "Reglas de tiempo", value: agenda ? `Cada ${agenda.startIntervalMinutes} min · ${agenda.capacityPerSlot === 0 ? "sin límite de clientes" : `${agenda.capacityPerSlot} a la vez`}${isMeetings ? ` · reuniones de ${agenda.durationMinutes} min` : ""}` : "Pendiente" },
         { stage: "style", icon: Smile, title: "Tono", value: EMOJI_LABEL[project.stylePreference?.emojiMode ?? ""] ?? "Pendiente" },
-        { stage: "qualifying", icon: HelpCircle, title: "Qué pregunta antes", value: qualifyingCount ? `${qualifyingCount} pregunta(s)` : "Sin preguntas antes de agendar" },
+        { stage: "qualifying", icon: HelpCircle, title: "Qué pregunta antes", value: qualifyingCount ? `${qualifyingCount} pregunta(s)` : "Pendiente" },
         {
-            stage: dataStage,
+            stage: "qualifying",
             icon: ListChecks,
-            title: "Datos que pedirá",
+            title: "Datos del lead",
             value: `${generalFields.map((field) => field.label).join(", ") || "Ninguno"}${routeFieldCount ? ` · + ${routeFieldCount} dato(s) según la ruta` : ""}`,
         },
         ...(teamExits ? [{
@@ -89,7 +87,7 @@ export const GenerateStep = ({ project, onReady, onEditStage }: { project: Onboa
             value: `${teamExits} respuesta(s) piden datos antes de pasar al equipo`,
         }] : []),
         {
-            stage: dataStage,
+            stage: "qualifying",
             icon: MessageCircle,
             title: "Cómo conversa",
             value: [
@@ -167,7 +165,7 @@ export const GenerateStep = ({ project, onReady, onEditStage }: { project: Onboa
                     <Alert><Bot className="h-4 w-4" /><AlertTitle>Crearemos tu asistente</AlertTitle><AlertDescription>La generación puede tardar unos minutos. Cuando termine, pasarás automáticamente a «Conecta y activa».</AlertDescription></Alert>
                 )}
                 {/* En prueba no aplica: la IA de la prueba la paga Simplia, no su OpenAI. */}
-                {alreadyReady && planTier !== "trial" && <BotCostEstimateCard projectId={project.id} objective={project.operationalObjective?.objective ?? null} />}
+                {alreadyReady && planTier !== "trial" && <BotCostEstimateCard projectId={project.id} objective={project.operationalObjective?.objective ?? null} loadEstimate={getBotCostEstimate} />}
                 <div className="flex justify-end">
                     {alreadyReady
                         ? <Button size="lg" className="min-h-12" onClick={onReady}>{isTechnicalReviewer ? "Ver revisión técnica" : planTier === "trial" ? "Continuar" : "Continuar a conectar mis cuentas"}</Button>

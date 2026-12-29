@@ -1,6 +1,6 @@
 # Catálogo de plantillas del bot — Citas y Reuniones
 
-**Versión:** 1.0 · **Fecha:** 2026-08-24 · **Estado:** vigente
+**Versión:** 1.1 · **Fecha:** 2026-12-29 · **Estado:** vigente (1.1: §«Datos de una plantilla»)
 
 ## 1. Qué es este documento
 
@@ -25,6 +25,30 @@ Las plantillas se dividen en tres grupos:
 - `\\n` en el código fuente son saltos de línea dentro del texto de la plantilla; aquí se muestran ya como saltos de línea reales.
 - Un bloque `{{ ... }}` es una expresión de n8n (no texto fijo) que decide si una línea se incluye o no (p. ej. pedir celular solo en ciertos canales).
 
+### Datos de una plantilla
+
+Cómo se editan los datos (`[nombre]`, `[fecha]`, `{listado_agencias_con_formato}`…) en Asistente de Ventas → Configuración del asistente → Plantillas, desde el 2026-12-28 (pedido del dueño). Antes se editaban letra por letra, y un dato a medias (`[nomb`) dejaba de ser un dato y le llegaba al cliente tal cual.
+
+- **Cada dato es una sola pieza.** Reglas en `src/domain/bre/templateVariables.ts`; el editor (`src/features/sales-assistant/ui/TemplateVariableEditor.tsx`, el único módulo que lo usa) solo las aplica.
+  - Se pinta como una pastilla.
+  - «Borrar» o «Supr» junto a él lo quitan entero. El editor selecciona el dato y deja que el navegador lo borre, así Ctrl+Z lo devuelve.
+  - El cursor no puede quedar dentro de un dato, y una selección que corta uno lo toma entero.
+  - **Con el teclado del celular también** (Codex, PR #174): Gboard en Android borra sin mandar «Borrar» (la tecla llega como `Unidentified`, o el borrado va dentro de una composición), así que el editor revisa cada cambio del texto, no la tecla (`repairTemplateEdit`). Un cambio que borra parte de un dato lo quita entero y conserva lo escrito (`Hola [nombre]` → `Hola [nombre` queda `Hola `); lo que se escribe dentro de un dato pasa a su borde más cercano. Un dato entero en lugar de otro (pegar `[fecha]` sobre `[nombre]`, o un botón con el dato seleccionado) se guarda tal cual: el diff más corto no distingue eso de cambiar lo de adentro, porque los dos comparten `[` y `]`. Por eso la regla ubica el cambio con el cursor (lo que sigue al cursor no cambió) y, si aun así no hay certeza, solo arregla cuando algo del dato anterior quedó fuera de un dato entero. Durante una composición (sugerencias, autocorrector) el texto no se toca, para no cortarla: se revisa al terminar. Guardas: `tests/domain/templateVariables.test.mjs` y `tests/features/templateVariableEditor.test.mjs`.
+- **Qué cuenta como dato:** una palabra entre corchetes (`[nombre]`, también con tildes, como `[día]`) o entre llaves simples (`{zona_deducida}`). `{{ }}` no es un dato: es una expresión de n8n, y el servidor la rechaza en una plantilla.
+- **Los botones** (`templateVariableOptions`):
+  - «Nombre del cliente» siempre, porque el asistente lo conoce en cualquier plantilla;
+  - después, cada dato conocido que esa plantilla ya usa, en el orden en que aparece. Un dato de otra situación no tendría valor en esta y el asistente lo dejaría vacío, así que no se ofrece.
+
+  Los nombres en español están en `TEMPLATE_VARIABLE_LABELS`. Un dato que no esté ahí se muestra con su nombre técnico legible y no tiene botón.
+- **Al ponerlo**, se agrega un espacio si va pegado a una palabra o a una coma (`buildVariableInsertion`): «Hola|!» → «Hola [nombre]!».
+- **Si el cliente todavía no dio su nombre:**
+  - el prompt le ordena al asistente poner `[nombre]` solo si el cliente lo escribió en la conversación y, si no, quitarlo junto con el espacio o la coma que lo acompaña;
+  - las plantillas que salen sin modelo (bienvenida y «no le interesa», nodo `QUALIFICATION_DIRECT_REPLY` de n8n) lo quitan y limpian el espacio antes de la puntuación.
+
+  «Así lo verá el cliente» (`previewTemplateText`) muestra las dos versiones: «Si ya dio su nombre (por ejemplo, Ana)» y «Si todavía no lo dio».
+- **Lo que se guarda no cambió:** el texto, con `[nombre]` como texto. El compilador, el prompt y n8n siguen igual.
+- **Prueba:** `tests/domain/templateVariables.test.mjs`.
+
 ---
 
 ## 2. Plantillas universales (citas Y reuniones)
@@ -32,7 +56,7 @@ Las plantillas se dividen en tres grupos:
 Fuente: `buildUniversalTemplates` (`onboarding-bre-api/index.ts:3054-3114`).
 
 ### PLANTILLA_LOPDP
-Aviso legal de protección de datos. Se envía **una sola vez** por conversación (embebido en `PLANTILLA_BIENVENIDA_CON_DATOS` si el usuario da un dato personal desde el primer mensaje; suelta si no). El texto varía por país (`legalText` configurado en el negocio); ejemplo Ecuador:
+Aviso legal de protección de datos. Se envía **una sola vez** por conversación, con el **primer dato** que el cliente comparte (embebido en `PLANTILLA_BIENVENIDA_CON_DATOS` si lo da desde el primer mensaje; suelto si no). El texto varía por país (el guardado del negocio, o el de su normativa, o el estándar de `_shared/lopd-notice.ts`); **el cliente ya no lo edita desde Ajustes**. Ejemplo Ecuador:
 
 ```
 ¡Recuerde [nombre]! Al registrar sus datos, está aceptando que sean tratados conforme
@@ -224,7 +248,7 @@ Puedo ayudarle con información del negocio y guiarle hacia el agendamiento de s
 ```
 
 ### PLANTILLA_LEAD_CALIFICADO
-> Agregada 2026-08-25 ([DEFINICION_OPERATIVA_SQL_v2.0.md](DEFINICION_OPERATIVA_SQL_v2.0.md) §9). Solo existe en el catálogo cuando el negocio tiene árbol de preguntas filtro (`hasQualifyingTree`). Se envía al llegar a FIN DE RAMA sin haber pasado por DESCALIFICA — ver la instrucción en `qualifying-tree.ts`. **No aplica la etiqueta `interesado` al enviarse**: se activa en el turno siguiente si el usuario acepta avanzar (esa siguiente plantilla, p. ej. `PLANTILLA_DATOS_CITA`, ya clasifica a `interesado` por su cuenta).
+> Agregada 2026-08-25 ([DEFINICION_OPERATIVA_SQL_v3.0.md](DEFINICION_OPERATIVA_SQL_v3.0.md) §9). Solo existe en el catálogo cuando el negocio tiene árbol de preguntas filtro (`hasQualifyingTree`). Se envía al llegar a FIN DE RAMA sin haber pasado por DESCALIFICA — ver la instrucción en `qualifying-tree.ts`. **No aplica la etiqueta `interesado` al enviarse**: se activa en el turno siguiente si el usuario acepta avanzar (esa siguiente plantilla, p. ej. `PLANTILLA_DATOS_CITA`, ya clasifica a `interesado` por su cuenta).
 ```
 Perfecto, [nombre]. Por lo que me comenta, veo que [producto] podría encajar
 con lo que necesita.
@@ -634,7 +658,7 @@ reunión comercial.
 ```
 
 ### PLANTILLA_LEAD_CALIFICADO
-> Agregada 2026-08-25 ([DEFINICION_OPERATIVA_SQL_v2.0.md](DEFINICION_OPERATIVA_SQL_v2.0.md) §9). Solo existe en el catálogo cuando el negocio tiene árbol de preguntas filtro (`hasQualifyingTree`). Se envía al llegar a FIN DE RAMA sin haber pasado por DESCALIFICA — ver la instrucción en `qualifying-tree.ts`. **No aplica la etiqueta `interesado` al enviarse**: se activa en el turno siguiente si el usuario acepta avanzar (esa siguiente plantilla, p. ej. `PLANTILLA_MOSTRAR_HORARIOS`, ya clasifica a `interesado` por su cuenta).
+> Agregada 2026-08-25 ([DEFINICION_OPERATIVA_SQL_v3.0.md](DEFINICION_OPERATIVA_SQL_v3.0.md) §9). Solo existe en el catálogo cuando el negocio tiene árbol de preguntas filtro (`hasQualifyingTree`). Se envía al llegar a FIN DE RAMA sin haber pasado por DESCALIFICA — ver la instrucción en `qualifying-tree.ts`. **No aplica la etiqueta `interesado` al enviarse**: se activa en el turno siguiente si el usuario acepta avanzar (esa siguiente plantilla, p. ej. `PLANTILLA_MOSTRAR_HORARIOS`, ya clasifica a `interesado` por su cuenta).
 ```
 Perfecto, [nombre]. Por lo que me comenta, veo que [producto] podría encajar
 con lo que necesita.
@@ -938,7 +962,7 @@ Este catálogo documenta el TEXTO de cada plantilla. Qué ETAPA de pipeline
 (`bienvenida` / `solicita_informacion` / `interesado` / `desinteresado` /
 `cita_agendada` / `tiene_dudas`) dispara cada una — y por qué, ya que
 `interesado` es literalmente el SQL facturable — está documentado aparte en
-[DEFINICION_OPERATIVA_SQL_v2.0.md](DEFINICION_OPERATIVA_SQL_v2.0.md)
+[DEFINICION_OPERATIVA_SQL_v3.0.md](DEFINICION_OPERATIVA_SQL_v3.0.md)
 (definición oficial vigente desde 2026-08-25; detalle técnico de implementación en
 [PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md](PROPUESTA_FINAL_CLASIFICACION_SQL_PLANTILLAS.md))
 y su fuente de código es `supabase/functions/_shared/bre-matcher.ts`

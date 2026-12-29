@@ -1,24 +1,23 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.21 · 2026-12-13.**
+**Versión 2.39 · 2026-12-27.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
-- **Fase 1:** en curso en la rama `feat/entorno-de-pruebas`.
-  - Puntos 1 a 3 (identidad del entorno, direcciones fuera del código y salidas seguras, §11): construidos.
-  - Punto 4 (los 5 Chatwoot de prueba apagados, §10): en producción desde el 2026-12-13, solo esa pieza (§10.6).
-  - Punto 5 (migraciones repetibles, §12): construido.
-  - Punto 6 (la app de pruebas, §13): construido; se publica en la Fase 3.
-  - Puntos 7 y 8 (scripts y n8n por entorno, §14): construidos.
-  - Punto 9 (copia de negocios, §15): construido; se usa en la Fase 3.
-  - Punto 10 (preparación del proyecto, §16): construido; se usa en la Fase 3.
-  - Punto 11 (el resto de la documentación): hecho.
-  - Punto 12 (qué sube a producción de esta fase): la exención de los 5 Chatwoot ya subió (2026-12-13); falta el límite de capacidad de Pro, con «a producción».
-- **n8n compartido (decisión del dueño, 2026-12-10, §1):** construido en la rama. La carpeta «Simplia Leads SaaS Pruebas» ya existe en `n8n-padre`; los 4 flujos se crean en la Fase 3.
+- **Fase 1:** en producción desde el 2026-12-13, con «a producción» del dueño del 2026-12-13 (la exención de los 5 Chatwoot de prueba, §10, desde el 2026-12-13). Detalle y evidencia en el punto 12 de la Fase 1.
+- **n8n compartido (decisión del dueño, 2026-12-10, §1):** en uso. Los 4 flujos de pruebas viven en `n8n-padre`, carpeta «Simplia Leads SaaS Pruebas».
 - **Fase 2 (lo del dueño):** en curso. Hechos: plan Pro y el proyecto de Supabase de pruebas, `fhbprhcqynsqfafceuxk` (punto 1), y la app de PayPhone (punto 6).
-- **Fase 4 (llaves nuevas de Supabase):** en pruebas desde el 2026-12-13, con las llaves antiguas apagadas y el secreto JWT antiguo revocado (decisión del dueño, 2026-12-11: primero en pruebas). Producción cambia con «a producción».
-- **Fase 3:** en curso. Pruebas tiene todas las migraciones, sus datos propios, Vault, los secretos, las 38 funciones, Auth y la API (§16); el esquema se comparó con el de producción (§12.1). La app está publicada en `pruebas.simplialeads.com` (§13.4), las 3 credenciales y los 4 flujos de pruebas existen en `n8n-padre`, con citas y reuniones activas y con `binaryMode` (paso 4), y los 4 negocios ya están copiados (paso 5). Desconectados de producción y conectados en pruebas el 2026-12-12 y 13 (paso 6). La conversación real con el asistente pasó el 2026-12-13 (paso 8). El humo (paso 7) pasó completo el 2026-12-13; los pagos con PayPhone no se probaron, por decisión del dueño.
-- **Fase 5:** pendiente.
+- **Fase 4 (llaves nuevas de Supabase):** hecha en los dos entornos, salvo el paso 9 en producción. Pruebas, desde el 2026-12-13 (decisión del dueño, 2026-12-11: primero en pruebas). **Producción, el 2026-12-24** (pedido directo del dueño): navegador con la `sb_publishable_…`, n8n y worker BRE con las nuevas, las llaves antiguas apagadas y el secreto JWT antiguo revocado en Auth y en Storage (pasos 5 a 8). El paso 9 está en pruebas desde el 2026-12-24 y sube con «a producción» (Fase 4).
+- **Fase 3:** en curso. Pruebas tiene todas las migraciones, sus datos propios, Vault, los secretos, las 38 funciones, Auth y la API (§16); el esquema se comparó con el de producción (§12.1). La app está publicada en `pruebas.simplialeads.com` (§13.4), las 3 credenciales y los 4 flujos de pruebas existen en `n8n-padre`, con citas y reuniones activas y con `binaryMode` (paso 4), y los 4 negocios ya están copiados (paso 5). Desconectados de producción y conectados en pruebas el 2026-12-12 y 13 (paso 6). La conversación real con el asistente pasó el 2026-12-13 (paso 8). El humo (paso 7) pasó completo el 2026-12-13; los pagos con PayPhone no se probaron, por decisión del dueño. **Meta CAPI, el botón «Probar» con y sin anuncio: sin probar**; lo prueba el dueño más adelante, en pruebas, con Prodeseg Test (§11.4). **Borrar los 4 negocios de producción: hecho el 2026-12-14** por el dueño, después de un arreglo urgente a producción, porque una llave `restrict` de `partner_referrals` lo impedía (paso 6).
+- **Fase 5:** en curso desde el 2026-12-13, en pruebas (decisión del dueño del 2026-12-13: «ya empieza a hacerlo como tú pretendas»). La etiqueta única (fase 1 del anexo) está desplegada en pruebas y completa: 4 funciones, el parche de n8n en citas y reuniones, el generador de campañas, el catálogo de los 4 Chatwoot de prueba y la migración de datos (49 conversaciones a una sola etiqueta). La batería de QA ya corre contra pruebas (§14.7) y la pagó la clave de QA del negocio desde el 2026-12-14 (§14.8); la primera corrida conversacional confirmó una sola etiqueta en los 7 escenarios. Las fases 4 a 9 del anexo también están construidas y desplegadas en pruebas (`docs/operacion/BANDEJAS_Y_APROBACIONES.md` §8, «Estado en pruebas»); el humo lo hace el dueño.
+- **Lo nuevo en pruebas desde el 2026-12-25, por subir con «a producción»:**
+  - la venta a Meta desde el servidor en todos sus caminos (`docs/integraciones/META_ADS_Y_CAPI.md` §4ter);
+  - el seguimiento automático encendido en Prodeseg Test, con el flujo `BfQRVzHHHIgcBdvi` activo (`docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`);
+  - el recordatorio al asesor por leads sin responder (`docs/operacion/TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md` §8): la migración
+    `20261225100000`, sus 5 funciones y la app `0a3538ad`, desplegadas el 2026-12-25, y encendido con 1 hora y los orígenes por
+    defecto en Test 100 y Prodeseg Test;
+  - Test 100 y Prodeseg Test configurados de punta a punta el 2026-12-26 (§17): versiones publicadas 5 y 9. Esto es solo de
+    pruebas: esos negocios no existen en producción.
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
 - producción no se toca;
@@ -126,16 +125,17 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
    | `staging` | Pruebas (`pruebas.simplialeads.com`, el proyecto de pruebas, los flujos « - Entorno Pruebas» de `n8n-padre`) | Exactamente lo que está en pruebas: `main` más lo que se está probando |
    | `feat/…`, `fix/…` | Ninguno | El trabajo en curso. Nunca se publica directo |
 
-   - **El camino de todo cambio:**
-     1. rama de trabajo;
-     2. pull request a `staging`;
+   - **El camino de todo cambio** (detalle en [`CICLO_DE_CAMBIOS_Y_PUBLICACIONES.md`](CICLO_DE_CAMBIOS_Y_PUBLICACIONES.md)):
+     1. rama de trabajo desde `staging`;
+     2. pull request a `staging`, con «Verificación» (lo mismo que `npm run check`, en trabajos paralelos de GitHub) en verde; al unirse, GitHub borra la rama remota, y la local y su carpeta se borran en ese momento;
      3. se publica en pruebas y se revisa;
      4. «a producción»;
-     5. pull request de `staging` a `main`;
-     6. se publica en producción.
+     5. pull request de `staging` a `main`: su «Verificación» pasa en segundos, porque es el mismo código ya verificado;
+     6. **al unirse, Cloudflare Workers Builds publica la app en ~4 min**; migraciones, funciones y n8n van enseguida (política 12).
+   - `main` y `staging` no aceptan push directo, force-push ni borrado: todo entra por pull request.
    - **La rama no cambia sola la base ni el n8n:** el código es el mismo en las dos ramas. Lo que apunta a un entorno es el comando:
      - `npm run deploy:staging` o `--env=pruebas`, con las llaves y la configuración de pruebas;
-     - `scripts/deploy-production.mjs` o `--env=produccion --confirmar-produccion`, con las de producción.
+     - `scripts/deploy-production.mjs` o `--env=produccion --confirmar-produccion`, con las de producción. La app de producción además se publica sola al unir a `main` (Workers Builds); `deploy:prod` solo comprueba que quedó viva (`-- --publicar` publica, solo si Cloudflare falló).
    - **Cada comando que publica o escribe exige la rama de su entorno.** Además pide que no haya cambios sin confirmar y que el commit sea el mismo que está en GitHub, así que hay que hacer push antes de publicar.
      - Pruebas exige además contener `origin/main`.
      - La regla vive en un solo lugar: `branchProblems` de `scripts/lib/environment.mjs`. Desde `feat/…` no se puede publicar en ningún entorno.
@@ -170,13 +170,54 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
     - **El servidor de Vultr nunca se apaga**: ahí vive el n8n de los clientes reales.
     - Solo se prende lo que se va a usar: el Chatwoot del negocio que se prueba. `n8n-padre` está siempre prendido, porque es el de los clientes.
 11. **Documentación:** lo que vive solo en pruebas lleva la marca «(solo en pruebas)» hasta que sube.
-12. **«A producción»** sigue siempre la misma lista, desde `main` después de fusionar el pull request de `staging` a `main`:
-    1. migraciones (`db push --remote --yes`);
-    2. funciones, con su `verify_jwt` vivo;
-    3. n8n (`n8n_guarded_deploy`, `verify:n8n` y la exportación);
-    4. la app;
-    5. los scripts de datos, primero con su ensayo;
-    6. el humo.
+12. **Publicar es un solo comando: `node scripts/publicar.mjs`** (2026-12-27). Compara lo que se publica con lo que
+    el entorno ya tiene y publica solo la diferencia: lo que ya está no se vuelve a tocar, y nada va en una lista a mano.
+    - **Sin `--apply` es la auditoría:** no escribe nada y dice qué falta. Con `--apply` publica y se detiene en el
+      primer fallo. Pruebas exige la rama `staging`; producción, la rama `main`, `--confirmar-produccion` y el «a
+      producción» del dueño (política 1). `--solo=migraciones,funciones,n8n,app,datos,humo` limita los pasos.
+    - **El orden de siempre**, desde la rama del entorno; en producción, enseguida después de unir el PR de `staging`
+      a `main`:
+
+      | Paso | Cómo sabe qué falta | Con `--apply` |
+      |---|---|---|
+      | Respaldo | El último respaldo completo del entorno (Management API, solo lectura) | Sin uno de las últimas 26 h, o PITR, no escribe nada |
+      | Migraciones | Las del repo contra las aplicadas | `db push`, y vuelve a comparar |
+      | Funciones | Las que no existen, las que cambian con lo que se publica y aquellas cuyo código, o lo que importan al correr (sin `import type`), entró en la rama después de su último despliegue | Antes comprueba que el entorno tenga los secretos que leen; despliega 4 a la vez, cada una con su `verify_jwt` (`functionDeployPlan`), y compara lo vivo |
+      | n8n | `citas` y `reuniones`: busca qué versión de git está viva y encadena los parches agregados después, probados en memoria. `campanas` y `soporte-tecnico`: el ensayo de su generador | La cadena pasa por `n8n_guarded_deploy.mjs` (notas intactas, respaldo, relee; §14.10); los generadores con `--apply`; al final, `verify:n8n`. En producción recuerda exportar y abrir el PR |
+      | App | Pruebas: si cambió algo que la compila desde el commit que sirve `/version.json`. Producción: la publica Cloudflare al unir a `main` (~4 min) | Pruebas: `deploy:staging`, y comprueba `/version.json`. Producción: `deploy-production.mjs` comprueba |
+      | Datos | El ensayo de cada paso de la subida (`scripts/lib/release-steps.mjs`): «Nada pendiente.» como última línea de su salida es «hecho». Con migraciones pendientes, espera a que se apliquen | Lo aplica y repite el ensayo. Los pasos a mano se listan al final |
+      | Humo | La sonda de quién entra como servicio (`probe-service-caller-auth.mjs`) contra lo vivo. Una función de los cron que el entorno todavía no tiene responde 404: en la auditoría queda «se comprueba al desplegar», no es una falla. Solo vale si la sonda terminó: su última línea (`done`) cuenta las pruebas que corrió, y una sonda que se cae a mitad de camino no pasa | La misma sonda, después de desplegar: ahí un 404 sí es una falla. Si algo falla, muestra las líneas que fallaron |
+
+    - **Por qué calcula y no lista.** El 2026-12-27 la auditoría encontró 13 funciones de pruebas con un paquete
+      anterior a `staging`: cambió un archivo de `_shared/` que importan, y la lista hecha a mano de cada PR no las
+      incluyó. Con la regla de la tabla salen solas.
+    - **Un secreto con respaldo** (`fallback` en `FUNCTION_SECRET_PLAN`) no falta si el entorno tiene el respaldo. El
+      código de Microsoft y Meta lee `OAUTH_STATE_SECRET ?? GOOGLE_OAUTH_STATE_SECRET`, y producción solo tiene el
+      segundo (2026-12-27). `publishPlan.test.mjs` comprueba que el código lea de verdad el respaldo declarado.
+    - **Medido el 2026-12-27:** la auditoría de pruebas tarda 36 s y la de producción 11 s. Con migraciones pendientes
+      no ensaya los datos. La primera publicación en pruebas con `--apply` tardó 2 min 29 s: una función, el
+      catálogo de los 4 Chatwoot y las 28 entradas del espejo del Historial (`BANDEJAS_Y_APROBACIONES.md` §8).
+    - **La auditoría de producción se detuvo en el humo sin decir por qué** (2026-12-27): `lead-attend-reminder-sweep`,
+      que la subida despliega por primera vez, respondía 404 a la sonda, y el mensaje mostraba solo las últimas 12 líneas
+      de su salida, todas correctas. Ahora una función que el entorno aún no tiene espera su despliegue, y una falla
+      muestra sus propias líneas (`probeVerdict` en `scripts/lib/publish-plan.mjs`, con su prueba).
+    - **Un script que corre `publicar` termina con `process.exitCode`, nunca con `process.exit()` después de usar la
+      red.** En Windows, Node 24 aborta al salir si una conexión de fetch se está cerrando («Assertion failed:
+      !(handle->flags & UV_HANDLE_CLOSING)», código 3221226505), y `publicar` leía como fallo un ensayo que había
+      dicho «Nada pendiente.». Lo vigila `publishPlan.test.mjs`, que toma la lista de `RELEASE_STEPS` y de los
+      generadores.
+    - **Pasos de datos de esta subida**, en orden (`RELEASE_STEPS`). Un script se queda en la lista después de
+      correr, porque su ensayo dirá «Nada pendiente.»; un paso a mano se borra cuando está hecho en los dos entornos.
+      1. `catalogo-chatwoot`: las etiquetas, los atributos y las descripciones nuevos en el Chatwoot de cada negocio
+         conectado (`scripts/chatwoot_catalog_backfill.mjs`);
+      2. `espejo-historial`: lleva a Chatwoot la etiqueta, `en_historial` y `agente` apagado de las entradas que la
+         migración `20261216110000` pasó al Historial sin espejo (`scripts/sync_history_mirror.mjs`; no manda
+         mensajes y solo resuelve la conversación en una venta);
+      3. `una-etiqueta`: una sola etiqueta de la política en cada conversación, después de n8n;
+      4. a mano y bloqueantes: la QA del dueño en pruebas, y en producción decidir
+         `billing_settings.followup_enrollment.delivery_enabled` (en pruebas se encendió el 2026-12-23);
+      5. a mano: completar con Graph el `campaign_id` de las atribuciones rellenadas hacia atrás, y después de la
+         subida decidir `lead_history_entries` y `lead_approval_requests` en `TABLE_PLAN` (§15).
 
 ---
 
@@ -223,9 +264,9 @@ Verificado en el repo y en producción, solo en lectura, el 2026-12-08 y el 2026
 
 Seis funciones de producción dejaban entrar como el cron a cualquiera con un token inventado. Se arregló y se desplegó como urgente. El detalle está en la sección «Seguridad: quién entra como servicio».
 
-### Fase 1 — El repositorio sabe en qué entorno corre (en curso)
+### Fase 1 — El repositorio sabe en qué entorno corre (en producción desde el 2026-12-13)
 
-Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
+Se construyó en la rama `feat/entorno-de-pruebas`, que salió de `main`.
 
 1. **Identidad del entorno. Construido; detalle en §11.**
    - funciones: `_shared/environment.ts` lee `APP_ENV` (`production` por defecto, o `staging`); en pruebas, una variable faltante es un error;
@@ -276,11 +317,19 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
     - `.env.example`: qué archivo usa cada entorno, y que los secretos de pruebas los carga `preparar-proyecto.mjs`;
     - `MIGRACION_DOMINIO_SIMPLIALEADS.md` §7 ya tenía el host de pruebas.
     - `BANDEJAS_Y_APROBACIONES.md` §8 (el destino pasa a pruebas) se actualiza en la Fase 5, en `feat/una-etiqueta-y-bandejas`: ese documento solo existe en esa rama.
-12. **Qué sube a producción de esta fase, con «a producción».** Casi todo es inerte en producción (§11.6). Cambian algo:
-    - la exención de los 5 Chatwoot de prueba (§10.6), que conviene subir primero;
+12. **Qué subió a producción de esta fase.** Casi todo es inerte en producción (§11.6). Cambian algo:
+    - la exención de los 5 Chatwoot de prueba (§10.6), que subió primero, el 2026-12-13;
     - `log_retention.database_limit_mb` de 500 a 8192, con la migración `20261210120000_log_retention_pro_disk_limit.sql` (`RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md` §4.1).
 
-    El orden es el de la política 12 (§4).
+    **El resto subió el 2026-12-13** («a producción» del dueño del 2026-12-13), en el orden de la política 12 (§4), junto con la Fase 4 (pasos 1 a 3), el arreglo de §9.8, la conexión de Chatwoot a un negocio que ya pagó y el aviso de Equipo (§11.3):
+    1. `staging` → `main` (PR #80, `bc88b7ea`) y `npm run check` en verde sobre `main`.
+    2. **`db push`** (00:39 UTC): 5 migraciones, ni una más (`--dry-run` antes): `20261209140000_n8n_error_logs_redact_secrets`, `20261209160000_app_environment`, `20261210120000_log_retention_pro_disk_limit`, `20261211120000_cron_service_key` y `20261211130000_converge_schema_with_production`. Comprobado después: `app_environment()` = `production`, `database_limit_mb` = 8192, los 19 cron HTTP con `cron_service_headers()` y 0 credenciales en claro en `n8n_error_logs`.
+    3. **Las 38 funciones** (00:39 a 00:42 UTC), en dos tandas explícitas: 29 con `--no-verify-jwt` (las 18 de antes y 11 de los cron que se apagan) y 9 con él. Leído en vivo después: 29 y 9, las 38 actualizadas en esa hora, ninguna fuera de lugar.
+    4. **La sonda** (`probe-service-caller-auth.mjs`, producción): 35 de 35 (401 con token inventado y con la `anon` en las 17, y el ensayo con la llave de servicio en 200).
+    5. **Los cron siguieron entrando**, con la llave antigua de Vault por el camino «confirmado por Auth»: en los minutos siguientes, solo respuestas 200 y 7 latidos en verde (`reconcile-chatwoot-inventory` y `campaign-dispatch-worker` entre ellos), ninguno con fallas.
+    6. **La app** (`deploy-production.mjs`): `bc88b7ea` en `simplialeads.com` (`index-08uZ4bwh.js`), con Faro en el bundle.
+    7. `database.types.ts` regenerado desde producción (`gen-database-types.mjs`): solo agrega lo de esas migraciones.
+    8. **El archivo `cw.*` se puso al día** (§12.1): la corrida de `archive-onboarding-live-data` de las 00:59 UTC procesó 9 negocios, archivó 4 y no falló ninguno (la anterior, a las 23:59 con el código viejo, falló en 4 y dejó latido verde), y `cw.scheduled_appointments` pasó de 12 a 39 filas.
 
 ### Fase 2 — Lo que hace o paga el dueño (pendiente)
 
@@ -309,7 +358,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - la segunda clave de API de `n8n-padre` (punto 2): ya está. La llave secreta de pruebas (`sb_secret_…`, §14.1) también: se leyó de la Management API el 2026-12-11, sin imprimirla, y abre el proyecto (200 en Auth admin; la publicable da 401);
    - la conexión de Postgres de pruebas, `SUPABASE_DB_URL` (§15.4);
    - un token de la cuenta de Supabase, `SUPABASE_ACCESS_TOKEN` (§16.3);
-   - los secretos de las funciones (§16.1): **todos los obligatorios están desde el 2026-12-11.** `EMAIL_ALLOWED_RECIPIENTS` sigue la regla del plan, «Simplia y los usuarios copiados»: el equipo de Simplia (`platform_admin`) y los miembros de los 4 negocios que se mudan, los mismos usuarios que crea la copia (§15). Eran 9 correos, y ninguno es miembro de otro negocio (comprobado en producción el 2026-12-11). Un usuario que se copie o se invite después se suma a la lista: el 2026-12-13 se sumó el asesor que el dueño invitó en Prodeseg Test (10 correos), con `--pasos=secretos --apply`. El código de prueba de Meta, solo si se va a probar CAPI.
+   - los secretos de las funciones (§16.1): **todos los obligatorios están desde el 2026-12-11.** `EMAIL_ALLOWED_RECIPIENTS` sigue la regla del plan, «Simplia y los usuarios copiados»: el equipo de Simplia (`platform_admin`) y los miembros de los 4 negocios que se mudan, los mismos usuarios que crea la copia (§15). Eran 9 correos, y ninguno es miembro de otro negocio (comprobado en producción el 2026-12-11). Un usuario que se copie o se invite después se suma a la lista: el 2026-12-13 se sumó el asesor que el dueño invitó en Prodeseg Test (10 correos), con `--pasos=secretos --apply`. El 2026-12-22 se sumaron los Operadores 3, 4 y 5 que el dueño invitó en Prodeseg Test (13 correos), igual; la invitación se reenvía desde Equipo con «Reenviar invitación». El código de prueba de Meta, solo si se va a probar CAPI.
 9. ~~**Vault de pruebas**~~ (**hecho el 2026-12-11**): correr el SQL que imprime `preparar-proyecto.mjs`, con la llave secreta de pruebas (`sb_secret_…`) pegada donde lo indica (§16.5).
    - La primera vez, `cron_service_key` quedó con el texto de ejemplo, porque el SQL de entonces guardaba lo que hubiera entre comillas. Ahora el SQL lo rechaza, y la herramienta detecta un valor que no sirve e imprime el bloque que lo reemplaza (§16.5).
    - **El dueño lo volvió a correr el mismo día.** `cron_service_key` es la `sb_secret_…` de `.env.pruebas.local` (se compararon sus huellas SHA-256, sin leer el valor), el job `provider-status-chatwoot` se reprogramó y el paso `vault` de la herramienta dice «completo».
@@ -347,6 +396,7 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - citas y reuniones, activas por API (solo tienen el disparador webhook, en las rutas de pruebas). Campañas sigue apagada, porque es programada. Soporte técnico no necesita estar activo: n8n ejecuta el flujo de errores aunque esté apagado;
    - **la carpeta no se puede comprobar por la API pública:** el dueño los puso en «Simplia Leads SaaS Pruebas» (2026-12-12);
    - **`binaryMode`:** la API pública lo descarta al crear (`N8N_WORKFLOW.md` §0), y `verify:n8n -- --env=pruebas` fallaba en «settings intactos (binaryMode)» en citas y reuniones. El dueño duplicó en n8n los dos flujos de producción y los movió a la carpeta, y `--adoptar` (§14.2) les puso encima la variante: citas `RIl40Uu1ACNeKWH4` y reuniones `Iu971mi0ZTPIXYcw`, activas y con `"separate"`. Los dos de `--crear` se apagaron antes y se borraron después. Comprobado: `verify:n8n -- --env=pruebas` da 146 OK y ninguna falla, y `export --check` da «igual» en los 4, en pruebas y en producción. Los flujos de producción no cambiaron (su última edición sigue siendo del 2026-12-02).
+   - **`soporte-tecnico` de pruebas quedó viejo del 2026-12-13 al 2026-12-27; ya está igual a lo versionado.** `export --check --env=pruebas` lo marcaba DRIFT: le faltan los 5 nodos de `TEST_CHATWOOT_NODES` (§10.4, en producción desde el 2026-12-13), los correos llevan el dominio viejo (`leads.simpliaconsulting.com/brand/…`, no el de pruebas) y el asunto anterior (`[SimpliaLeads] Error en …` en vez de `[SimpliaLeads][n8n][Error] …`). No es una edición a mano: es la copia de un flujo de producción anterior a ese cambio, y no se le quitó nada. **Consecuencia real:** si se cae un Chatwoot de prueba, el flujo de pruebas avisa igual, que es justo lo que esos nodos evitan. **Su generador se niega a arreglarlo**, porque compara lo vivo con lo versionado antes de generar (`behavior(live) !== behavior(versioned)`) y esa guarda existe para no pisar una edición a mano. **El generador ya lo puede arreglar (2026-12-27):** acepta lo vivo si es exactamente una versión que estuvo en `n8n/workflows/soporte-tecnico.json` (`matchingVersion` sobre `versionedHistory`, que lee la historia de git de ese archivo). La copia de pruebas es la versión del 2026-10-26. Un cambio a mano no coincide con ninguna versión y sigue deteniendo el despliegue. **Aplicado el 2026-12-27** desde `staging`: el ensayo agregó los 5 nodos, cambió 2 (el reporte y el correo) y no quitó nada. `export --check` siguió en DRIFT solo por la identidad de los nodos: los 5 nuevos con un `id` al azar, y el `webhookId` que n8n pone al guardar el correo y WhatsApp, distintos de los de producción. **Hallazgo:** el generador mide comportamiento y lo dio por «verificado»; `export --check` compara también la identidad. Arreglado en el generador: la identidad de cada nodo sale de lo versionado, después de lo vivo y, en un nodo nuevo, de su nombre (`stableNodeId`), así un nodo nuevo nace con el mismo `id` en los dos entornos. Se volvió a correr con `--apply`, que solo cambió la identidad de 7 nodos, y `export --check` dio «igual» (2026-12-27, PR #159).
 5. Copiar los negocios (§15.4): primero el ensayo, que se le muestra al dueño, y después `--apply` desde la rama `staging`.
    - **Ensayo del 2026-12-11:** 4 negocios, 10 usuarios (5 miembros, 4 de Simplia y uno que exige `bre.section_answers.answered_by`) y 12 archivos de Storage. Encontró dos cosas, ya resueltas:
      - `service_role` no puede leer `cw.import_batches` ni `cw.import_batch_errors` en producción, y eso detenía la lectura. Se omiten (§15.2);
@@ -404,7 +454,24 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
 
    **Después de retirarlos, producción sigue leyendo esos 4 Chatwoot** cada 5 minutos (la sincronización tira, no espera webhooks), hasta que se borren los 4 negocios de producción. Desde el 2026-12-13 (la exención está en producción, §10.6), apagarlos ya no manda el correo «sin latido»: producción los omite en segundos y lo registra.
 
-   **Borrarlos de producción solo con OK explícito del dueño**, y después de que pruebas funcione.
+   **Borrarlos de producción: aprobado por el dueño el 2026-12-13** («Borrar los 4 negocios de prueba de producción»). Lo hace el dueño:
+   - en el `/admin` de producción → Empresas → Suscripciones → el negocio → «Eliminar negocio», escribiendo su nombre;
+   - **cada borrado lo pide una cuenta y lo aprueba otra:** hay 4 `platform_owner` activos, así que nadie aprueba su propia solicitud (`approval_requests`, `_shared/approvals.ts`), y las dos con MFA y su verificación;
+   - nunca por migración: las migraciones corren primero en pruebas, que tiene esos 4 negocios con los mismos ids, y además no borrarían Storage ni los webhooks.
+
+   Qué hace (`registerApprovalExecutor("delete_organization")`, `BORRADO_DE_NEGOCIO.md`): `purge_organization_data` (datos, Vault, Storage y los usuarios de Auth de producción que solo eran de ese negocio: 2 de Prodeseg Test y 1 de cada uno de los otros), y retira de su Chatwoot solo los webhooks con la URL **y el token de ruta de producción**. Pruebas usa su propio token, así que sus webhooks en test2 a test5 no se tocan; los de producción ya se habían retirado el 2026-12-12, así que no encontrará ninguno. No toca n8n: la credencial de Google que un negocio tuviera en producción queda en `n8n-padre` sin uso.
+
+   Al terminar, comprobar: los 4 ya no están en `organizations` de producción, `reconcile-chatwoot-inventory` deja de leer test2 a test5 (en producción solo queda test1, de Test 3), y en pruebas siguen los 4 con sus conversaciones.
+
+   **Borrados el 2026-12-14 por el dueño.** El primer intento, sobre Prodeseg Test, falló con una
+   violación de llave foránea: `partner_referrals` colgaba de `organizations` con `on delete
+   restrict`, así que **ningún negocio referido por un partner se podía borrar**. La transacción
+   deshizo todo y no quedó nada a medias. Arreglado el mismo día con un arreglo urgente a
+   producción (migración `20261214130000`, llave a `set null` y el nombre del negocio congelado en
+   `partner_referrals.organization_name`; detalle en [`BORRADO_DE_NEGOCIO.md`](BORRADO_DE_NEGOCIO.md)
+   §4 bis). Después de eso, los 4 se borraron: quedan los 5 negocios esperados, el referido pagado
+   de Prodeseg Test se conservó con su nombre, y un barrido de las 116 tablas con `organization_id`
+   de `public`/`cw`/`bre` no dejó ninguna fila huérfana del borrado.
 7. Humo, sin modelo. **Hecho el 2026-12-13:**
    - **Entrar:** el dueño entró como propietario de Prodeseg Test, como Simplia con MFA (y abrió el negocio con «Entrar como administrador») y como asesor: creó el grupo «Operador 2», invitó a un asesor nuevo, y con el correo de invitación (llegó en el segundo intento, ver «un correo bloqueado») puso la contraseña y entró.
    - **El dashboard:** el dueño lo abrió. Prodeseg Test tiene 87 conversaciones: las 86 copiadas y la del paso 8.
@@ -422,11 +489,11 @@ Se trabaja en la rama `feat/entorno-de-pruebas`, que sale de `main`.
    - 5 turnos: «hola» → «Prueba Simplia» → «¿qué seguros tienen?» → «¿dónde están ubicados?» → «perfecto, gracias por la información». Los 5 respondieron, entre 27 y 36 s. La bienvenida no pide el nombre, así que «Prueba Simplia» recibió la primera pregunta del árbol. Sin dirección, dijo que no la tiene y que la reunión es por Google Meet; no inventó nada;
    - en pruebas: 5 `bot_event_deliveries` `delivered` al primer intento, 10 mensajes en la memoria, la solicitud activa en la primera pregunta, etiqueta `solicita_informacion`, ningún aviso, derivación ni incidente;
    - en `n8n-padre` corrió solo «Onborading Meeting scheduling - Entorno Pruebas» (5 ejecuciones, todas con éxito), ninguna de los flujos de producción; en producción, 0 entregas y 0 mensajes de los 4 negocios desde el inicio.
-   El script quedó fuera del repositorio: `scripts/qa/widget-multi-business-suite.mjs` sigue siendo solo de producción, sin `--env`.
+   Esa conversación se condujo a mano, porque el arnés todavía no sabía de entornos. Lo aprendió ese mismo día (§14.7).
 
-### Fase 4 — Llaves nuevas de Supabase (en pruebas desde el 2026-12-13, con las antiguas apagadas; sube con «a producción»)
+### Fase 4 — Llaves nuevas de Supabase (los dos entornos sin llaves antiguas: pruebas desde el 2026-12-13, producción desde el 2026-12-24; el paso 9 sube con «a producción»)
 
-**Decisión del dueño (2026-12-11): hacerla ya, primero en pruebas.** Pruebas se arma con las llaves nuevas y apaga las antiguas. Producción cambia con «a producción», sin esperar al aviso con la fecha.
+**Decisión del dueño (2026-12-11): hacerla ya, primero en pruebas.** Pruebas se arma con las llaves nuevas y apaga las antiguas. En producción, los pasos 5 a 8 los pidió el dueño directo el 2026-12-23 («este de legacy keys es a prod directo»), como excepción a «a producción»; el paso 9 sí espera a «a producción».
 
 **Qué dice Supabase** (revisado el 2026-12-11):
 - **La fecha:** su guía ([migrating-to-new-api-keys](https://supabase.com/docs/guides/getting-started/migrating-to-new-api-keys)) y su página de llaves ([api-keys](https://supabase.com/docs/guides/api/api-keys)) dicen lo mismo: «Supabase is deprecating the `anon` and `service_role` keys in early 2027». No dan fecha exacta de retiro.
@@ -474,12 +541,12 @@ El gateway valida toda llave `sb_…`, aunque la función tenga `verify_jwt = fa
   - `preparar-proyecto.mjs` las despliega sin `verify_jwt` en pruebas, aunque producción aún lo tenga encendido.
   - Nada en el camino del cron lee claims (§9.5).
 - **Llamadas de función a función:** `organization-integrations-api` llama a `chatwoot-sync` y a `cleanup-expired-trials` con `supabaseKeyHeaders`.
-- **Los cron:** migración `20261211120000_cron_service_key.sql`, con `public.cron_service_headers(legado)`. Según lo que tenga Vault `cron_service_key`, el cron manda:
+- **Los cron:** `public.cron_service_headers()` (migración `20261211120000_cron_service_key.sql`; sin respaldo desde `20261224130000_cron_service_headers_sin_respaldo.sql`). Según lo que tenga Vault `cron_service_key`, el cron manda:
   - una `sb_…`: en `apikey`;
   - un JWT: en `Authorization: Bearer`;
-  - nada: la llave antigua de siempre (`chatwoot_sync_jwt`, o `provider_status_cron_jwt` para el monitor de proveedores) en `Authorization: Bearer`. Es byte a byte lo que se mandaba antes, así que **en producción la migración no cambia nada hasta que el dueño carga `cron_service_key`**.
+  - nada: un error con el motivo, que queda en `cron.job_run_details` en vez de un 401 de la función. La migración `20261224130000` se niega a aplicarse en un proyecto con Vault cargado y sin `cron_service_key`.
 
-  La migración reescribe solo el comando de los 19 jobs HTTP vivos, sin tocar horario ni encendido. `schedule_provider_status_cron()` acepta `cron_service_key` y usa el horario escalonado `1-59/5`. La función solo la ejecuta `postgres`.
+  La migración reescribe solo el comando de los 19 jobs HTTP vivos, sin tocar horario ni encendido. `schedule_provider_status_cron()` exige `cron_service_key` y usa el horario escalonado `1-59/5`. La función solo la ejecuta `postgres`.
 - **Navegador:** `.env.staging` lleva la `sb_publishable_…` de pruebas. La variable conserva el nombre `VITE_SUPABASE_ANON_KEY`. `AiReportClient.ts` ya no manda una llave `sb_…` en `Authorization`.
 - **Scripts:**
   - `scripts/lib/environment.mjs` suma `supabaseKeyHeaders` y `publicKey()`, y `clonar-negocios.mjs` los usa;
@@ -507,19 +574,76 @@ Para volver atrás: `PUT …/api-keys/legacy?enabled=true`.
 **El secreto JWT antiguo de pruebas quedó revocado** (00:00 UTC del 2026-12-14), el ensayo del paso 8 de producción: apagar las llaves no basta, porque ese secreto firma JWT que el proyecto seguiría aceptando. Se hizo con la Management API: `GET …/config/auth/signing-keys` (la HS256 estaba `previously_used` y la ES256 `in_use`) y `PATCH …/config/auth/signing-keys/{id}` con `{"status": "revoked"}`. Según la guía de llaves de firma, es reversible: una revocada puede volver a «en espera» y rotarse; solo borrarla es definitivo. Después, la publicable (función sin sesión, PostgREST y Auth) y la secreta (Auth admin, PostgREST y Storage) siguen en 200, la sonda da 35 de 35 y los cron corren sin fallas. Las sesiones de los usuarios no cambian: ya eran ES256.
 
 **Pendiente también:**
-- **El camino «confirmado por Auth» de `verifyServiceCaller`** se borra cuando producción ya use `cron_service_key`: hoy lo necesita, porque la llave antigua de Vault no es igual byte a byte a la del runtime (§9.2).
-- `.env.qa` y el respaldo de GitHub con la llave nueva de producción.
+- **Sin respaldo de la llave antigua** (paso 9): en pruebas desde el 2026-12-24 (§9.2). A producción con «a producción».
+- `.env.qa` (la máquina del dueño) con la llave nueva de producción: lo actualiza el dueño. El respaldo de GitHub (`supabase-offsite-backup.yml`) no tiene secretos cargados y nunca corrió: no hay nada que cambiar.
 
-**«A producción», en este orden:**
-1. **Desplegar las funciones de la rama.** Las 11 de arriba van con `--no-verify-jwt`, y la lista viva pasa de 18 a 29 apagadas. Los cron siguen entrando con la llave antigua, que ahora confirma `verifyServiceCaller`.
-2. **`db push`.** Los cron pasan a `cron_service_headers()` y mandan exactamente lo mismo que antes.
-3. **Sonda** (`node scripts/ops/probe-service-caller-auth.mjs`): 401 en las 17 con token inventado y con la `anon`, y 200 en el ensayo.
-4. **El dueño carga Vault `cron_service_key`** con la `sb_secret_…` de producción. Después, comprobar los latidos de los cron en 30 minutos.
-5. **Navegador:** `.env.production` pasa a la `sb_publishable_…` de producción, y se publica.
-6. **El resto de llaves:** la credencial «Supabase API» de n8n de producción, `.env.qa` y el respaldo de GitHub.
-7. **Apagar las antiguas en producción,** que es reversible, y vigilar.
-8. **Revocar el secreto JWT antiguo** (Settings → JWT Keys: pasar a llaves de firma y revocar la antigua). Apagar las llaves antiguas no basta: ese secreto firma JWT que el proyecto sigue aceptando. El de producción quedó en el registro local de una sesión de trabajo el 2026-12-11, porque `GET /postgrest` de la Management API lo trae (§16.7). Por eso este paso no es opcional.
-9. **Borrar el respaldo:** el camino «confirmado por Auth» y la llave antigua de `cron_service_headers()`.
+**«A producción», en este orden** (aprobado por el dueño el 2026-12-13; el 2026-12-23 pidió terminarla directo en producción; estado al 2026-12-24):
+1. **Desplegar las funciones de la rama. Hecho el 2026-12-13** (Fase 1, punto 12). Las 11 de arriba van con `--no-verify-jwt`, y la lista viva pasó de 18 a 29 apagadas. Los cron siguen entrando con la llave antigua, que ahora confirma `verifyServiceCaller`.
+2. **`db push`. Hecho el 2026-12-13**, minutos antes que las funciones (da igual el orden: con Vault sin `cron_service_key`, `cron_service_headers()` manda lo mismo que antes). Los 19 cron HTTP mandan `cron_service_headers()`.
+3. **Sonda** (`node scripts/ops/probe-service-caller-auth.mjs`). **Hecha el 2026-12-13: 35 de 35.** Además, **la `sb_secret_…` de producción entra**: leída por la Management API sin imprimirla (huella `70025f7afd`), en `apikey` dio 200 en los ensayos de `meta-capi-sweeper`, `send-billing-reminders` y `support-api`.
+4. **El dueño carga Vault `cron_service_key`** con la `sb_secret_…` de producción, en el SQL Editor de producción. **Hecho:** los registros del 2026-12-23 muestran a los cron (`pg_net`) entrando con la llave secreta de producción (huella `70025f7afd`). El bloque sirve igual para rotarla. El bloque falla sin guardar nada si lo pegado no empieza con `sb_secret_`; no hace falta `schedule_provider_status_cron()`, porque el job del monitor de proveedores ya usa `cron_service_headers()` con su horario escalonado:
+
+   ```sql
+   -- Vault de PRODUCCIÓN (imfgvtcqisknzuyzhsur).
+   do $vault$
+   declare v_value text := '<PEGA AQUÍ la llave secreta (sb_secret_…) de PRODUCCIÓN>';
+   begin
+       if left(v_value, 10) <> 'sb_secret_' then
+           raise exception 'cron_service_key: pega la llave que empieza con sb_secret_ en lugar del texto de ejemplo. No se guardó nada.';
+       end if;
+       if exists (select 1 from vault.secrets where name = 'cron_service_key') then
+           perform vault.update_secret((select id from vault.secrets where name = 'cron_service_key'), v_value);
+       else
+           perform vault.create_secret(v_value, 'cron_service_key', 'con qué entran los cron a las funciones');
+       end if;
+   end
+   $vault$;
+   ```
+
+   Después, comprobar que su huella es la de la llave secreta (`70025f7afd`) y los latidos de los cron en 30 minutos.
+5. **Navegador:** `.env.production` pasa a la `sb_publishable_…` de producción, y se publica. **Hecho el 2026-12-24 a las 03:59 UTC** (PR #138, con la regla del build que frena una llave secreta, §13.2): el bundle vivo lleva la publicable y ninguna llave antigua, y PostgREST responde 200 con ella. Una pestaña abierta antes sigue mandando la antigua hasta recargar.
+6. **El resto de llaves. Hecho el 2026-12-24:**
+   - **n8n:** la credencial «Simplia Leads SaaS Production» (`supabaseApi`, `RfnT0Jyory1JVv2b`, la del rayo verde), que solo usa el nodo «create new appointment» de citas y reuniones, lleva la `sb_secret_…` desde las 15:43 UTC.
+     - **La cambia el dueño en la interfaz** (Credentials → esa credencial → «Secret Key»): la API pública de n8n responde 405 a `PATCH` y `PUT` de credenciales. `POST /api/v1/credentials/RfnT0Jyory1JVv2b/test` dio 200.
+     - El nodo manda la llave en `apikey` y también en `Authorization: Bearer`, y PostgREST la acepta igual: con los dos encabezados, una lectura de `scheduled_appointments` dio 200 y una escritura con una columna inventada llegó hasta la base (400 `PGRST204`, no 401).
+     - La credencial Postgres del mismo nombre (la del elefante) no cambia: entra con la contraseña de la base.
+   - **Worker BRE:** `SUPABASE_ANON_KEY` es la publicable desde el 2026-12-24, con `gcloud run jobs update onboarding-bre-worker --region us-central1 --project simplia-leads-bre-worker --update-env-vars SUPABASE_ANON_KEY=<publicable>`.
+     - **La corrida de prueba** (`gcloud run jobs execute … --wait`) terminó en 0 con «No job available to claim; exiting». Antes se comprobó que la cola estaba vacía, para no gastar modelo: `bre.scrape_runs` todo `completed` y `bre.catalog_documents` todo `indexed`.
+     - **Necesita una sesión de gcloud del dueño** (`gcloud auth login` en una terminal). El aviso «Error saving Application Default Credentials… Access is denied» no importa: la sesión del CLI queda abierta igual.
+   - **`.env.qa`:** lo actualiza el dueño. El respaldo de GitHub no tiene secretos (ver arriba).
+7. **Apagar las antiguas en producción. Hecho el 2026-12-24 a las 15:49 UTC** (decisión del dueño: en el día, sin esperar a la noche). Con el paso 8 ya no se pueden volver a prender: las llaves antiguas son JWT firmados con el secreto revocado.
+   - **Comprobado:**
+     - la `anon` antigua da 401; la publicable y la secreta, 200;
+     - la sonda dio 35 de 35 antes y después;
+     - en los 10 minutos siguientes, 14 de los 26 latidos corrieron con éxito y ninguno falló (los otros 12 son horarios o diarios);
+     - `n8n_error_logs` y `bot_event_deliveries` sin fallas nuevas.
+   - **Al apagarlas solo quedaba una pestaña de simplialeads.com abierta desde antes de publicar el navegador** (paso 5; un pedido por minuto). Ve errores hasta que alguien la recarga, porque la app no se recarga sola.
+   - **Falsa alarma que se repite:** después de la sonda, los registros muestran «funciones (Deno) · service_role antigua» con 401 en `GET /auth/v1/admin/users`. Es la sonda: manda un token inventado que dice ser `service_role`, y producción lo rechaza preguntándole a Auth (el camino que borra el paso 9).
+   - **Cómo se mira quién las usa** (sirve para cualquier llave): `GET /v1/projects/{ref}/analytics/endpoints/logs` con `sql`, `iso_timestamp_start` e `iso_timestamp_end` (24 h como máximo; `logs.all` ya no existe y da 410). El SQL es de ClickHouse: `from logs where source = 'edge_logs'` (o `'function_edge_logs'`), los campos con `log_attributes['…']` y sin `*`. Una llave antigua en `apikey` trae `request.sb.jwt.apikey.payload.role` (`anon`/`service_role`); una nueva, `request.sb.apikey.apikey.prefix`; el origen sale de `request.headers.user_agent` (`pg_net`, Deno, `n8n`, `python-requests`, navegadores); el host de la página, de `request.headers.origin` o `referer`.
+   - **Cómo se apagaron:** `PUT /v1/projects/{ref}/api-keys/legacy?enabled=false` (`GET` en la misma ruta dice cómo están). Tardan unos 30 s en surtir efecto.
+8. **Revocar el secreto JWT antiguo. Hecho el 2026-12-24: en Auth a las 16:02 UTC y en Storage hacia las 16:55 UTC (el dueño, en el panel).** Apagar las llaves antiguas no bastaba: ese secreto firma JWT que el proyecto aceptaba. El de producción quedó en el registro local de una sesión de trabajo el 2026-12-11, porque `GET /postgrest` de la Management API lo trae (§16.7). Por eso este paso no es opcional.
+   - **Auth:**
+     - se revoca con `GET /v1/projects/{ref}/config/auth/signing-keys` y `PATCH …/signing-keys/{id}` con `{"status":"revoked"}`, o en Settings → JWT Keys;
+     - HS256 `9078b895…` quedó `revoked` y ES256 `9e94ccb0…` sigue `in_use`;
+     - no tiene marcha atrás.
+   - **Storage firma sus enlaces con llaves propias**, aparte de las de Auth ([URL signing keys](https://supabase.com/docs/guides/storage/security/signing-keys)): «are not affected by: Rotating or revoking the Auth JWT signing keys or legacy secret».
+     - **Producción seguía firmando con el secreto antiguo** 48 min después de revocarlo en Auth: se comprobó cada 5 min, con `alg` HS256 en el token y descarga 200.
+     - **Storage acepta enlaces firmados con ese secreto** (supabase/storage PR #1808, del 2026-12-08: «a designated URL-signing key, an active standby key or the legacy project JWT secret»). Quien lo tenga puede fabricar un enlace a cualquier archivo de cualquier bucket.
+     - **Pruebas ya firma con ES256** (`payment-proofs`, `tax-documents`, 2026-12-24).
+     - **Hallazgo negativo:** antes, este paso suponía que al revocar en Auth Storage pasaba solo a ES256. No es así, y pruebas firma con ES256 porque tiene una llave de Storage propia.
+   - **Cómo se cambió la de Storage** (Storage → URL Signing Keys, `/dashboard/project/<ref>/storage/signing-keys`):
+     - crear una llave ES256, que nace «en espera»;
+     - rotarla a activa;
+     - revocar la anterior.
+
+     No hay endpoint documentado en la Management API. La activa de producción es ES256 `0bb4cc01…` y la anterior (`ddbe6a0e…`) quedó revocada, sin llave en espera. Comprobado: los enlaces nuevos de `bre-raw`, `tax-documents` y `payment-proofs` llevan `alg` ES256 y descargan con 200.
+   - **Qué se rompe al revocar la de Storage:** los enlaces ya firmados dan `InvalidJWT`.
+     - Duran de 5 min a 1 h, salvo las facturas que salen por correo (48 h) y los documentos de venta de Cobros (30 días). El 2026-12-24 no había ninguno vigente.
+     - Un enlace ya abierto puede seguir saliendo de la caché del CDN.
+9. **Borrar el respaldo:** el camino «confirmado por Auth» y la llave antigua de `cron_service_headers()`. **En pruebas desde el 2026-12-24** (PR #142: migración aplicada, las 17 funciones redesplegadas, sonda 35 de 35 y los cron siguientes en 200). A producción con «a producción»:
+   - `verifyServiceCaller` acepta solo la llave exacta (§9.2);
+   - la migración `20261224130000_cron_service_headers_sin_respaldo.sql` deja `cron_service_headers()` con la misma firma y sin respaldo: sin `cron_service_key`, cada cron falla con «Falta Vault secret cron_service_key» en `cron.job_run_details`. `schedule_provider_status_cron()` también la exige. La migración aborta, sin cambiar nada, si Vault tiene la URL del proyecto y no `cron_service_key`;
+   - las 17 funciones de los cron importan `_shared/service-caller.ts`: se redespliegan todas (`--no-verify-jwt`) y después se corre la sonda.
 
 ### Fase 5 — El gran cambio, en pruebas (pendiente)
 
@@ -563,21 +687,18 @@ La auditoría del 2026-08-24 ya lo había marcado como P1 ([`AUDITORIA_WAF_Y_PRO
 
 ### 9.2 El arreglo: `verifyServiceCaller` (`_shared/service-caller.ts`)
 
-Entra como servicio solo quien trae una llave de servicio **comprobada**. Hay dos caminos:
+Entra como servicio solo quien trae **la llave de servicio exacta del entorno de la función**: `SUPABASE_SERVICE_ROLE_KEY` o una de `SUPABASE_SECRET_KEYS`, en `Authorization: Bearer` o en `apikey`. La comparación es en tiempo constante y no se le pregunta nada a nadie. Es lo que mandan los cron (Vault `cron_service_key`, la `sb_secret_…`, con `public.cron_service_headers()`) y otra función con supabase-js, por ejemplo `/admin → borrar prueba`.
 
-1. **La llave exacta del entorno de la función:** `SUPABASE_SERVICE_ROLE_KEY` o una de `SUPABASE_SECRET_KEYS`, en `Authorization: Bearer` o en `apikey`. La comparación es en tiempo constante. Es lo que manda otra función con supabase-js, por ejemplo `/admin → borrar prueba`.
-2. **Un JWT que dice ser `service_role` de este proyecto y que Supabase Auth acepta como administrador.**
-   - Se comprueba con `GET /auth/v1/admin/users?per_page=1`, que solo responde 200 con firma válida.
-   - Es el camino de los cron mientras manden la llave antigua de Vault (`chatwoot_sync_jwt`). Con la Fase 4 mandan `cron_service_key` (la `sb_secret_…`), que entra por el camino 1, y este camino se borra cuando producción también cambie.
-   - Un acierto se recuerda 10 minutos por aislado. Si Auth no responde, se rechaza.
+**Un JWT no entra**, aunque diga ser `service_role` del proyecto y aunque Supabase Auth lo acepte como administrador. Ese segundo camino («confirmado por Auth», con `GET /auth/v1/admin/users?per_page=1`) solo servía para la llave antigua de los cron, que no era igual byte a byte a la del runtime (§9.3), y se quitó en el paso 9 de la Fase 4, con los dos entornos en `cron_service_key` y las llaves antiguas apagadas. Construido el 2026-12-24 en la rama `fix/fase4-sin-respaldo-antiguo`, hacia `staging`, y pendiente de desplegar; producción conserva el camino de Auth hasta «a producción». Después de redesplegar, se corre la sonda (§9.6).
 
 Además:
-- **Devuelve `{ trusted }` y no un booleano.** Si alguien olvida el `await`, `.trusted` de una promesa es `undefined` y se rechaza, y `deno check` lo marca. Una promesa suelta, en cambio, siempre es verdad.
+- **Devuelve `{ trusted, via }` y no un booleano.** Si alguien olvida el `await`, `.trusted` de una promesa es `undefined` y se rechaza, y `deno check` lo marca. Una promesa suelta, en cambio, siempre es verdad.
 - **`tests/features/serviceCallerAuth.test.mjs` vigila:**
-  - los dos caminos y que todo falle cerrado;
-  - que las seis funciones lo usen con `await`;
+  - que la llave exacta entre (Bearer, `apikey`, `sb_secret_…`) y que todo lo demás se rechace, también un JWT de `service_role`, sin llamar a `fetch`;
+  - que `service-caller.ts` no le pregunte a nadie ni lea claims;
+  - que las 17 funciones de los cron lo usen con `await`;
   - que nadie más lea claims sin verificar, salvo las funciones con `verify_jwt = true` de su lista;
-  - que el helper borrado no vuelva.
+  - que los helpers borrados no vuelvan.
 
 ### 9.3 Evidencia (producción, 2026-12-09)
 
@@ -643,9 +764,7 @@ Hasta la Fase 4, nueve funciones leían claims de un JWT sin verificar su firma.
     - `billing-generate-invoices`: confirmado el 2026-12-10 a las 05:29 UTC.
     - `partner-rewards-third-period-scan`: su última corrida (2026-12-09 06:30 UTC) fue antes del despliegue; se confirma con la del 2026-12-10 a las 06:30 UTC.
   - **Revisión del 2026-12-10 (05:46 UTC):** los seis latidos con 0 fallas seguidas, y la última falla de cualquiera es de septiembre.
-- **Si se rota la llave de servicio, se actualiza Vault, o los cron dejan de entrar.** Eso lo hace el dueño. Qué secreto depende de la llave:
-  - con la Fase 4 en el proyecto, `cron_service_key` (la `sb_secret_…`);
-  - antes, `chatwoot_sync_jwt` y `provider_status_cron_jwt` (la `service_role` antigua).
+- **Si se rota la llave de servicio, se actualiza Vault, o los cron dejan de entrar.** Eso lo hace el dueño. Depende de ella `cron_service_key` (la `sb_secret_…`), que tiene que ser igual a una de `SUPABASE_SECRET_KEYS` del runtime.
 
 ### 9.7 Segundo hueco: cron con `verify_jwt = true` y nada más (cerrado el 2026-12-11)
 
@@ -688,7 +807,7 @@ Se encontró al revisar las 17 funciones que llaman los cron para la Fase 4. No 
 
 - **`billing-send-reminders`** corre una vez al día, a las 13:00 UTC; la de hoy fue antes del despliegue. Llama a la misma función con la misma llave de Vault (`chatwoot_sync_jwt`) que `usage-alerts-sweep`, que ya entró, así que su corrida siguiente solo lo confirmaba. **Confirmado:** la del 2026-12-12 a las 13:00 UTC dejó latido sano (0 fallas seguidas), y ningún otro cron de producción estaba atrasado ni fallando.
 
-### 9.8 `chatwoot-sync` anotaba latidos de cron que no eran del cron (en la rama, 2026-12-11)
+### 9.8 `chatwoot-sync` anotaba latidos de cron que no eran del cron (en producción desde el 2026-12-13)
 
 **Qué pasaba:** `chatwoot-sync` decidía qué latido anotar con el `purpose` del cuerpo, **antes** de saber quién llamaba. Cualquier error caía en el mismo `catch`, que anotaba una falla de ese cron, también el rechazo de un pedido sin autorización. Por eso:
 - **Quien tuviera la llave pública del sitio podía hacer fallar los latidos.** Con el cuerpo `{}` anotaba fallas de `sync-chatwoot-diario`, y con `{"purpose": "inventory_reconciliation"}` del cron de 5 minutos. A las 3 seguidas, `cron-heartbeat-monitor` avisa: alarmas falsas. No entraba a nada; respondía 400 «Invalid authenticated user.».
@@ -703,7 +822,7 @@ Se encontró al revisar las 17 funciones que llaman los cron para la Fase 4. No 
 
 **La guarda:** `tests/features/syncCronHeartbeat.test.mjs`. Con el código anterior fallan 2 de sus 3 pruebas.
 
-**A producción:** con «a producción», redesplegar `chatwoot-sync` con su `verify_jwt` vivo. No es urgente: no afecta a ningún cliente, solo puede causar alarmas falsas. Después, la sonda espera 401 en `chatwoot-sync` como en las otras.
+**En producción desde el 2026-12-13**, con el resto de la Fase 1: `chatwoot-sync` va sin `verify_jwt` y la sonda de producción le da 401 con un token inventado y con la `anon`, como a las otras.
 
 ---
 
@@ -787,7 +906,7 @@ Puntos clave:
 2. `node scripts/gen-database-types.mjs`. Con los tipos regenerados, `asUntypedRpcClient` de `_shared/chatwoot-test-instances.ts` puede pasar a llamadas tipadas.
 3. Redesplegar `chatwoot-sync` con su `verify_jwt` vivo, leído del proyecto.
 4. n8n:
-   - `node scripts/n8n_technical_support_workflow.mjs` compara con lo vivo y no escribe. Se detiene si lo vivo no es igual a `n8n/workflows/soporte-tecnico.json`.
+   - `node scripts/n8n_technical_support_workflow.mjs` compara con lo vivo y no escribe. Se detiene si lo vivo no es igual a `n8n/workflows/soporte-tecnico.json` ni a una versión anterior de ese archivo en git: una copia vieja que nadie tocó a mano se actualiza, un cambio a mano no.
    - Después, `--apply`: guarda un respaldo, conserva las sticky notes, verifica, y `--restore` vuelve atrás.
    - Luego `npm run verify:n8n` y `node scripts/n8n_export_workflows.mjs`.
    - Ese mismo despliegue trae el asunto del catálogo de correos («[SimpliaLeads][n8n][Error] …») y el logo de `simplialeads.com`, que estaban pendientes.
@@ -824,6 +943,8 @@ Puntos clave:
 | `BILLING_REPLY_DOMAIN` | Funciones | Sin definir: `recepcion.simplialeads.com` | Obligatoria y fuera de producción |
 | `EMAIL_ALLOWED_RECIPIENTS` | Funciones | Se ignora | A quién puede salir un correo (§11.3). Vacía = no sale ninguno |
 | `META_TEST_EVENT_CODE` | Funciones | Se ignora | Opcional: con ella, todo evento de Meta CAPI sale como prueba; sin ella, como en producción (§11.4) |
+| `LEGAL_SYNC_PEER_URL` | Funciones | Sin definir: producción no copia los textos legales a ningún lado. Definida: la `legal-terms-sync` de pruebas, nunca un host de producción | Sin definir: la `legal-terms-sync` de producción. Es la única dirección que va al revés: desde pruebas **debe** ser producción, porque los textos legales son siempre iguales en los dos (`docs/legal/README.md`) |
+| `LEGAL_SYNC_SECRET` | Funciones | El mismo valor que en pruebas | Desde `.env.pruebas.local`. Firma la copia de los textos legales entre los dos; sin él, lo publicado en /admin → Legal rige solo en ese entorno |
 | `VITE_APP_ENV` | Navegador, horneada al compilar | Sin definir (o `production`) | `staging`: banda «Entorno de pruebas», título «[PRUEBAS]», `noindex` y Faro con `environment = pruebas` |
 | `billing_settings.environment` | Base (`public.app_environment()`) | Sin fila: `production` | Fila `"staging"`. Un CHECK solo acepta `"production"` o `"staging"` |
 
@@ -854,13 +975,20 @@ Puntos clave:
   - Un dominio de correo gratuito entero (`@gmail.com`, `@hotmail.com`…) se rechaza: dejaría pasar a cualquier persona. Para esas cuentas va la dirección completa.
   - Una entrada mal escrita es un error, no se ignora.
   - Un subdominio no cuenta como su dominio.
+- **O a quien un administrador agregó a su equipo** (decisión del dueño, 2026-12-23: «que en pruebas sea igual que en producción»). Antes había que sumar a mano cada correo nuevo del equipo a la lista, y si se olvidaba, la invitación no llegaba (Operadores 3, 4 y 5 de Prodeseg Test, 2026-12-22).
+  - `invite-organization-member` anota en `public.staging_team_email_recipients` (migración `20261223130000`) la dirección que el administrador escribió al **invitar**, **«Reenviar invitación»**, **«Actualizar contacto»** y al **cambiar un correo**. La anota antes de enviar, porque Auth manda la invitación dentro de la misma llamada a `inviteUserByEmail`.
+  - `sendSimpliaEmail` (SES) lee esa tabla y se la pasa a la guarda. Así le llega todo lo que manda Simplia a esa persona: invitación, recuperación de contraseña, confirmación de correo nuevo y avisos de derivación al asesor. Código: `_shared/staging-team-recipients.ts`.
+  - **No entran solas las personas copiadas de producción** (§15): sus correos son reales y nadie los escribió en pruebas. Siguen necesitando la lista, salvo que un administrador las reinvite o les reenvíe la invitación.
+  - **El buzón del negocio y los cobros no la miran:** le escriben a leads y clientes, y siguen solo con la lista.
+  - Si la tabla no se puede leer, decide solo la lista y el envío sigue. En producción la tabla existe vacía y el código no la lee ni la escribe.
+  - Guarda: `stagingEmailGuard.test.mjs`.
 - **El asunto lleva «[PRUEBAS] »** delante.
 - **Lo retenido se registra enmascarado** en los logs de la función: `[pruebas] correo (support): correo retenido para cl***@gmail.com; …`.
 - **Si todos los destinatarios quedan retenidos, el flujo sigue:**
   - SES devuelve el id `bloqueado-en-pruebas:<uuid>`;
   - en las campañas por correo, ese id queda como `provider_message_id` de la fila;
   - la confirmación de pago de `lead-payments-api` se omite.
-- **Auth también pasa por la guarda** (invitaciones, recuperación de contraseña y confirmaciones salen por `auth-email-hook`, que usa SES), **pero da el correo por enviado aunque se retenga:** el usuario se crea y el pedido responde 200. Por eso «Invitar» y «Actualizar contacto» de Equipo devuelven `emailRetainedInStaging` (`isRetainedInStaging`), y la pantalla dice «no le llegará el correo…» en vez de «Invitación enviada». Hasta el 2026-12-13 decía «Invitación enviada» igual, y el dueño esperó un correo que nunca iba a llegar. En producción el aviso nunca aparece. Para que le llegue a esa persona: sumar su correo a la lista y reenviar la invitación (un usuario sin confirmar recibe otra). La recuperación de contraseña no avisa: responde igual exista o no la cuenta, a propósito.
+- **Auth también pasa por la guarda** (invitaciones, recuperación de contraseña y confirmaciones salen por `auth-email-hook`, que usa SES), **pero da el correo por enviado aunque se retenga:** el usuario se crea y el pedido responde 200. Por eso cada camino de Equipo que invita (invitar, «Actualizar contacto», «Reenviar invitación» y el cambio de correo de quien nunca entró) devuelve `emailRetainedInStaging`. Desde el 2026-12-23 solo es verdadero si el correo no se pudo anotar en la lista del equipo y tampoco está en `EMAIL_ALLOWED_RECIPIENTS`, y entonces la pantalla dice «no le llegará el correo…» en vez de «Invitación enviada». Hasta el 2026-12-13 decía «Invitación enviada» igual, y el dueño esperó un correo que nunca iba a llegar. En producción el aviso nunca aparece. Para que le llegue a alguien que quedó retenido: «Reenviar invitación» en Equipo, que vuelve a anotar el correo (un usuario sin confirmar recibe otra). La recuperación de contraseña no avisa: responde igual exista o no la cuenta, a propósito.
 - **Pasan por ahí los tres caminos que entregan correo desde las funciones:**
   - `sendSimpliaEmail` (SES);
   - `sendBusinessEmail` (Gmail o Microsoft 365 del negocio);
@@ -878,6 +1006,7 @@ Puntos clave:
 - **Meta CAPI en pruebas funciona igual que en producción** (decisión del dueño, 2026-12-13): un evento de un negocio de pruebas llega a su conjunto de datos y Meta lo cuenta como real. La copia trae Meta «sin token y apagado» (§15.2), así que se enciende negocio por negocio, al reconectarlo.
 - **Con `META_TEST_EVENT_CODE` en las funciones de pruebas, todo evento sale como prueba** (`withStagingTestEventCode`, en `_shared/meta-capi-transport.ts`, el único lugar que envía eventos a Meta): Meta lo muestra en «Eventos de prueba» y no lo cuenta como conversión. Hoy no está cargado.
 - Uno que ya trae su código, como el del botón «Probar», lo conserva.
+- **Sin probar en pruebas: el botón «Probar» con un anuncio y sin él.** Lo prueba el dueño más adelante, en pruebas, con Prodeseg Test (decisión del 2026-12-13). Un evento con anuncio necesita una conversación real que llegue desde uno (`META_ADS_Y_CAPI.md` §9).
 - **Hallazgo:** hasta el 2026-12-13 el código global era obligatorio en pruebas. Sin él no salía ningún evento, ni siquiera el del botón «Probar», que ya trae el código del negocio; así no se podía usar CAPI como en producción.
 - **En producción, un evento real nunca lleva código de prueba**, aunque la variable exista.
 
@@ -1071,7 +1200,8 @@ Vite junta `.env`, `.env.local`, `.env.<modo>` y `.env.<modo>.local`, y gana el 
 
 `vite.config.ts` aplica la regla antes de compilar:
 - **modo `staging`:** exige `VITE_APP_ENV=staging`, una URL https que no sea la de producción y una llave que no sea la de producción. Si la llave es un JWT, además debe ser del mismo proyecto que la URL;
-- **modo `production`:** exige el Supabase de `.env.production` y rechaza `VITE_APP_ENV=staging`;
+- **modo `production`:** exige el Supabase de `.env.production`, exactamente la llave de `.env.production` (una `sb_publishable_…` no dice de qué proyecto es, así que solo se puede comparar) y rechaza `VITE_APP_ENV=staging`;
+- **los dos modos:** rechazan una llave secreta en `VITE_SUPABASE_ANON_KEY` (`sb_secret_…` o un JWT `service_role`): el bundle lo descarga cualquiera, y con ella se saltaría la RLS de todos los negocios. Se agregó el 2026-12-13, al pasar producción a la `sb_publishable_…`;
 - **desarrollo:** sin reglas.
 
 Los valores de producción se leen de `.env.production`: la regla no repite ninguna dirección.
@@ -1082,7 +1212,7 @@ Los valores de producción se leen de `.env.production`: la regla no repite ning
 
 1. Exige la rama `staging`, sin cambios sin confirmar, igual a `origin/staging` y conteniendo `origin/main` (política 1). Lo publicado es exactamente un commit que está en GitHub. El ensayo (`--dry-run`) avisa en vez de detenerse.
 2. Usa la misma regla que los scripts (`branchProblems`, §14.1).
-3. Corre `npm run check`, igual que producción.
+3. Verifica, salvo que la «Verificación» de GitHub ya haya aprobado exactamente ese código: el propio commit o, si es el merge de un PR, la punta del PR cuando el merge no agregó nada (`scripts/lib/ci-verified.mjs`, 2026-12-27). Si no puede probarlo, corre `npm run check:sin-build` (todo `npm run check` menos la compilación de producción, que aquí sobra). `-- --verificar` obliga a verificar. Detalle: [`CICLO_DE_CAMBIOS_Y_PUBLICACIONES.md`](CICLO_DE_CAMBIOS_Y_PUBLICACIONES.md) §3 bis.
 4. Compila con `npm run build:staging`.
 5. Revisa el build: noindex, «[PRUEBAS]», el `robots.txt`, y que el JavaScript lleve el Supabase de pruebas y no el de producción.
 6. Escribe `/version.json` (commit, rama y hora) y publica con `--tag` y `--message` del commit.
@@ -1223,7 +1353,7 @@ Los valores de producción se leen de `.env.production`: la regla no repite ning
 | `n8n_export_workflows.mjs` | Exporta y `--check`, como antes | **Solo `--check`.** Compara comportamiento (nodos, conexiones, `errorWorkflow`) con la variante y lista los restos de producción. Los archivos versionados solo se escriben desde producción |
 | `verify-n8n.mjs` (`npm run verify:n8n -- --env=pruebas`) | Como antes | Primero el aislamiento («FALLA Aislamiento» si queda algo de producción); después, las mismas reglas sobre la inversa |
 | `n8n_technical_support_workflow.mjs` | Como antes | Arma la copia de pruebas, que avisa con el nombre del flujo marcado (§11.5) |
-| `n8n_followup_campaigns_workflow.mjs` | Como antes | Arma la variante del generador |
+| `n8n_followup_campaigns_workflow.mjs` | Como antes | Arma la variante del generador, compara con lo vivo y conserva notas e identidad (`scripts/n8n/generated-workflow.mjs`, como soporte técnico) |
 | `n8n_set_wait_seconds.mjs` | Ver abajo | Ver abajo |
 
 **`n8n_set_wait_seconds.mjs`:**
@@ -1242,9 +1372,10 @@ Ejemplo: `node scripts/n8n_set_wait_seconds.mjs --perfil-rapido --env=pruebas --
   - la rama del entorno (§4);
   - Postgres directo solo en pruebas;
   - las direcciones iguales a las de `_shared/environment.ts`, y que el n8n de pruebas sea el de producción;
-  - el ratchet de los 137;
+  - el ratchet de los 134;
   - las 39 marcas;
-  - que los 7 scripts adoptados importen la regla y declaren si escriben;
+  - que los 9 scripts adoptados importen la regla y declaren si escriben;
+  - que importar el arnés de QA no exija `--env` (§14.7);
   - los perfiles de `set_wait`;
   - el CRLF del export (§14.6).
 - **`tests/features/n8nEnvironmentVariant.test.mjs`** (16 pruebas, sobre los 4 JSON reales). Comprueba que:
@@ -1293,6 +1424,146 @@ Ejemplo: `node scripts/n8n_set_wait_seconds.mjs --perfil-rapido --env=pruebas --
   - Los demás lectores de `n8n/workflows/` usan `JSON.parse`, que ignora el fin de línea.
 - **`n8n_set_wait_seconds.mjs` escribía por defecto:** el `--apply` de los comandos documentados no hacía nada, y solo `--dry-run` lo detenía. Ahora es al revés.
 - **La variante creía que le faltaba el id de citas:** el propio id aparece en `activeVersion.workflowPublishHistory`, el historial de publicación del n8n de producción. Ese historial se quita: en otro n8n no significa nada.
+
+### 14.7 La batería de QA por entorno (2026-12-13)
+
+Los 4 negocios de prueba ya viven en pruebas, así que el arnés conversacional tenía que seguirlos. Antes solo sabía hablar con producción, por tres direcciones fijas:
+
+| Script | Qué traía fijo |
+|---|---|
+| `scripts/qa/bot-conversation.mjs` | La URL de Supabase de producción, `SUPABASE_SERVICE_ROLE` leída del proceso y las rutas de webhook de producción en una constante |
+| `scripts/qa/lib/ajustes.mjs` | La `sb_publishable_…` de producción, incrustada como respaldo |
+| `scripts/qa/widget-multi-business-suite.mjs` | El ref de producción en la URL de la Management API, con `MGMT_TOKEN` del proceso |
+
+Ahora los cuatro resuelven el entorno con `resolveScriptEnvironment({ writes: true })`, y **las rutas de webhook salen de la variante** (`n8n/environments/pruebas.json`), que ya es la fuente única: no hay una segunda copia que se pueda desfasar.
+
+**El hub es perezoso a propósito.** `bot-conversation.mjs` exporta `environment()`, una función, no una constante de módulo. `run-bot-suite.mjs` lo importa al cargar, **antes** de leer `--plan`; con el entorno resuelto en la constante, `--plan` moría pidiendo `--env` aunque no escribe nada. Lo vigila la prueba «importar el arnés de QA no exige `--env`» (§14.4): con una versión ansiosa del hub, falla.
+
+De dónde sale cada credencial:
+
+| Credencial | Producción | Pruebas |
+|---|---|---|
+| Supabase (URL, `service_role`, llave pública) | `.env.qa` y `.env.production` | **Solo** `.env.pruebas.local` |
+| Token de la Management API | `MGMT_TOKEN` del proceso | `managementToken()`, de `.env.pruebas.local` |
+| Token de Chatwoot del negocio | Vault del entorno, por `get_organization_secret` | Igual, en el proyecto de pruebas |
+| `openai_api_key_bot` | El dueño lo carga en la app del negocio | Igual, en `pruebas.simplialeads.com` |
+| `openai_api_key_qa` | El dueño lo carga en `/admin` → Conexiones técnicas | Igual, en el `/admin` de pruebas. **Obligatoria** desde el 2026-12-14 (§14.8) |
+
+Si el negocio no tiene token de Chatwoot en ese entorno, el script lo dice así —«ese negocio no vive en este entorno»— en vez de fallar más abajo con un 401 sin explicación.
+
+**Evidencia (2026-12-13, pruebas):**
+
+| Comando | Resultado |
+|---|---|
+| `widget-multi-business-suite.mjs --business=prodtest --plan` | «Total prodtest: 9 casos, 40 turnos», sin `--env` |
+| `run-bot-suite.mjs --plan` | El plan completo, sin `--env` |
+| `run-bot-suite.mjs` sin `--env` (corrida real) | Se niega: «Este paso escribe: indica `--env=pruebas` o `--env=produccion`» |
+| `widget-multi-business-suite.mjs --business=prodtest --env=pruebas --solo-preflight --bandeja-temporal --limpiar` | «Entorno: pruebas · Supabase `fhbprhcqynsqfafceuxk` · app `pruebas.simplialeads.com`» → bandeja temporal 3 creada sin agentes → «Preflight OK: contacto 140 con `simplia_prueba=silenciosa`, sin mensajes enviados» → «Limpieza: 1 contactos, bandeja 3» |
+
+Esa última línea es la cadena completa en pruebas sin gastar un centavo: Management API → Supabase de pruebas → Chatwoot `test3` → bandeja temporal → marca silenciosa → limpieza.
+
+### 14.8 La clave de QA paga toda corrida (2026-12-14)
+
+**Qué pasó.** La primera corrida conversacional en pruebas (Prodeseg Test, 7 escenarios, 30 turnos, el 2026-12-14) salió bien —cada conversación terminó con **una sola etiqueta**, que era lo que la Fase 5 debía demostrar— pero **la pagó la clave del negocio, no la de QA**. La clave de QA del 2026-12-13 estaba atada a la marca `simplia_prueba = silenciosa`, y el arnés solo la ponía en las suites de negocios reales (`silentTest`), porque esa marca existía para callar los avisos. En un negocio de prueba no marcaba nada, así que `Resolve Business` caía en `openai_api_key_bot`. Se vio en los datos: 7 conversaciones, 0 marcadas, y el atributo ausente en el payload de `bot_event_deliveries`.
+
+**La regla del dueño:** «tanto los negocios de prueba como los de producción, las cosas que sean de QA deben cobrar el API key que está seteado en el campo de QA. Y si todavía no hay ningún valor en ese campo, debe de pedir obligatoriamente».
+
+**Cómo quedó.** Las dos cosas que la marca hacía juntas se separaron:
+
+| Marca del contacto | Quién paga | Avisos al negocio | Dónde se usa |
+|---|---|---|---|
+| `silenciosa` | clave de QA | ninguno | suites `silentTest` (Prodeseg, Test 3, Metrovalores) |
+| `qa` | clave de QA | **salen normales** | negocios de prueba |
+| sin marca | clave del negocio | normales | clientes de verdad |
+
+- **El arnés marca siempre.** `MARK_VALUE = suite.silentTest ? SILENT_VALUE : QA_VALUE`, y comprueba por la API de administración que la marca quedó antes de mandar el primer mensaje.
+- **Y exige la clave:** la lee del vault con `get_organization_secret(org,'openai_api_key_qa')` antes de crear nada y aborta con el motivo si falta, también en `--solo-preflight`. El flujo conserva el respaldo que cae en la clave del negocio, así que el freno tiene que estar en el arnés.
+- **También paga el visitante simulado**, que es la única parte que el arnés le pide a OpenAI directamente: `QA_OPENAI_KEY` en el entorno quedó como anulación opcional. Eso desbloquea los dos escenarios con `persona` (S01 y S09), que antes no corrían por falta de esa variable.
+- **Se comprueba que la marca viajó por el webhook.** Tras el primer turno el arnés mira `bot_event_deliveries`: de ahí es de donde `Resolve Business` decide la clave, y si no llegó corta la corrida. La comprobación contra `cw.conversations_current_v2` se queda solo para las suites silenciosas, porque esa copia es la que leen el despachador y el registro de incidentes.
+- **En n8n** hace falta el segundo parche, después del primero: `scripts/n8n_qa_openai_key_toda_qa_2026-12-14.mjs` (`QA_OPENAI_KEY_TODA_QA_2026_12_14`). La condición pasó de `= 'silenciosa'` a `nullif(trim(...),'') is not null`, y el tercer parámetro a una lista cerrada de dos valores comprobada con `Array.includes` —no con una búsqueda por clave en un objeto, que para `constructor` devolvería una función—.
+- **Y un tercero, que el guardián obligó a escribir el mismo día** (`scripts/n8n_qa_openai_key_marca_contacto_2026-12-14.mjs`, `QA_OPENAI_KEY_MARCA_CONTACTO_2026_12_14`). La corrida de comprobación se detuvo en el turno 1 con «MARCA NO LLEGÓ AL WEBHOOK (null)»: los parches leían la marca de `conversation.messages[0].sender.custom_attributes`, que **en el primer webhook de una conversación nueva viene null**. Es decir, el primer turno de **cada** conversación lo pagaba el negocio, también con la marca `silenciosa` en un cliente real; solo funcionaba del segundo mensaje en adelante. La ruta buena es el contacto de la conversación, `conversation.meta.sender`, lleno desde el primer webhook; `body.sender` y la ruta vieja quedan de respaldo. El guardián del arnés mira las tres, en ese orden, y en la **primera** entrega de la conversación.
+- Guardas: `tests/features/qaOpenAiKey.test.mjs` (incluida la regresión: falla si el arnés vuelve a marcar solo las suites silenciosas) y `tests/features/silentTestConversation.test.mjs` (la marca `qa` **no** silencia).
+
+**Lo que la corrida sí dejó probado**, con el perfil rápido de espera aplicado y restaurado:
+
+| Escenario | Etiqueta final |
+|---|---|
+| S02 Pregunta concreta primero | `interesado` |
+| S03 Pide una persona | `tiene_dudas` |
+| S04, S05, S06, S08 | `solicita_informacion` |
+| S10 | `tiene_dudas` |
+
+Ninguna con dos etiquetas, ninguna bandera de fallo, 0 citas. Los dos escenarios que piden una persona derivaron de verdad: 2 correos `sent` y 2 asesores asignados, que en un negocio de prueba es lo correcto, y en pruebas el guardián de correo solo los deja salir a `EMAIL_ALLOWED_RECIPIENTS` y con «[PRUEBAS]» en el asunto.
+
+**La regla de costo no cambia en pruebas** (§4, política 8): una corrida real sigue exigiendo la plantilla de aprobación y el «aprobado» del dueño para esa corrida, con su clave y su presupuesto.
+
+### 14.9 El flujo completo, hasta «Leads por atender» (2026-12-22)
+
+Las suites anteriores terminan donde termina el chat, y por eso nada probaba lo que el dueño quiere ver: **que el lead llegue a la bandeja de un asesor y que el SQL se cobre cuando toca, y solo cuando toca**. La suite `flujoProdtest` lo recorre entero; el detalle vive en [`BATERIA_CONVERSACIONAL.md`](../qa/BATERIA_CONVERSACIONAL.md) §«La suite del flujo completo».
+
+Lo comprobado el 2026-12-22, **sin gastar un centavo**, antes de pedir la aprobación:
+
+| Comprobación | Resultado |
+|---|---|
+| Migraciones del repo aplicadas en pruebas | Todas, hasta `20261222130000`: `migration list` no deja ninguna local sin su remota |
+| Funciones | Las 39 desplegadas; las últimas, `onboarding-bre-api` y `payments-onboarding-api`, ese mismo día |
+| App de `pruebas.simplialeads.com` | **Byte a byte igual al build de `staging`** (`index-BvvPl7Ay.js` y el fragmento de Facturación, que ya trae «Objetar este SQL») |
+| n8n de pruebas | `citas` y `reuniones` **iguales** a lo versionado y activos; `campanas` y `soporte-tecnico` con DRIFT |
+| Clave de QA de Prodeseg Test | `openai_api_key_qa` cargada: la corrida no se le cobraría al negocio |
+| Asesores | 2 `operator` activos, más el propietario |
+| Corte del SQL v3 | `2026-12-22 23:05:54 UTC`, con **`qualification_sql_events` en 0 filas** |
+
+Esa última fila es la razón de la suite: la regla está viva y **nunca ha producido un SQL**.
+
+**Fuera de horario la corrida no sirve y se paga igual.** Se descubrió al preparar esto: a las 22:40 de Guayaquil el asistente habría contestado el aviso de horario sin entrar al árbol. Desde ahora el arnés **se niega a arrancar** fuera de horario en una suite `silentTest` o `inboxEvidence`, y dice la hora local del negocio. El huso sale de `bre.agenda_configs`, no de `bre.service_hours`.
+
+**El arnés exige un commit.** `resolveScriptEnvironment` rechaza un árbol con cambios sin confirmar («lo publicado debe ser exactamente un commit»), también en `--solo-preflight`: hay que confirmar los cambios de la propia suite antes de poder probarla.
+
+**El preflight del 2026-12-22 pasó completo:** bandeja temporal 8 creada sin agentes → «clave de QA cargada y contacto 162 con `simplia_prueba=qa`, sin mensajes enviados» → limpieza de los dos. La marca es `qa`, no `silenciosa`: paga la clave de QA y **los avisos al negocio salen normales**, que es justo lo que los escenarios comprueban.
+
+#### Por qué `campanas` seguirá marcando DRIFT en pruebas
+
+Se regeneró el flujo de pruebas ese día (`BfQRVzHHHIgcBdvi`, 16 nodos, **sigue apagado**; el generador nunca toca `active`) y `export --check --env=pruebas` **siguió** marcando DRIFT. La causa no es una edición a mano: **el generador va por delante del archivo versionado**. El diff, hecho sin tocar la red:
+
+| Nodo | Generador | `n8n/workflows/campanas.json` |
+|---|---|---|
+| `Lead Still Eligible?` | 791 caracteres de parámetros | 545 |
+| `Every 5 Minutes` | 63 | 43 |
+| Los otros 14 | solo cambia el orden de las claves | — |
+
+El generador cambió en `fb2a654b` (el encendido del seguimiento desde el Historial, 2026-12-21) y el JSON versionado se quedó en `4a0aa1fd`. Como el versionado tiene forma de producción y **solo se refresca exportando desde producción**, el DRIFT de `campanas` en pruebas es el estado correcto hasta que producción se regenere, con «a producción». **No se arregla a mano**: el generador escribe un respaldo, nunca el archivo versionado.
+
+### 14.10 Cuando un entorno se queda más de un parche atrás (2026-12-22)
+
+`n8n_guarded_deploy.mjs` acepta **un solo parche por corrida** y, antes de escribir, exige que **lo vivo + ese parche
+dé exactamente lo versionado**. Es lo que lo hace seguro, y también lo que lo bloquea cuando a un entorno le faltan
+dos parches: aplicar el primero no llega a lo versionado, así que el guardián aborta — con razón.
+
+**La salida no es saltarse el guardián.** Es un `.mjs` temporal que importe los `patchWorkflow` que faltan y los
+encadene en el orden en que se escribieron, y pasarle **ese** al guardián. **`scripts/publicar.mjs` lo hace solo**
+(2026-12-27, §4 política 12): busca el commit más nuevo cuyo `citas.json` y `reuniones.json` son iguales a lo vivo,
+toma los parches agregados después (`patchWorkflow` exportado, en el orden en que entraron), comprueba en memoria que
+la cadena dé lo versionado y recién entonces escribe el archivo temporal y llama al guardián. Para producción, el
+2026-12-27 encontró 7 parches desde `ef611c03` y la cadena dio lo versionado en los dos flujos. A mano, el archivo
+es así:
+
+```js
+import { patchWorkflow as primero } from "./n8n_<el_mas_viejo>.mjs";
+import { patchWorkflow as segundo } from "./n8n_<el_mas_nuevo>.mjs";
+export const patchWorkflow = (workflow) => segundo(primero(workflow));
+```
+
+Así se conservan las tres garantías: no toca sticky notes, guarda respaldo y comprueba que lo aplicado quedó igual a lo
+versionado. El archivo temporal se borra después; no se versiona.
+
+Pasó el 2026-12-22: pruebas estaba dos parches atrás (`n8n_sede_y_horario_2026-12-21` y
+`n8n_address_form_2026-12-21`). Después de aplicarlos encadenados, `export --check` dio «igual» en citas y reuniones.
+
+**Y una regla de `verify:n8n` puede quedar obsoleta por un parche legítimo.** La de §79 exigía
+`'declined_interest', 'postponed', 'no_booking_to_manage']` con el corchete pegado, y el parche de sede sumó
+`'location_info'` al final de `directActions`. Lo que la regla cuida es que esas tres acciones estén, no que cierren el
+arreglo: se le quitó el ancla. Antes de «arreglar» un flujo porque `verify:n8n` falla, **comprueba la regla contra el
+JSON versionado**: si también falla ahí, lo obsoleto es la regla, no el flujo.
 
 ---
 
@@ -1407,9 +1678,10 @@ Ejemplo: `node scripts/n8n_set_wait_seconds.mjs --perfil-rapido --env=pruebas --
 
 ### 15.5 Guardas
 
-- **`tests/features/cloneOrganizationsPlan.test.mjs`** (22 pruebas). Cubre:
+- **`tests/features/cloneOrganizationsPlan.test.mjs`** (25 pruebas). Cubre:
   - la lista de negocios y el destino;
   - toda tabla decidida, contra la foto `tests/features/cloneCatalog.2026-12-09.json`;
+  - **y al revés: ninguna entrada del plan sin tabla en la foto.** Una tabla que todavía no llegó a producción se agrega **a mano** a la foto, en orden alfabético, con una línea en `_comentario` que diga de qué migración viene (así están `organization_one_time_charges`, `qualification_sql_events` y `billing_sql_decisions`). La copia real no depende de la foto: compara contra el catálogo vivo de pruebas;
   - las tablas que nunca se copian;
   - las transformaciones, Storage y el orden de lectura;
   - `integration_project_ids`: sin la credencial de Google de producción, con la ruta de n8n de pruebas, y una ruta desconocida detiene la copia (falla con el plan anterior);
@@ -1528,7 +1800,7 @@ La herramienta imprime, solo con lo que falta o no sirve:
   - Motivo: el 2026-12-11 el SQL era un `select vault.create_secret('<PEGA AQUÍ …>', …)` y se corrió sin reemplazar el texto. Quedó guardado tal cual, y `cron_service_headers()` habría mandado `Bearer <PEGA AQUÍ…>` en cada cron.
 - **Es la `sb_secret_…`, no la `service_role` JWT:** pruebas apaga las llaves antiguas (Fase 4). `public.cron_service_headers()` la manda en `apikey`, y las funciones que llaman los cron la comprueban con `verifyServiceCaller`.
 - **No se cargan:**
-  - `chatwoot_sync_jwt` y `provider_status_cron_jwt`: son la llave antigua de respaldo, que usa producción hasta cargar `cron_service_key`;
+  - `chatwoot_sync_jwt` y `provider_status_cron_jwt`: la llave antigua, que ningún cron lee desde `20261224130000`;
   - `qualification_runtime_shared_secret`: lo genera su propia migración en una base nueva, y n8n lo lee de la base en cada turno con su credencial de Postgres, así que no se copia a ningún lado;
   - los dos `partner_network_*`: Partners está apagado en pruebas, y `partners-api` dice que faltan y nunca toca la red real.
 
@@ -1575,9 +1847,127 @@ La herramienta imprime, solo con lo que falta o no sirve:
 - **La cuenta pública para transferencias se lee con dos nombres** (`account_holder` o `holder`; `tax_id` o `holder_id`) en `BillingPeriodsSection.tsx` y `_shared/billing-emails.ts`: la ficticia trae los dos.
 - **Auth tarda en aplicar un cambio (2026-12-11):** el PATCH respondió bien y la lectura inmediata devolvió lo de antes en los 33 ajustes. La herramienta reportó «Auth no quedó como se pidió», y un ensayo minutos después decía «nada que cambiar». Por eso ahora relee antes de comparar.
 - **Un proyecto nuevo no expone `cw` ni `bre` (2026-12-11):** las migraciones crean los esquemas, pero exponerlos es un ajuste del proyecto. Sin él, las funciones fallan con `PGRST106 Invalid schema: cw`. Lo encontró la sonda de los cron, en el ensayo de `meta-capi-sweeper`.
-- **`GET /v1/projects/{ref}/postgrest` trae `jwt_secret`** junto con los esquemas. Una comparación hecha a mano el 2026-12-11 lo imprimió, el de producción incluido; por eso la Fase 4 en producción revoca ese secreto (paso 8). Toda lectura de la Management API pasa por una lista blanca de campos.
+- **`GET /v1/projects/{ref}/postgrest` trae `jwt_secret`** junto con los esquemas. Una comparación hecha a mano el 2026-12-11 lo imprimió, el de producción incluido; por eso se revocó en los dos entornos (Fase 4, paso 8: pruebas el 2026-12-13, producción el 2026-12-24). Toda lectura de la Management API pasa por una lista blanca de campos.
 - **Hasta el 2026-12-11 la preparación se detenía con el n8n compartido.** Rechazaba `N8N_BASE_URL` = `n8n-padre`, porque la comprobación era anterior a la decisión del 2026-12-10. La prueba no lo veía: usaba un host ficticio (`n8n-pruebas`) y exigía que `n8n-padre` fallara. Apareció en el primer ensayo real del paso de secretos. Ahora la prueba usa el mismo valor que la herramienta (`STAGING_N8N_BASE_URL`).
 - **Las plantillas de Auth traen el logo desde la app de producción** (`supabase/templates/email/auth-email-templates.mjs`). Es una imagen pública, y en pruebas los correos los arma el gancho, así que no se cambió.
+
+## 17. Negocios de prueba y escenarios (`scripts/pruebas/configurar-negocios-demo.mjs`)
+
+**Pedido del dueño (2026-12-25):** dejar Test 100 y Prodeseg Test completos, de punta a punta, como dos corredoras de seguros profesionales, para probar cada flujo en pruebas antes de decir «a producción». Test 100 es el de **citas** y Prodeseg Test el de **reuniones**.
+
+### 17.1 La herramienta
+
+- **Una especificación por negocio** en `scripts/pruebas/negocios-demo/` (`test100.json`, `prodeseg-test.json`): catálogo, «Qué preguntar antes», datos del lead, «Cómo conversa el asistente», agenda, horario del asistente y productos de cada asesor. Sin correos ni datos personales: el repositorio es público, y la validación lo rechaza.
+- **Guarda con las mismas acciones que la pantalla, como el propietario del negocio** (sesión por enlace mágico generado desde el servidor; no sale ningún correo):
+  - `onboarding-bre-api`: `update_bot_settings_module` (`catalog`, `qualifying_flow`, `lead_messages`, `contact_offer`, `agenda`), después `publish_prompt_version` con el borrador que quedó, y `update_service_hours`;
+  - `invite-organization-member`: `set_member_products` y `set_member_lead_settings` por cada asesor, buscado por su grupo («Operador 1»…).
+
+  Pasa por las mismas validaciones y queda en Actividad. Nunca toca `save_operational_objective`, que borra en cascada y apaga el asistente.
+- **Sin `--apply` es un ensayo:** valida cada especificación en local con los validadores del servidor (`validateQualifyingTreeForSave`, `validateCatalogItems`, `pruneLeadFieldExitRefs`) y lo que el guardado rechazaría: agenda y horarios (formato, fin después del inicio, zona horaria), la etiqueta de cada dato activo, la oferta de contacto, correo y ciudad obligatorios en reuniones, datos de cada salida activos, productos de cada asesor en el catálogo y un asesor para cada producto de una derivación. Esas reglas viven dentro de `onboarding-bre-api` y no se pueden importar, así que el ensayo las copia: si cambian allá, cambia el ensayo (una etiqueta faltante pasaba el ensayo y el servidor la rechazaba a mitad del guardado; la encontró Codex en el PR #148). No usa la red.
+- **El catálogo es lo único que llama a un modelo:** calcula los embeddings (`text-embedding-3-small`, con `openai_api_key_app` del negocio o la clave global de pruebas). Por eso solo se guarda si cambió: repetir la corrida no los vuelve a cobrar. Una corrida que cambie el catálogo necesita antes la aprobación de costo (`docs/qa/BATERIA_CONVERSACIONAL.md`). El borrador y su publicación se compilan sin IA.
+- **Solo pruebas:** con otro `--env` se niega antes de tocar nada. Escribir exige la rama `staging` limpia e igual a `origin/staging` (§14.1).
+
+```sh
+node scripts/pruebas/configurar-negocios-demo.mjs                                    # ensayo de los dos
+node scripts/pruebas/configurar-negocios-demo.mjs --env=pruebas --negocio=test100 --apply
+node scripts/pruebas/configurar-negocios-demo.mjs --env=pruebas --apply             # los dos
+```
+
+Guarda: `tests/features/negociosDemo.test.mjs`. Comprueba que las dos especificaciones pasan las reglas del servidor y que el script se niega a escribir en producción. Además corre los escenarios de abajo con el simulador conversacional (el motor real y los nodos de n8n, sin modelo): la sede directa, el cambio de sede, las descalificaciones y el asesor de cada derivación.
+
+### 17.2 Test 100: citas, en `chatwoot-test5`
+
+**Catálogo (10 servicios, USD):** Seguro Vehicular Particular (desde 350 al año), Seguro Vehicular Comercial (según evaluación), Seguro Médico Individual (desde 45 al mes), Seguro Médico Familiar (desde 120 al mes), Seguro de Vida (desde 15 al mes), Seguro de Hogar (desde 120 al año), Accidentes Personales (desde 8 al mes), Seguro Corporativo Pyme (según evaluación), Inspección vehicular (sin costo) y Gestión de siniestros.
+
+**Preguntas** (tope de 5 por conversación; «sin respuesta clara» pasa al equipo):
+
+| Pregunta | Respuestas |
+|---|---|
+| ¿En qué le podemos ayudar? | Cotizar un seguro → tipo de seguro · Agendar una inspección vehicular → sede · Reportar un siniestro → **al equipo**, con «Gestión de siniestros», pide nombre, celular y correo · Hablar con un asesor → **al equipo**, sin producto |
+| ¿Qué seguro le interesa? | Vehicular → uso · Salud → para quién · Vida, Hogar o Accidentes → sede · Para mi empresa → **al equipo**, con «Seguro Corporativo Pyme», pide datos |
+| ¿El vehículo es de uso particular o comercial? | Particular → sede · Comercial (taxi, carga o plataformas) → **al equipo**, con «Seguro Vehicular Comercial», pide datos · Motocicleta → **descalifica** |
+| ¿Para quién es el seguro médico? | Solo para mí o con mi familia → sede · Para los empleados de mi empresa → **al equipo**, con «Seguro Corporativo Pyme» |
+| ¿En qué sede prefiere su cita? (obligatoria) | Sede Norte (Quito): lunes a viernes 09:00–17:00 · Sede Cumbayá: lunes a viernes 10:00–18:00 y sábado 09:00–13:00 · Sede Guayaquil: lunes a viernes 08:00–13:00. Cada una con dirección y sinónimos («norte», «cumbayá», «gye») |
+
+**Datos:** nombre, celular, correo y ciudad obligatorios; cédula opcional; **placa del vehículo obligatoria solo en la ruta vehicular** (inspección o uso particular). Todos en un mensaje. Ofrece «hablar con un asesor sin agendar» al mostrar los horarios.
+
+**Agenda:** citas de 60 minutos cada 60, **un cupo por bloque y por sede**, en el huso de Guayaquil. Manda el horario de cada sede. El asistente responde todos los días a toda hora, para probar a cualquier hora: el horario que se prueba es el de la sede.
+
+**Equipo:** solo el propietario. El dueño agrega a los asesores en Ajustes → Equipo y les asigna productos ahí mismo (o se suman a `advisors` de la especificación y se corre otra vez). Mientras no haya asesores, una derivación queda sin asesor y la ve el administrador.
+
+### 17.3 Prodeseg Test: reuniones, en `chatwoot-test3`
+
+**Catálogo (8):** Seguro Vehicular (desde 400 al año), Seguro Médico Individual (desde 55 al mes), Seguro Médico Familiar (desde 140 al mes), Seguro de Vida (desde 18 al mes), Seguro de Accidentes Personales (desde 10 al mes), Seguro de Hogar (desde 150 al año), Seguro Corporativo (según evaluación) y Revisión de pólizas (sin costo).
+
+**Preguntas:** se conservó el árbol que tenía, con tres cambios:
+- cada respuesta de «Quiero asesoría» pasa al equipo **con su producto** (Vehicular, Médico Individual, Vida, Hogar, Accidentes); «No estoy seguro» va sin producto;
+- en «Quiero una cotización», una respuesta nueva, **«Seguro para mi empresa»** → al equipo con «Seguro Corporativo», pide nombre, celular, correo y ciudad;
+- en el seguro médico, **«Ya tengo un seguro médico y no busco cambiarlo»** → descalifica.
+
+**Datos:** los de siempre, con los de cada ruta (placa, valor del vehículo, edades de los asegurados…); correo y ciudad obligatorios, como en toda reunión. Con «Pedir los datos en varios mensajes» encendido.
+
+**Agenda:** reuniones de 30 minutos cada 30, **3 cupos por bloque**, lunes a viernes 09:00–18:00. Horario del asistente: todos los días, todo el día (se corrigió el de martes y miércoles, que estaba al revés).
+
+**Asesores** (todos con peso 1 y disponibles):
+
+| Grupo | Productos | Turno |
+|---|---|---|
+| Operador 1 | Seguro Vehicular | sin turno (todo el día) |
+| Operador 2 | Seguro Médico Individual, Seguro Médico Familiar | sin turno |
+| Operador 3 | Seguro de Vida, Seguro de Accidentes Personales | sin turno |
+| Operador 4 | Seguro de Hogar, Seguro Corporativo | sin turno |
+| Operador 5 | generalista (lo que llega sin producto) | lunes a viernes 09:00–13:00 |
+
+### 17.4 Aplicado el 2026-12-26
+
+Con `--env=pruebas --apply` desde `staging` (`655fcfd8`), negocio por negocio. Los embeddings del catálogo los aprobó el dueño («Sí, haz todo de lo que se necesita», 2026-12-25), con `text-embedding-3-small`.
+
+| | Test 100 | Prodeseg Test |
+|---|---|---|
+| Versión publicada | 5 (22:39 UTC) | 9 (22:39 UTC) |
+| Preguntas en la instantánea | 5 | 4 |
+| Catálogo | 10 activos, 10 fragmentos con embedding | 8 activos, 8 fragmentos con embedding |
+| Agenda | 60 min cada 60, 1 cupo, `America/Guayaquil` | 30 min cada 30, 3 cupos, `America/Guayaquil` |
+| Horario del asistente | los 7 días, 00:00–23:59 | los 7 días, 00:00–23:59 |
+
+**Asesores de Prodeseg Test, leídos de la base:** Operadores 1 a 4 con sus productos, peso 1, disponibles y sin turno (`has_schedule = false`); Operador 5 sin productos y con turno de lunes a viernes, 09:00–13:00.
+
+**Ensayo del reparto** (`assign_lead_to_advisor` dentro de una transacción que se deshace; no quedó nada):
+
+| Producto de la derivación | Asesor | `routing_pool` |
+|---|---|---|
+| Seguro Vehicular | Operador 1 | `product` |
+| Seguro Médico Individual / Familiar | Operador 2 | `product` |
+| Seguro de Vida / de Accidentes Personales | Operador 3 | `product` |
+| Seguro de Hogar / Seguro Corporativo | Operador 4 | `product` |
+| sin producto | Operador 5 | `generalist` |
+
+Cada guardado devuelve el aviso de siempre del negocio, «el texto de protección de datos personales sigue pendiente de revisión legal»: ya estaba y la corrida no lo cambia. **Test 100 conserva sus preguntas frecuentes y plantillas**, que vienen del sitio de Prodeseg y dicen «Prodeseg»: la herramienta no toca el contexto del negocio.
+
+### 17.5 Escenarios para probar
+
+**Test 100 (citas):**
+1. **Directo a la rama:** «Quiero cotizar el seguro de mi carro particular» → el motor deduce cotizar → vehicular → uso particular y pregunta directamente la sede. Pide la placa con los demás datos.
+2. **Sede que no atiende ese día:** elige Sede Guayaquil y pide el sábado → no agenda: le dice que ese día esa sede no atiende y le ofrece hasta cuatro horas libres de los días más cercanos. Si escribe «mejor en la sede de Cumbayá», cambia de sede («Perfecto, cambiamos a Sede Cumbayá»), y Cumbayá sí atiende el sábado de 09:00 a 13:00. Aunque el modelo confirmara una hora fuera del horario, `authorize_booking` la frena (`outside_branch_hours`).
+3. **Hora fuera del horario de la sede:** Sede Guayaquil a las 15:00 de un martes → igual que el anterior (cierra a las 13:00).
+4. **Bloque lleno:** dos clientes en la misma sede y la misma hora → el segundo recibe otras horas. En otra sede, la misma hora sí está libre (el cupo es por sede).
+5. **Preguntas sobre sedes, sin modelo:** «¿Dónde tienen sedes?», «¿Qué horario tiene la sede de Cumbayá?».
+6. **Descalificación:** vehicular → «es una moto» → mensaje amable y sin cita.
+7. **Al equipo con producto:** uso comercial, empresa o siniestro → pide los datos de esa salida y pasa a «Leads por atender» con su producto. Con asesores que tengan ese producto, le llega a uno de ellos; sin asesores, queda sin asignar.
+8. **Al equipo sin producto:** «Quiero hablar con un asesor», en cualquier momento: deriva de inmediato, sin pedir datos.
+9. **Seguimiento y recordatorio:** el recordatorio al asesor está encendido con 1 hora (§ «Lo nuevo en pruebas»).
+
+**Prodeseg Test (reuniones):**
+1. **Reunión completa:** cotización → Vehicular → datos de la ruta (placa, valor) → horario → invitación con enlace de Meet en el correo.
+2. **3 cupos:** tres clientes pueden tomar la misma hora; el cuarto recibe otras.
+3. **Cada derivación a su asesor:** «Quiero asesoría» con Vehicular → Operador 1; Médico → Operador 2; Vida o Accidentes → Operador 3; Hogar → Operador 4; «Seguro para mi empresa» (en cotización) → Operador 4; «No estoy seguro» o «quiero hablar con un asesor» en cualquier momento → Operador 5 (sin producto: el producto sale solo de la respuesta que lo pasó al equipo, `resolveHandoffProduct`). Se ve en «Leads por atender» con el filtro de asesor y en `lead_assignments.routing_pool`.
+4. **Descalificación:** cotización → Médico → «Ya tengo un seguro médico y no busco cambiarlo».
+5. **Turno del Operador 5:** es el único generalista, así que recibe lo que llega sin producto aunque esté fuera de turno (el turno nunca deja un lead sin asesor). Su recordatorio, en cambio, solo cuenta las horas de su turno: un lead suyo que entra un viernes a las 12:30 se le recuerda el lunes desde las 09:30 (el barrido pasa cada 15 minutos).
+6. **Seguimiento automático:** recordatorio a los 20 minutos, a las 3 horas y paso a seguimiento humano a las 16 horas (`docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`).
+7. **Recordatorio al asesor:** un lead asignado sin respuesta durante 1 hora del turno → correo al asesor (solo a correos de la lista blanca de pruebas, §11.3).
+8. **Venta a Meta desde el servidor:** registrar una venta (aprobada, manual o por Excel) deja su evento en `cw.meta_capi_events` (`docs/integraciones/META_ADS_Y_CAPI.md` §4ter). Sin `META_TEST_EVENT_CODE`, cuenta como real (§11.4).
+
+Toda conversación real con el asistente se cobra con la clave de QA del negocio y necesita la plantilla de costo y su «aprobado» (§14.8); el dueño la hace desde el widget o el canal de cada Chatwoot de prueba.
 
 ---
 
@@ -1608,6 +1998,24 @@ La herramienta imprime, solo con lo que falta o no sirve:
 | 2.10 | 2026-12-12 | Fase 3, paso 4: los 4 flujos de pruebas creados en `n8n-padre`, citas y reuniones activas. La API pública descarta `binaryMode` al crear: queda pendiente fuera de la API |
 | 2.12 | 2026-12-12 | Fase 3, paso 5: el segundo `--apply` falló al llevar las secuencias detrás de lo copiado (folios de texto `INV-`/`SUP-`) y no escribió nada. El folio usa el número del final, y el ensayo corre la consulta de las secuencias sin moverlas y comprueba los buckets |
 | 2.21 | 2026-12-13 | Fase 3, paso 7: humo completo (asesor y `chatwoot-test3` de vuelta). Fase 4 en pruebas: comprobada, llaves antiguas apagadas y secreto JWT antiguo revocado por la Management API. §12.1: después de un `db reset --remote`, el programador de `pg_cron` sigue con la lista vieja hasta reiniciar el proyecto (el monitor de proveedores nunca había corrido en pruebas) |
+| 2.29 | 2026-12-24 | Fase 4 en producción: Vault `cron_service_key` confirmada por los registros, el navegador con la publicable (PR #138), qué falta del paso 6 (credencial de n8n por la interfaz, worker BRE), cómo ver en los registros quién usa las antiguas (paso 7) y qué pasa con los enlaces de Storage al revocar el HS256 (paso 8). Paso 9 desplegado en pruebas. |
+| 2.30 | 2026-12-24 | Fase 4 terminada en producción salvo el paso 9: credencial de n8n y worker BRE con las llaves nuevas (paso 6), llaves antiguas apagadas a las 15:49 UTC (paso 7), secreto HS256 revocado en Auth y llave de firma de Storage rotada a ES256 (paso 8). Hallazgo: Storage tiene llaves de firma propias, y revocar en Auth no las cambia. |
+| 2.31 | 2026-12-25 | Estado: las fases 4 a 9 del anexo están en pruebas (la línea decía que faltaban). Lo nuevo en pruebas del 2026-12-25: venta a Meta desde el servidor, seguimiento automático en Prodeseg Test y recordatorio al asesor. |
+| 2.32 | 2026-12-25 | El recordatorio al asesor quedó desplegado en pruebas (migración, 5 funciones, app `0a3538ad`) y encendido con 1 hora en Test 100 y Prodeseg Test. |
+| 2.33 | 2026-12-26 | §17 nuevo: Test 100 (citas, tres sedes con su horario) y Prodeseg Test (reuniones, cinco asesores por producto) se configuran con `scripts/pruebas/configurar-negocios-demo.mjs`, y la lista de escenarios para probarlos. |
+| 2.34 | 2026-12-26 | §17.4: aplicado en pruebas (Test 100 v5, Prodeseg Test v9), con el ensayo del reparto. |
+| 2.35 | 2026-12-27 | Fase 3, paso 4 y §10.6: el generador de soporte técnico actualiza una copia vieja que nadie tocó a mano (la de pruebas, del 2026-10-26); un cambio a mano sigue deteniéndolo. |
+| 2.36 | 2026-12-27 | Fase 3, paso 4: soporte técnico aplicado en pruebas; `export --check` seguía en DRIFT por la identidad de los nodos (`id`, `webhookId`), que ahora sale de lo versionado. |
+| 2.37 | 2026-12-27 | §14.3: el generador de campañas compara con lo vivo, conserva las notas y toma la identidad de lo versionado (antes escribía el flujo entero con ids al azar). |
+| 2.38 | 2026-12-27 | §4 política 12: publicar es un comando (`scripts/publicar.mjs`) que calcula lo que falta en cada entorno, con la lista de pasos de datos de esta subida. Soporte técnico de pruebas, igual a lo versionado. La segunda §14.5 pasa a §14.10, y la cadena de parches la arma `publicar.mjs`. |
+| 2.39 | 2026-12-27 | §4 política 12: la primera publicación en pruebas con `publicar.mjs --apply` (2 min 29 s), y la regla de salida de los scripts (`process.exitCode`). |
+| 2.28 | 2026-12-24 | Fase 4, paso 9 construido en `fix/fase4-sin-respaldo-antiguo`: `verifyServiceCaller` acepta solo la llave exacta (§9.2) y `cron_service_headers()` falla si no hay `cron_service_key` (migración `20261224130000`, que se niega a aplicarse sin ella). Los textos que describían el respaldo pasan al estado vigente. |
+| 2.27 | 2026-12-23 | §11.3: en pruebas, el correo que un administrador agrega a su equipo sale sin tocar `EMAIL_ALLOWED_RECIPIENTS` (tabla `staging_team_email_recipients`, `_shared/staging-team-recipients.ts`; decisión del dueño). Las personas copiadas de producción, el buzón del negocio y los cobros siguen solo con la lista |
+| 2.26 | 2026-12-14 | Fase 3, paso 6 cerrado: el dueño borró los 4 negocios de producción, después de un arreglo urgente porque una llave `restrict` de `partner_referrals` impedía borrar cualquier negocio referido por un partner. Tercer parche de n8n de la clave de QA: el primer turno de cada conversación lo pagaba el negocio, también con `silenciosa`, porque la marca se leía solo de `messages[0].sender`. La corrida 3 pasó con los 9 escenarios |
+| 2.25 | 2026-12-14 | §14.8: la clave de QA paga TODA corrida, en negocios de prueba y reales, y el arnés no arranca sin ella (decisión del dueño). La primera corrida en pruebas pasó con una sola etiqueta en los 7 escenarios, pero la pagó la clave del negocio: la marca `silenciosa` solo se ponía en las suites de negocios reales. Marca nueva `qa`, que cobra la clave de QA sin silenciar los avisos. Segundo parche de n8n y prueba de regresión |
+| 2.24 | 2026-12-13 | §14.7: la batería de QA por entorno. Los 4 arneses dejan de traer fijas la URL de Supabase, la llave pública y el ref de producción, y las rutas de webhook salen de la variante. El hub es perezoso a propósito, o `--plan` moría pidiendo `--env`. Evidencia: preflight completo en pruebas sobre Prodeseg Test, sin gastar modelo. **Corrección:** las fechas de la versión 2.22 y 2.23 decían 2026-12-14, un día de más por usar UTC; todo ese trabajo es del 2026-12-13 |
+| 2.23 | 2026-12-13 | Fase 5 en pruebas: la etiqueta única desplegada (4 funciones, el parche de n8n en citas y reuniones, el generador de campañas). Trampa nueva: el generador de campañas buscaba su flujo por nombre y creó un duplicado en pruebas, porque el flujo se renombró a mano el 2026-09-29; ahora va por id (`BANDEJAS_Y_APROBACIONES.md` §8). Fase 3, paso 4: `soporte-tecnico` de pruebas quedó viejo (pendiente) |
+| 2.22 | 2026-12-13 | «A producción» (aprobado por el dueño el 2026-12-13): Fase 1 completa en producción (`db push` de 5 migraciones, 38 funciones con 29 sin `verify_jwt`, app `bc88b7ea`), con evidencia en el punto 12; Fase 4 en producción, pasos 1 a 3 hechos, el SQL de Vault del paso 4 para el dueño y el paso 5 en `fix/produccion-llave-publicable`; §13.2: el build rechaza una llave secreta y, en producción, otra llave que la de `.env.production`; §9.8 en producción; Fase 3, paso 6: cómo borra el dueño los 4 negocios de producción (aprobado) y qué no toca; §11.4: «Probar» de Meta CAPI con y sin anuncio, sin probar; Fase 5 empieza |
 | 2.20 | 2026-12-13 | Fase 3, paso 7: el humo, salvo entrar como asesor y prender `chatwoot-test3`; PayPhone sin probar por decisión del dueño. §11.3: Auth da por enviado un correo retenido, y Equipo ahora lo avisa (`isRetainedInStaging`). Fase 2, punto 8: la lista permitida pasa a 10 correos |
 | 2.19 | 2026-12-13 | Fase 3, paso 8: la conversación real con el asistente de Prodeseg Test, toda en pruebas. §10: la exención de los 5 Chatwoot de prueba, en producción (sola, PR #74 y #75), con sus hallazgos. Meta CAPI de Prodeseg Test: las 3 citas copiadas sin evento son de octubre y Meta las rechaza por viejas |
 | 2.18 | 2026-12-13 | §11.4 y política 5: Meta CAPI en pruebas funciona como en producción (decisión del dueño); `META_TEST_EVENT_CODE` pasa a ser opcional. Meta CAPI de Prodeseg Test, encendido como en producción |

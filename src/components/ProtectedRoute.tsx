@@ -4,10 +4,10 @@ import { Loader2 } from 'lucide-react';
 import SubscriptionSuspended from '@/pages/SubscriptionSuspended';
 import TeamAccessBlocked from '@/pages/TeamAccessBlocked';
 import TrialPaymentRequired from '@/pages/TrialPaymentRequired';
-import { isAccountAccessBlock, resolveBlockScreen } from '@/domain/auth/accessBlock';
-import type { UserRole } from '@/context/authContextValue';
+import type { UserRole } from '@/domain/auth/userRole';
 import { isSimpliaPortalRoute } from '@/domain/auth/permissions';
-import { ONBOARDING_PATH, isBareOnboardingPath, isOnboardingPath } from '@/app/routes';
+import { ONBOARDING_PATH, isBareOnboardingPath, isOnboardingPath } from '@/shared/navigation/routes';
+import { isAccountAccessBlock, resolveBlockScreen } from '@/domain/auth/accessBlock';
 
 interface ProtectedRouteProps {
     children: React.ReactNode;

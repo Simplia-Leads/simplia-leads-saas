@@ -7,3 +7,6 @@
 
 export const TERMS_ACCEPTANCE_CHECKBOX_TEXT =
     "Confirmo que he leído y acepto los Términos y Condiciones de SimpliaLeads. Declaro que tengo autorización suficiente para aceptar estos documentos en nombre de la empresa registrada, y entiendo que la activación del servicio puede depender de la validación de pago, entrega de información, configuración técnica y aprobación interna de Simplia.";
+
+/** `code` de SL-LEGAL-002 en `public.terms_documents`. Espejo en `src/domain/billing/termsAcceptance.ts`. */
+export const SQL_TERMS_DOCUMENT_CODE = "simplialeads-sql-calificado";

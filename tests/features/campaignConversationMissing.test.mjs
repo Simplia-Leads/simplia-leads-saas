@@ -231,3 +231,12 @@ test("el workflow generado no tiene nodos duplicados ni perdidos", () => {
         }
     }
 });
+
+test("el reclamo reintenta ante un corte pasajero, igual que el flujo de producción", () => {
+    // Producción lo tenía puesto a mano y el generador no lo sabía: cada regeneración lo quitaba sin avisar
+    // (N8N_WORKFLOW.md §80). Lo versionado (n8n/workflows/campanas.json) también lo trae.
+    const claim = buildWorkflow().nodes.find((node) => node.name === "Claim Due Follow-ups");
+    assert.equal(claim.retryOnFail, true);
+    const versioned = JSON.parse(readFileSync(new URL("../../n8n/workflows/campanas.json", import.meta.url), "utf8"));
+    assert.equal(versioned.nodes.find((node) => node.name === "Claim Due Follow-ups").retryOnFail, true);
+});

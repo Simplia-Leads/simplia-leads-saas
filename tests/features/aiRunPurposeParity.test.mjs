@@ -82,8 +82,8 @@ test("todo purpose escrito a bre.ai_runs está admitido por la constraint", () =
     // Guarda anti-vacío: si el anclaje deja de encontrar los call sites, el
     // test pasaría trivialmente y volvería a dejar pasar el bug original.
     assert.ok(
-        written.size >= 7,
-        `Solo se encontraron ${written.size} purposes en onboarding-bre-api; se esperaban al menos 7. `
+        written.size >= 4,
+        `Solo se encontraron ${written.size} purposes en onboarding-bre-api; se esperaban al menos 4. `
         + "El patrón de escritura a ai_runs cambió: revisa el anclaje de este test.",
     );
 
@@ -111,25 +111,14 @@ test("los purpose de los dos geo enrichers condicionales siguen cubiertos", () =
     }
 });
 
-test("Generar no repite el Geo Enricher por campos opcionales ausentes", () => {
+test("la función ya no genera zonas ni referencias con IA", () => {
+    // Las sedes se marcan dentro de «Qué preguntar antes» (2026-12-20): el
+    // Geo Enricher se quitó de onboarding-bre-api y no debe volver a escribir
+    // runs ni decidir refrescos.
     const source = readFileSync(
         path.join(root, "supabase/functions/onboarding-bre-api/index.ts"),
         "utf8",
     );
-
-    assert.match(
-        source,
-        /\.in\("purpose", \["geo_enricher", "geo_enricher_refresh_on_generate", "geo_enricher_settings_update"\]\)/,
-        "generate_bot_version debe decidir con evidencia de corridas del Geo Enricher.",
-    );
-    assert.match(
-        source,
-        /\^Resumen geográfico:/,
-        "Debe reconocer la evidencia legacy de corridas que no pudieron registrar ai_runs.",
-    );
-    assert.doesNotMatch(
-        source,
-        /const shouldRefreshReferences = [^;]*Parroquia o barrio:/,
-        "No debe decidir el refresco por campos geográficos opcionales que pueden quedar vacíos.",
-    );
+    assert.doesNotMatch(source, /geo_enricher/, "onboarding-bre-api no debe escribir purposes de geo enricher.");
+    assert.doesNotMatch(source, /buildDetailedLocationReferencesWithAi/, "La generación de referencias con IA se eliminó.");
 });

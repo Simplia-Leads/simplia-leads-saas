@@ -15,20 +15,22 @@ import {
     PopoverContent,
     PopoverTrigger,
 } from "@/components/ui/popover";
-import { useDashboardContext } from "@/context/useDashboardContext";
+import type { Inbox } from "@/domain/lead";
 import { getInboxChannelName } from "@/lib/leadDisplay";
 
 interface ChannelSelectorProps {
+    /** Los canales del negocio: los pasa quien lo usa (un componente de `shared` no lee el contexto del panel). */
+    inboxes: Inbox[];
     selectedInboxes: number[];
     onChange: (ids: number[]) => void;
 }
 
 export function ChannelSelector({
+    inboxes,
     selectedInboxes,
     onChange,
 }: ChannelSelectorProps) {
     const [open, setOpen] = React.useState(false);
-    const { inboxes } = useDashboardContext();
 
     const toggleInbox = (id: number) => {
         const next = selectedInboxes.includes(id)

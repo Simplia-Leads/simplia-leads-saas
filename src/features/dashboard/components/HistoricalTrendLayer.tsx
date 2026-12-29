@@ -1,7 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { supabase } from "@/lib/supabase";
-import { CW_DATA_PLANE } from "@/infrastructure/supabase/cwDataPlane";
+import { fetchHistoricalTrendConversations, type HistoricalTrendConversationRow } from "@/infrastructure/supabase/HistoricalTrendClient";
 import {
     Loader2,
     Database,
@@ -38,14 +37,6 @@ import { channelLabelFromType } from "@/lib/leadDisplay";
 import { buildWindowedListState } from "@/lib/windowedList";
 import { TablePaginationControls } from "@/shared/ui/dashboard/TablePaginationControls";
 
-type HistoricalConversationRow = {
-    created_at_chatwoot?: string | null;
-    first_reply_created_at?: string | null;
-    status?: string | null;
-    labels?: unknown;
-    canal?: string | null;
-};
-
 type AggregatedHistoryRow = {
     date: string;
     leads: number;
@@ -65,7 +56,7 @@ const asLabelList = (labels: unknown) =>
 const HistoricalTrendLayer = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const [rawData, setRawData] = useState<HistoricalConversationRow[]>([]);
+    const [rawData, setRawData] = useState<HistoricalTrendConversationRow[]>([]);
     const [stats, setStats] = useState({ totalSyncLeads: 0, firstSyncDate: "" });
 
     // Filters
@@ -77,20 +68,12 @@ const HistoricalTrendLayer = () => {
         const fetchHistory = async () => {
             try {
                 setLoading(true);
-                // Fetch all raw conversations from Supabase
-                const { data, error } = await supabase
-                    .schema('cw')
-                    .from(CW_DATA_PLANE.conversations)
-                    .select('*');
-
-                if (error) throw error;
-
-                if (!data || data.length === 0) {
+                const rows = await fetchHistoricalTrendConversations();
+                if (rows.length === 0) {
                     setRawData([]);
                     return;
                 }
 
-                const rows = data as HistoricalConversationRow[];
                 setRawData(rows);
 
                 const dates = rows.filter(d => d.created_at_chatwoot).map(d => new Date(d.created_at_chatwoot || "").getTime());
@@ -164,7 +147,8 @@ const HistoricalTrendLayer = () => {
             }
 
             const lbls = asLabelList(conv.labels);
-            const isContacted = conv.first_reply_created_at || conv.status !== 'new';
+            // Contactada = tuvo primera respuesta. Comparaba contra un estado 'new' que Chatwoot no tiene, y daba 100 %.
+            const isContacted = Boolean(conv.first_reply_created_at);
             if (isContacted) row.contacted++;
 
             if (lbls.some((l) => ['interesado', 'crear_confianza', 'crear_urgencia'].includes(l.toLowerCase()))) {

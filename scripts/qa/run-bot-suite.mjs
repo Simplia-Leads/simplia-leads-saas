@@ -51,23 +51,17 @@
  *
  * Requiere SUPABASE_SERVICE_ROLE (ver .env.qa, ignorado por git).
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const aqui = path.dirname(fileURLToPath(import.meta.url));
 const raiz = path.resolve(aqui, "../..");
 
-// Carga .env.qa antes de importar nada que lea process.env al evaluarse.
-const envQa = path.join(raiz, ".env.qa");
-if (existsSync(envQa)) {
-    for (const linea of readFileSync(envQa, "utf8").split(/\r?\n/)) {
-        const m = linea.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)$/);
-        if (m && !process.env[m[1]]) process.env[m[1]] = m[2].trim();
-    }
-}
-
-const { NEGOCIOS, resolverNegocio, abrirConversacion, turno, mensajesEntregados, rest } =
+// Las llaves ya no se cargan aquí: las resuelve scripts/lib/environment.mjs según --env (.env.qa en
+// producción, .env.pruebas.local en pruebas). Hacerlo a mano metía las de producción en process.env y
+// una corrida en pruebas habría hablado con el proyecto equivocado.
+const { NEGOCIOS, environment, cabecerasSupabase, supabaseUrl, resolverNegocio, abrirConversacion, turno, mensajesEntregados, rest } =
     await import("./bot-conversation.mjs");
 const { cargarContexto, proximaFechaHabil, proximoDiaNoHabil, sinErroresN8n } = await import("./lib/estado.mjs");
 const { INVARIANTES, entregado } = await import("./lib/matchers.mjs");
@@ -476,12 +470,9 @@ const filtroNombresQA = () =>
  */
 const limpiarProyecto = async (proyecto) => {
     const filtro = `${filtroNombresQA()}&bre_project_id=eq.${proyecto}`;
-    await fetch(`https://imfgvtcqisknzuyzhsur.supabase.co/rest/v1/scheduled_appointments?${filtro}`, {
+    await fetch(`${supabaseUrl()}/rest/v1/scheduled_appointments?${filtro}`, {
         method: "DELETE",
-        headers: {
-            apikey: process.env.SUPABASE_SERVICE_ROLE,
-            Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE}`,
-        },
+        headers: cabecerasSupabase(),
     });
 };
 
@@ -489,12 +480,9 @@ const limpiar = async () => {
     const filtro = filtroNombresQA();
     const filas = await rest(`/rest/v1/scheduled_appointments?select=id,appointment_date,appointment_time&${filtro}`);
     if (!filas.length) { console.log("nada que limpiar"); return; }
-    await fetch(`https://imfgvtcqisknzuyzhsur.supabase.co/rest/v1/scheduled_appointments?${filtro}`, {
+    await fetch(`${supabaseUrl()}/rest/v1/scheduled_appointments?${filtro}`, {
         method: "DELETE",
-        headers: {
-            apikey: process.env.SUPABASE_SERVICE_ROLE,
-            Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE}`,
-        },
+        headers: cabecerasSupabase(),
     });
     console.log(`limpiadas ${filas.length} cita(s) de prueba`);
 };
@@ -515,10 +503,9 @@ const cargarSuites = async () => {
 };
 
 const main = async () => {
-    if (!process.env.SUPABASE_SERVICE_ROLE) {
-        console.error("Falta SUPABASE_SERVICE_ROLE (ponlo en .env.qa).");
-        process.exit(2);
-    }
+    // El entorno se resuelve DESPUÉS de --plan: ese modo no toca la red y es lo único permitido antes de
+    // una aprobación de costo (docs/qa/BATERIA_CONVERSACIONAL.md). Todo lo demás escribe y exige --env.
+    if (!SOLO_PLAN) environment();
     if (arg("limpiar")) { await limpiar(); return; }
 
     const filtroSuites = lista(arg("suites"));

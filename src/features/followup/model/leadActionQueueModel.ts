@@ -146,7 +146,9 @@ export const LOCAL_ATTRIBUTE_DEFINITIONS: AttributeDefinition[] = [
     {
         key: "responsable",
         label: "Responsable",
-        displayType: "text",
+        // Se pinta como desplegable de personas del equipo (`WorkflowField`), pero se sigue guardando el nombre
+        // como texto: es lo que leen Operación, los reportes y `chatwoot-proxy`.
+        displayType: "list",
         valueType: "text",
         options: [],
         description: "nombre de la persona responsable cuando hace el uso manual",
@@ -434,7 +436,7 @@ const isVisitTimeField = (definition: AttributeDefinition) => {
 };
 
 export const getFieldTypeLabel = (definition: AttributeDefinition) => {
-    if (definition.options.length > 0) return "lista";
+    if (definition.options.length > 0 || isResponsibleField(definition)) return "lista";
     switch (definition.valueType) {
         case "boolean":
             return "checkbox";
@@ -483,6 +485,13 @@ const coerceBooleanValue = (value: unknown) => {
 export const RESPONSIBLE_FIELD_KEY = "responsable";
 
 export const isOptionalWorkflowField = (field: Pick<AttributeDefinition, "key">) => field.key === RESPONSIBLE_FIELD_KEY;
+
+/**
+ * «Responsable» se elige de una lista de personas del equipo, nunca se escribe a mano (2026-12-15). El valor
+ * guardado sigue siendo el nombre, así que `buildWorkflowFieldPayload` y `chatwoot-proxy` no cambian.
+ */
+export const isResponsibleField = (field: Pick<AttributeDefinition, "key" | "options">) =>
+    field.key === RESPONSIBLE_FIELD_KEY && field.options.length === 0;
 
 export const getAppointmentFieldInitialValue = (
     field: AttributeDefinition,

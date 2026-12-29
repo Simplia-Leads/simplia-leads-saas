@@ -1,3 +1,4 @@
+import type { AddressForm } from '@/domain/bre/addressForm';
 import type { BreCatalogV1 } from "@/features/onboarding-bre/domain/types";
 import type { QualifyingTree } from "@/domain/bre/qualifyingTree";
 /**
@@ -17,7 +18,6 @@ export type BotSettingsModuleKey =
     | 'behavior'
     | 'faqs'
     | 'templates'
-    | 'filters'
     | 'qualifying'
     /** Preguntas filtro + datos del lead en un guardado (2026-10-26). */
     | 'qualifying_flow'
@@ -29,7 +29,9 @@ export type BotSettingsModuleKey =
     | 'contact_offer'
     | 'locations'
     | 'agenda'
-    | 'restrictions';
+    | 'restrictions'
+    /** «Datos del negocio»: los campos que el scraper o el negocio dejaron en el contexto (2026-12-21). */
+    | 'business_context';
 
 export type PromptVersionStatus = 'candidate' | 'published' | 'archived';
 export type PromptVersionSource = 'onboarding' | 'settings' | 'rollback';
@@ -43,6 +45,17 @@ export interface BotPromptVersionSummary {
     publishedAt: string | null;
 }
 
+export interface BotBusinessContextField {
+    key: string;
+    category: string;
+    value: unknown;
+    status: string;
+}
+
+/**
+ * Una regla de `bre.filter_rules`. Ya no se edita en la app (2026-12-28): la arma el sistema al generar el asistente y
+ * entra al prompt en `filters_block`. El tipo sigue porque `get_bot_settings` la devuelve.
+ */
 export interface BotFilterRule {
     ruleKey: string;
     question: string;
@@ -85,7 +98,7 @@ export interface BotAgendaConfig {
     startIntervalMinutes: number;
     durationMinutes: number;
     capacityPerSlot: number;
-    weeklyHours: Array<{ day: string; enabled: boolean; startTime: string; endTime: string }>;
+    weeklyHours: import('@/domain/bre/qualifyingLocations').WeeklyHour[];
     notes: string | null;
 }
 
@@ -94,6 +107,8 @@ export interface BotTemplateEntry {
     content: string;
     group: 'universal' | 'objective' | 'faq';
     hasOverride: boolean;
+    /** Solo en las plantillas de FAQ: la pregunta guardada, de la que sale «Cuándo la usa el asistente». */
+    question?: string;
 }
 
 export interface ServiceHoursWindow {
@@ -140,9 +155,18 @@ export interface BotSettings {
     };
     /** Private business metrics used only to compile the assistant's strategic context. */
     internalData: InternalBusinessData | null;
-    behavior: { tone: string; emojiMode: 'moderate' | 'none' | 'commercial_only' };
+    behavior: {
+        tone: string;
+        emojiMode: 'moderate' | 'none' | 'commercial_only';
+        /** Trato del asistente con el cliente. Ausente = «usted», lo que ya tienen todos los negocios. */
+        addressForm?: AddressForm;
+        /** Plantillas que el negocio editó a mano y siguen escritas en el otro trato: la pantalla lo avisa. */
+        templatesInOtherAddressForm?: string[];
+    };
     faqs: string;
-    restrictions: { general: string; lopdpText: string; lopdpStatus: string };
+    /** Lo que el onboarding enseña en «Revisa lo que encontramos», menos tono, FAQs y restricciones (tienen su módulo). */
+    businessContext: BotBusinessContextField[];
+    restrictions: { general: string };
     filters: BotFilterRule[];
     /** Proyecto BRE del negocio; lo necesita la carga de documentos. */
     projectId: string;
@@ -176,7 +200,8 @@ export const PROMPT_BLOCK_LABELS: Record<string, string> = {
     agenda_block: 'Agenda',
     lead_fields_block: 'Datos del lead',
     catalog_block: 'Productos y servicios',
-    filters_block: 'Filtros',
+    // Las reglas que el sistema arma desde «Qué preguntar antes» y «Datos del lead»; ya no hay pestaña «Filtros».
+    filters_block: 'Reglas automáticas del asistente',
     qualifying_tree_block: 'Preguntas filtro',
     lopdp_block: 'Protección de datos',
     templates_block: 'Plantillas',

@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import createJiti from "jiti";
 
 const jiti = createJiti(import.meta.url, { alias: { "@": fileURLToPath(new URL("../../src", import.meta.url)) } });
-const { buildCatalogConversationPreview } = jiti("../../src/features/onboarding-bre/model/catalogConversationPreview.ts");
+const { buildCatalogConversationPreview } = jiti("../../src/domain/bre/catalogConversationPreview.ts");
 
 const example = buildCatalogConversationPreview([]);
 assert.equal(example.isExample, true);

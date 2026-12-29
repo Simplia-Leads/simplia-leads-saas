@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import { invokeAuthenticatedFunction } from '@/infrastructure/supabase/EdgeFunctionClient';
 import { CW_DATA_PLANE } from '@/infrastructure/supabase/cwDataPlane';
+import { readAllPages } from '@/infrastructure/supabase/readAllPages';
 import type {
     CampaignAudienceSource,
     CampaignKind,
@@ -112,6 +113,10 @@ export interface Campaign {
     replyTo: string;
     /** Por qué se pausó sola (email_auth_failed, email_blocked); null si la pausó una persona. */
     pauseReason: string | null;
+    /** Campaña de asesor: a quién le llegan las respuestas (nulo = campaña normal). */
+    advisorUserId: string | null;
+    /** `conversation` = una plantilla enviada desde la conversación (un destinatario, 2026-12-26). */
+    origin: 'campaign' | 'conversation';
     variableMapping: CampaignVariableMapping;
     audienceFilters: CampaignAudienceFilters;
     batchSize: number;
@@ -271,6 +276,8 @@ const mapCampaign = (row: Row): Campaign => ({
     senderName: text(row.sender_name),
     replyTo: text(row.reply_to),
     pauseReason: nullableText(row.pause_reason),
+    origin: text(row.origin) === 'conversation' ? 'conversation' : 'campaign',
+    advisorUserId: nullableText(row.advisor_user_id),
     variableMapping: record(row.variable_mapping) as CampaignVariableMapping,
     audienceFilters: mapFilters(row.audience_filters),
     batchSize: num(row.batch_size),
@@ -373,7 +380,7 @@ export const fetchCampaignRecipients = async (
     const from = page * RECIPIENTS_PAGE_SIZE;
     const { data, error, count } = await query
         .order('batch_number', { ascending: true })
-        .order('created_at', { ascending: true })
+        .order('created_at', { ascending: true }).order('id', { ascending: true }) // un Excel entra en un solo insert: mismo created_at
         .range(from, from + RECIPIENTS_PAGE_SIZE - 1);
     assertOk(error);
     return { rows: ((data ?? []) as Row[]).map(mapRecipient), total: count ?? 0 };
@@ -396,10 +403,9 @@ export const fetchCampaignImports = async (campaignId: string): Promise<Campaign
 };
 
 export const fetchCampaignSuppressions = async (organizationId: string): Promise<CampaignSuppression[]> => {
-    const { data, error } = await supabase.from('campaign_suppressions').select('phone_e164, email, reason, created_at')
-        .eq('organization_id', organizationId).order('created_at', { ascending: false });
-    assertOk(error);
-    return ((data ?? []) as Row[]).map((row) => ({
+    const rows = await readAllPages<Row>((from, to) => supabase.from('campaign_suppressions').select('phone_e164, email, reason, created_at')
+        .eq('organization_id', organizationId).order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, to));
+    return rows.map((row) => ({
         phoneE164: nullableText(row.phone_e164),
         email: nullableText(row.email),
         reason: text(row.reason),
@@ -452,8 +458,8 @@ export const fetchAudienceCandidates = async (input: {
     // Solo letras, números, espacios y «+»: el texto va dentro de un filtro de PostgREST.
     const search = input.search.replace(/[^\p{L}\p{N}\s+]/gu, '').trim();
     if (search) query = query.or(`contact_name.ilike.*${search}*,phone_e164.ilike.*${search}*`);
-    const from = input.page * AUDIENCE_PAGE_SIZE;
-    const { data, error, count } = await query.range(from, from + AUDIENCE_PAGE_SIZE - 1);
+    const from = input.page * AUDIENCE_PAGE_SIZE; // orden total: sin él, dos páginas podían repetir o saltarse a alguien
+    const { data, error, count } = await query.order('last_incoming_at', { ascending: false }).order('chatwoot_conversation_id', { ascending: false }).range(from, from + AUDIENCE_PAGE_SIZE - 1);
     assertOk(error);
     return {
         total: count ?? 0,
@@ -563,23 +569,21 @@ const mapPrice = (row: Row): PricingCategoryPrice => ({
     createdByEmail: text(row.created_by_email),
 });
 
-/** Tabla completa de tarifas vigentes (≈230 países × 4 categorías; datos de referencia sin inquilino). */
+/** Tabla completa de tarifas vigentes (≈230 países × 4 categorías, ~920 filas: cerca del tope de 1000 por petición). */
 export const fetchPricingTable = async (): Promise<PricingCountry[]> => {
-    const [countriesResult, pricesResult] = await Promise.all([
-        supabase.from('whatsapp_pricing_countries').select('*').eq('is_active', true).order('name_es').range(0, 999),
-        supabase.from('whatsapp_message_prices').select('*').is('superseded_at', null).range(0, 4999),
+    const [countryRows, priceRows] = await Promise.all([
+        readAllPages<Row>((from, to) => supabase.from('whatsapp_pricing_countries').select('*').eq('is_active', true).order('name_es').order('country_code').range(from, to)),
+        readAllPages<Row>((from, to) => supabase.from('whatsapp_message_prices').select('*').is('superseded_at', null).order('country_code').order('category').order('id').range(from, to)),
     ]);
-    assertOk(countriesResult.error);
-    assertOk(pricesResult.error);
     const pricesByCountry = new Map<string, Partial<Record<PricingCategory, PricingCategoryPrice>>>();
-    for (const row of (pricesResult.data ?? []) as Row[]) {
+    for (const row of priceRows) {
         if (!isPricingCategory(row.category)) continue;
         const code = text(row.country_code);
         const entry = pricesByCountry.get(code) ?? {};
         entry[row.category] = mapPrice(row);
         pricesByCountry.set(code, entry);
     }
-    return ((countriesResult.data ?? []) as Row[]).map((row) => {
+    return countryRows.map((row) => {
         const code = text(row.country_code);
         const prices = pricesByCountry.get(code) ?? {};
         const dates = Object.values(prices)
@@ -845,6 +849,8 @@ export interface CampaignInput {
     emailTemplateId?: string | null;
     senderName?: string;
     replyTo?: string;
+    /** Campaña de asesor. `null` la deja normal; omitido no cambia lo guardado. */
+    advisorUserId?: string | null;
 }
 
 const campaignPayload = (input: CampaignInput): Row => ({
@@ -1012,8 +1018,8 @@ export const fetchEmailAudienceCandidates = async (input: {
     // Solo letras, números, espacios, @ . y -: el texto va dentro de un filtro de PostgREST.
     const search = input.search.replace(/[^\p{L}\p{N}\s@.\-_]/gu, '').trim();
     if (search) query = query.or(`contact_name.ilike.*${search}*,email.ilike.*${search}*`);
-    const from = input.page * AUDIENCE_PAGE_SIZE;
-    const { data, error, count } = await query.range(from, from + AUDIENCE_PAGE_SIZE - 1);
+    const from = input.page * AUDIENCE_PAGE_SIZE; // orden total: sin él, dos páginas podían repetir o saltarse a alguien
+    const { data, error, count } = await query.order('last_incoming_at', { ascending: false }).order('chatwoot_conversation_id', { ascending: false }).range(from, from + AUDIENCE_PAGE_SIZE - 1);
     assertOk(error);
     return {
         total: count ?? 0,

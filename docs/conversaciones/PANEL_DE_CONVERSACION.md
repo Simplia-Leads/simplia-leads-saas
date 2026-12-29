@@ -9,7 +9,7 @@ nunca se le muestra al cliente.
 | --- | --- |
 | Estado | 🟢 Implementado y desplegado |
 | Fecha | 2026-08-04 |
-| Superficies | Dashboard → **Conversaciones**, **Seguimiento**, **Calidad** |
+| Superficies | Dashboard → **Conversaciones** y **Seguimiento**. En **Calidad** el historial es solo para ver (decisión del dueño, 2026-12-29) |
 | Diferenciación de plan | Solo pagado (ver `docs/business/SL-PMO-011_...md`) |
 | Detalle de n8n | `N8N_WORKFLOW.md §18` |
 
@@ -17,13 +17,14 @@ nunca se le muestra al cliente.
 
 ## 1. Qué hace
 
-Dentro del diálogo de historial de cualquier lead, en las **tres** pestañas que lo muestran:
+Dentro del diálogo de historial de un lead, en **Conversaciones** y **Seguimiento** (en Calidad, ver «Calidad: solo para ver» más abajo):
 
 | Capacidad | Qué hace |
 | --- | --- |
 | **Responder** | Envía un mensaje al cliente por su canal real (WhatsApp, Telegram, sitio web). `Ctrl/Cmd + Enter` envía. |
-| **Cambiar estado** | Reemplaza la etiqueta del lead (comportamiento de siempre: una sola etiqueta, no multi-etiqueta como Chatwoot). Disponible en Conversaciones y Seguimiento; **no** en Calidad, que no tiene flujo de cambio de estado. |
+| **Cambiar estado** | Reemplaza la etiqueta del lead (comportamiento de siempre: una sola etiqueta, no multi-etiqueta como Chatwoot). Disponible en Conversaciones y Seguimiento. |
 | **Seguimiento manual** | Checkbox que activa/desactiva el atributo `agente`: mientras esté marcado, **el bot deja de responderle a ese lead**. |
+| **Enviar plantilla** (2026-12-26) | Con la ventana de 24 h de WhatsApp cerrada, envía una plantilla aprobada por Meta (con costo). Ver §3. |
 
 ### Dónde aparece
 
@@ -31,7 +32,15 @@ Dentro del diálogo de historial de cualquier lead, en las **tres** pestañas qu
 | --- | --- | --- |
 | Conversaciones | botón "Ver historial de conversación" en el Listado y en «Leads por atender» | `ConversationsLayer.tsx` |
 | Seguimiento | botón "Ver historial de conversación" en Cola de Trabajo Diaria y Citas Agendadas | `LeadMessageHistoryDialog.tsx` |
-| Calidad | botón "Ver historial de conversación" en la tabla de leads | `ScoringHistoryDialog.tsx` |
+| Calidad | botón "Ver historial de conversación" en la tabla de leads | `ScoringHistoryDialog.tsx`, **solo para ver** |
+
+**Calidad: solo para ver (decisión del dueño, 2026-12-29).** Calidad sirve para mirar lo que hizo el asistente,
+así que su ventana muestra los mensajes, la ficha del lead y la auditoría, y nada más: no se responde, no se
+marca «Seguimiento manual», no se cambia la etiqueta ni se envía una plantilla. Al lead se le escribe en
+Conversaciones → «Leads por atender»; Seguimiento conserva su panel. Consecuencia: **marketing**, que solo ve
+Calidad (ni Conversaciones ni Seguimiento), ya no le escribe a un lead en ninguna parte, y
+`CONVERSATION_TEMPLATE_ROLES` (`campaigns-api`) dejó de incluirlo. Guarda:
+`tests/features/scoringHistoryReadOnly.test.mjs`.
 
 **Botón más visible (2026-11-26):** la celda de la tabla ya era clicable entera, pero el único
 indicio era un texto gris de 10px ("Ver historial"). Ahora es una píldora con icono y el texto
@@ -48,35 +57,62 @@ propio panel de Conversaciones, el botón equivalente **se quitó** en vez de en
 hay ningún lugar más adentro de la app al que mandar a alguien que ya está viendo ese historial
 completo.
 
-### Las dos vistas de Conversaciones y sus filtros (2026-12-01)
+### Las tres vistas de Conversaciones y sus filtros (2026-12-15)
 
-Arriba de la tarjeta hay un segmento **«Listado de conversaciones | Leads por atender (N)»**. La vista vive
-en la URL (`?view=atender`, `src/shared/conversation/conversationsView.ts`) porque la abren el correo de
-derivación y el aviso de «el asistente falló». Se relee en cada navegación del router (`location.key`) y el
-segmento escribe con `replaceState`, igual que las pestañas del dashboard. `DashboardLayout` borra `view` al
-salir de Conversaciones. Las pastillas de asesor y «Disponible para recibir leads» se comparten entre las dos
-vistas. «Leads por atender» está documentada en
-[`MAPA_DE_LA_CONVERSACION.md`](../qualification/MAPA_DE_LA_CONVERSACION.md).
+Arriba de la tarjeta hay un segmento **«Listado de conversaciones | Leads por atender (N) | Historial de leads»**, para
+todos los roles. La vista vive en la URL (`?view=atender`, `src/shared/conversation/conversationsView.ts`) porque la
+abren el correo de derivación y el aviso de «el asistente falló»; sin `view`, el administrador abre el Listado y el
+asesor su bandeja. Se relee en cada navegación del router (`location.key`) y el segmento escribe con `replaceState`,
+igual que las pestañas del dashboard. `DashboardLayout` borra `view` al salir de Conversaciones. «Disponible para
+recibir leads» se comparte entre las vistas; la banda **«Viendo los leads de: Operador 1»** (cada persona por su grupo) es solo del
+administrador y solo de «Leads por atender» e «Historial». «Leads por atender» está documentada en
+[`MAPA_DE_LA_CONVERSACION.md`](../qualification/MAPA_DE_LA_CONVERSACION.md) y el reparto de roles en
+[`PERFILES_DE_ASESOR_EN_LA_APP.md`](../operacion/PERFILES_DE_ASESOR_EN_LA_APP.md) §1.
+
+**Cómo se ven las tablas (2026-12-26):** el canal es un logo (`ChannelLogo`), el nombre lleva «ID 115 · teléfono»
+debajo y las cinco tablas (Listado, Leads por atender, Historial, Cola y Citas Agendadas) usan las mismas celdas
+(`src/shared/ui/lead-table/LeadTableCells.tsx`). Las etiquetas, el resultado del Historial, la insignia de la Ficha y
+los botones comparten un solo mapa de colores (`src/shared/ui/lead-outcome/outcomeStyles.ts`). «Importar leads» y
+«Registrar venta manual» están solo en la cabecera del Listado y son del administrador; el asesor los ve con
+candado. Columnas y detalle: [`BANDEJAS_Y_APROBACIONES.md`](../operacion/BANDEJAS_Y_APROBACIONES.md) §5
+«Presentación».
+
+**La ventana de un lead** (`LeadConversationDialog.tsx`) tiene dos subpestañas, **Conversación** y **Ficha del lead**.
+La Ficha (`LeadCardPanel`) va por bloques: encabezado con logo, nombre y etapa en color; «Qué hacer» en Leads por
+atender; «Producto»; «Lo que respondió»; «Datos del cliente» en grilla con «Copiar datos»; y «Recorrido».
+La caja para escribir y «Seguimiento manual» (`ConversationComposer`) solo aparecen en «Leads por atender»; en el
+Listado y el Historial la conversación es de solo lectura. A la derecha van las acciones de esa vista
+(`LeadWorkflowActionsPanel`), que decide `resolveLeadViewCapabilities` con las mismas reglas del servidor. El botón
+**«Cambiar etiqueta»** del Listado es solo del administrador y solo ofrece la escalera del asistente
+(`BOT_LADDER_LABELS`); pasar un lead a una persona es **«Asignar a un asesor»**.
 
 **Un enlace con `view=atender` y una conversación fuera del rango de fechas** se abre igual, solo con el id, y
 el panel carga ficha y mensajes desde la base: esa lista es una cola de 30 días que no depende de las fechas.
 Sin `view=atender` se mantiene el aviso «todavía no está sincronizada».
 
-**Filtros del Listado** (`ConversationListFilterBar.tsx`; reglas puras en
-`src/domain/conversation/conversationListFilters.ts`; guarda `tests/domain/conversationListFilters.test.mjs`):
+**Filtros** — una sola barra para el Listado, Leads por atender, el Historial y Seguimiento
+(`src/shared/ui/lead-filters/LeadFilterBar.tsx`, solo presentación; reglas puras en
+`src/domain/conversation/conversationListFilters.ts`; guarda `tests/domain/conversationListFilters.test.mjs`).
+Detalle por vista en [`BANDEJAS_Y_APROBACIONES.md`](../operacion/BANDEJAS_Y_APROBACIONES.md) §5 «Presentación». En el Listado:
 
+- **Sin etiqueta:** conversaciones que no traen ninguna (las que el asistente todavía no clasificó); excluye al filtro de etiquetas.
 - **Sin respuesta:** el último mensaje visible lo escribió el cliente. Una respuesta del asistente cuenta
   como respuesta, porque es lo que ve el cliente; «nadie del equipo le respondió» está en «Leads por atender».
 - **Etiquetas**, en tres modos:
   - «Tiene alguna» (O);
   - «Tiene todas» (Y; admite otras más);
   - «Solo estas» (exactamente las elegidas, ni una más).
-- **Campaña** (`campana`, si no `utm_campaign`, si no `origen`: el orden de los reportes) y **producto**, los dos
-  con «Sin campaña» / «Sin producto».
-- **Estado** de la conversación (abierta, pendiente, pospuesta, resuelta).
+- **Canal:** los logos de los canales de la sección, como botones.
+- **Campaña:** solo la del anuncio por el que entró el lead (`public.lead_ad_attributions`,
+  [`META_ADS_Y_CAPI.md`](../integraciones/META_ADS_Y_CAPI.md) §11), con «Sin campaña». Ya no se lee `campana`,
+  `utm_campaign` ni `origen` en esta pantalla (los reportes y exportaciones siguen con su orden de siempre).
+- **Producto:** el catálogo del negocio (`organization_catalog_products`) más lo que traen las filas, comparado con
+  `foldProductValue`, con «Sin producto».
 
-Las opciones salen de las conversaciones que hay, no de una lista fija. Arrancan vacíos, «Limpiar filtros» los
-quita todos y cada cambio vuelve a la página 1.
+**No hay filtro de «Estado»** (abierta, pendiente, pospuesta, resuelta): era el estado de Chatwoot y no le decía nada
+al negocio (dueño, 2026-12-26). Las opciones salen de las filas de la sección, no de una lista fija: **una etiqueta
+que ninguna conversación de la sección tiene no se ofrece**. Arrancan vacíos, «Limpiar filtros» los quita todos y
+cada cambio vuelve a la página 1.
 
 **«Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano`** (`manualStageLabels`): las pone el
 sistema. Una persona agenda con `cita_agendada_humano`. Detalle en
@@ -98,7 +134,7 @@ Does it meet the schedule? --[out0]--> Agent? --[agente = FALSE]--> CHANNEL  (el
                                              \--[agente = TRUE ]--> No Operation, do nothing16
 ```
 
-**Bug: en Calidad se "recargaba la página" y el checkbox quedaba bugeado (2026-11-26).** `toggleAgentHandoff`
+**Bug: en Calidad se "recargaba la página" y el checkbox quedaba bugeado (2026-11-26; desde el 2026-12-29 Calidad ya no tiene el checkbox, pero `hasRenderedOnceRef` y `liveViewingLead` siguen ahí por lo mismo).** `toggleAgentHandoff`
 (`useLeadConversationActions.ts`) llama a `applyLeadWorkflowUpdate` (`useLeadWorkflowUpdate.ts`), que al
 final hace `void Promise.allSettled([refetchContext(), refetchDashboard?.()])` — un refetch global pensado
 para que un cambio de ETIQUETA se refleje en KPIs/embudo en toda la app. El toggle de `agente` no cambia
@@ -183,6 +219,13 @@ del cliente**. Fuera de esa ventana solo se admiten plantillas HSM aprobadas.
   para que un panel abierto mucho rato no ofrezca escribir con la ventana ya vencida.
 - **Ventana cerrada**: el input se deshabilita con la explicación. **Etiquetar y togglear `agente`
   siguen disponibles** — no dependen de la ventana.
+- **Enviar plantilla (2026-12-26):** con la ventana cerrada, el bloque ámbar ofrece **«Enviar plantilla»**
+  (prop `onOpenTemplateSend` del composer). Abre `SendTemplateDialog`: elegir una plantilla aprobada del
+  negocio, llenar sus datos (el nombre del cliente se llena solo), ver lo que recibirá el cliente y su
+  costo de Meta, y enviarla. Sale por `campaigns-api` → `send_conversation_template`, queda como una
+  campaña de un destinatario en Campañas → Historial, deja la nota privada en el chat y pasa el lead a
+  «Activo». En prueba gratuita no aparece (el composer ya está bloqueado) y el servidor responde 403.
+  Detalle: [`CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md`](../campaigns/CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md) §7 ter.
 
 La lógica es pura y está en `src/domain/conversation/messaging.ts`, con pruebas en
 `tests/domain/conversationMessaging.test.mjs` (ventana abierta/cerrada/sin entrantes, borde exacto
@@ -242,9 +285,10 @@ Las tres pantallas comparten implementación. Antes de esto, las burbujas de men
 | `ConversationMessageList.tsx` | `src/shared/ui/conversation/` | Hilo de mensajes + auto-scroll al más reciente. Presentacional. |
 | `composerModel.ts` | `src/shared/conversation/` | Normaliza las múltiples formas de un mensaje (API viva de Chatwoot en unix segundos vs. archivo histórico en ISO) y lee el atributo `agente`. |
 | `messaging.ts` | `src/domain/conversation/` | Reglas puras: ventana de 24 h y permisos del composer. Sin React, sin Supabase, sin `src/lib`. |
-| `useLeadConversationActions.ts` | `src/hooks/` | Enviar + togglear `agente`. Cross-feature (lo usan las 3 pestañas). |
+| `useLeadConversationActions.ts` | `src/hooks/` | Enviar + togglear `agente` + releer el historial tras una plantilla (`refreshMessages`). Cross-feature (lo usan las 3 pestañas). |
+| `SendTemplateDialog.tsx` + `useConversationTemplateSend.ts` (2026-12-26) | `src/shared/ui/conversation/` + `src/hooks/` | «Enviar plantilla» con la ventana cerrada. Reglas en `src/domain/campaigns/conversationTemplate.ts`; cliente en `ConversationTemplateClient.ts`. |
 | `sendMessage()` | `src/infrastructure/chatwoot/ChatwootClient.ts` | `POST /conversations/{id}/messages` con `message_type: "outgoing", private: false`. |
-| `loadConversationHistory.ts` (2026-09-07) | `src/shared/conversation/` | Arma el historial completo: BD (`cw.messages`) primero, Chatwoot en vivo solo para completar. Ver §6.1 abajo. |
+| `loadConversationHistory.ts` (2026-09-07) | `src/infrastructure/conversation/` | Arma el historial completo: BD (`cw.messages`) primero, Chatwoot en vivo solo para completar. Ver §6.1 abajo. |
 
 **Envío optimista**: la burbuja se pinta al instante y el hilo se recarga al confirmar. Si falla, se
 retira la burbuja y **se devuelve el texto al textarea** para no perder lo escrito.
@@ -354,14 +398,13 @@ igual que antes):
 body (sm+)  →  flex flex-row
   chat      →  ScrollArea flex-1        (mensajes, todo el alto disponible)
   sidebar   →  w-[420px] shrink-0, su propio ScrollArea
-                (tags, "Cambiar", Seguimiento manual, composer, y en Calidad
-                 también LeadAuditTrailPanel)
+                (tags, "Cambiar", Seguimiento manual y composer; en Calidad,
+                 solo la ficha y LeadAuditTrailPanel)
 ```
 
 El propio `DialogContent` creció de `max-w-3xl` (768px) → `max-w-5xl` (1024px) → finalmente
 `h-[92dvh] w-[96vw] max-w-[1600px]`, para aprovechar pantallas anchas de verdad. En Calidad,
-`LeadAuditTrailPanel` (antes entre el hilo y el composer, a lo ancho) pasó a vivir dentro del
-sidebar, arriba del composer.
+`LeadAuditTrailPanel` vive dentro del sidebar, debajo de la ficha del lead (sin composer desde el 2026-12-29).
 
 ---
 
@@ -395,11 +438,13 @@ guardado propio: reutiliza el que ya usaba el flujo humano de Seguimiento.
 3. **Canal sin ventana**: abrir una conversación de Telegram → el composer nunca se bloquea.
 4. **Ventana cerrada**: con una conversación de WhatsApp cuyo último mensaje entrante tenga más de
    24 h, el input debe estar deshabilitado con la explicación, pero etiquetar debe seguir funcionando.
+   Debe aparecer «Enviar plantilla»; **enviarla cuesta un mensaje de Meta**, así que esa prueba se
+   hace con el visto bueno del dueño y a un número propio.
 5. **Trial (prueba de seguridad)**: llamar a mano
    `POST chatwoot-proxy { method:"POST", path:"/conversations/<id>/messages", data:{...} }` con el JWT
    de un usuario en prueba → debe responder **403**. El candado de UI no basta como prueba.
 
 ### Pendiente de verificación en vivo
 
-El envío real end-to-end desde **Seguimiento** y **Calidad** (sí verificado en Conversaciones) y el
+El envío real end-to-end desde **Seguimiento** (sí verificado en Conversaciones) y el
 corte del bot con `agente` marcado contra un canal productivo.

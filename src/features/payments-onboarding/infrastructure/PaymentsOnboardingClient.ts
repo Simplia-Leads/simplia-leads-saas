@@ -161,6 +161,18 @@ export const paymentsOnboardingClient = {
         return ensureOk(response).accessState;
     },
 
+    /**
+     * Objetar un SQL cobrado (SL-LEGAL-002 §9). Devuelve el número del ticket de soporte con el que se atiende, para
+     * que el negocio sepa por dónde le llega la respuesta. La respuesta de Simplia se lee en la misma fila.
+     */
+    async submitSqlObjection(qualifiedLeadId: number, reason: string): Promise<{ ticketNumber: string | null }> {
+        const response = await invokeAuthenticatedFunction<ApiBaseResponse & {
+            objectionId: string;
+            ticketNumber: string | null;
+        }>(FUNCTION_NAME, { action: "submit_sql_objection", qualifiedLeadId, reason });
+        return { ticketNumber: ensureOk(response).ticketNumber };
+    },
+
     async startTrialConversionCheckout(
         input: Omit<CreateCheckoutInput, "businessName" | "adminEmail">,
     ): Promise<CheckoutState> {
@@ -284,8 +296,9 @@ export const paymentsOnboardingClient = {
         return { cajita: response.cajita, checkout: response.checkout };
     },
 
-    async confirmPayphoneCajita(input: { token: string; id: string; clientTransactionId: string; statusCode?: number; transactionStatus?: string; authorizationCode?: string }): Promise<{ paymentStatus: string; checkout: CheckoutState }> {
-        const response = await invokePublic<ApiBaseResponse & { paymentStatus: string; checkout: CheckoutState }>({
+    // Sin token (la «Url de respuesta» del panel de PayPhone) el servidor registra el pago igual y responde sin checkout.
+    async confirmPayphoneCajita(input: { token: string; id: string; clientTransactionId: string; statusCode?: number; transactionStatus?: string; authorizationCode?: string }): Promise<{ paymentStatus: string; checkout: CheckoutState | null }> {
+        const response = await invokePublic<ApiBaseResponse & { paymentStatus: string; checkout: CheckoutState | null }>({
             action: "confirm_payphone_cajita",
             token: input.token,
             id: input.id,

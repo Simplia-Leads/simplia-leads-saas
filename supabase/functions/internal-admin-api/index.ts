@@ -408,7 +408,7 @@ async function listAuditEvents(supabase: SupabaseClient, body: UnknownRecord) {
     let query = supabase
         .from("audit_events")
         .select("id, actor_user_id, action, resource_type, resource_id, organization_id, reason, risk_level, result, created_at", { count: "exact" })
-        .order("created_at", { ascending: false })
+        .order("created_at", { ascending: false }).order("id", { ascending: false })
         .range(offset, offset + limit - 1);
     if (actorUserId) query = query.eq("actor_user_id", actorUserId);
     if (action) query = query.eq("action", action);
@@ -439,7 +439,7 @@ async function listOrganizationActionLog(supabase: SupabaseClient, body: Unknown
     let query = supabase
         .from("organization_action_log")
         .select("id, organization_id, actor_user_id, actor_role, source, action, resource_type, resource_id, previous_value, new_value, result, error_message, created_at", { count: "exact" })
-        .order("created_at", { ascending: false })
+        .order("created_at", { ascending: false }).order("id", { ascending: false })
         .range(offset, offset + limit - 1);
     if (organizationId) query = query.eq("organization_id", organizationId);
     if (actorUserId) query = query.eq("actor_user_id", actorUserId);
@@ -828,6 +828,12 @@ Deno.serve(async (req) => {
             const stepUpChallengeId = cleanText(body.stepUpChallengeId);
             if (!targetOrganizationId) throw new Error("Falta la organización.");
             if (!stepUpChallengeId) throw new Error("Falta la reautenticación reforzada para esta acción.");
+            // La pantalla puede pedir que el reto se confirme aquí mismo (2026-12-27): una petición en vez de dos al
+            // entrar. Son las mismas comprobaciones de `confirm_step_up_challenge` (aal2 con un MFA reciente en ESTE
+            // JWT, reto propio, vigente y sin usar); después se exige y se consume igual que siempre.
+            if (body.confirmStepUp === true) {
+                await confirmStepUpChallenge(supabase, ctx, { challengeId: stepUpChallengeId });
+            }
             await requireVerifiedStepUp(supabase, ctx.userId, stepUpChallengeId, {
                 actionType: "view_as_organization",
                 resourceType: "organization",

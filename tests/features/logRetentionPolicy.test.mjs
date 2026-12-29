@@ -31,6 +31,11 @@ const NEVER_PURGED_BY_AGE = [
     "public.billing_qualified_leads",
     // SQL v2 (2026-12-08): la decisión de cada cita del asistente (cobró, reagendó, ya contada). Es evidencia de cobro.
     "public.billing_appointment_decisions",
+    // SQL v3 (2026-12-20): la salida de las preguntas y el dato que produjeron cada SQL calificado. Evidencia de cobro.
+    "public.qualification_sql_events",
+    // SQL v3 (2026-12-21): por qué cada SQL calificado cobró o no (prueba gratuita, mismo caso ya cobrado). Evidencia
+    // de cobro y, además, lo que evita que un SQL se vuelva a evaluar al cambiar de período.
+    "public.billing_sql_decisions",
     "public.lead_sql_classifications",
     "public.lead_appointment_status_events",
     "public.lead_qualifying_answers",
@@ -44,6 +49,20 @@ const NEVER_PURGED_BY_AGE = [
     // Historial de leads (2026-12-01): cómo salió cada lead de «Leads por atender» y quién lo gestionó. Es lo único
     // que alimenta esa vista; purgarla vaciaría el historial de cada asesor sin que nadie lo notara.
     "public.lead_attend_outcomes",
+    // Bandejas y aprobaciones (2026-12-15): `lead_history_entries` es el Historial de leads (quién lo cerró, con qué
+    // etiqueta, monto y fecha) y `lead_approval_requests` la evidencia de lo que un administrador aprobó o rechazó.
+    "public.lead_history_entries",
+    "public.lead_approval_requests",
+    // Fase 9 (2026-12-17): inscripciones de leads del Historial en el seguimiento automático. Evidencia de a quién se le
+    // escribió y hasta cuándo valía; la vigente (`active`) además bloquea una segunda inscripción.
+    "public.followup_enrollments",
+    // Recordatorio al asesor (2026-12-24): un renglón por recordatorio. Es lo que impide un segundo correo de la misma
+    // asignación: purgarlo por antigüedad le volvería a escribir al asesor por un lead que sigue en su bandeja.
+    "public.lead_attend_reminders",
+    // Bandejas, parte 2 (2026-12-26): `lead_inbox_reads` es estado vivo (purgarla volvería a encender el punto verde
+    // de conversaciones ya leídas) y `lead_ad_attributions` el origen de cada lead, que alimenta el cruce con Meta Ads.
+    "public.lead_inbox_reads",
+    "public.lead_ad_attributions",
     // Solicitudes para dejar de recibir leads (2026-12-01): la pendiente es estado vivo (bloquea otra) y la resuelta
     // es la evidencia de a quién pasaron los leads de un asesor.
     "public.lead_availability_requests",

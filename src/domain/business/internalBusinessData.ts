@@ -90,13 +90,24 @@ export const validateMoneyMetric = (metric: MoneyMetric | null | undefined): str
     return null;
 };
 
+/**
+ * Un LTV o un CAC sin ningún valor escrito. Desde 2026-12-21 son opcionales: no bloquean ningún paso, no entran al
+ * prompt del asistente y, si el negocio ya los había guardado, se conservan y siguen editables.
+ */
+export const isMoneyMetricEmpty = (metric: MoneyMetric | null | undefined): boolean => {
+    if (!metric) return true;
+    return metric.mode === 'single'
+        ? metric.value === null || metric.value === undefined
+        : (metric.min === null || metric.min === undefined) && (metric.max === null || metric.max === undefined);
+};
+
 export const validateInternalBusinessData = (
     data: InternalBusinessData | null | undefined,
 ): InternalBusinessDataErrors => {
     const errors: InternalBusinessDataErrors = {};
     const ticketError = validateMoneyMetric(data?.averageTicket);
-    const ltvError = validateMoneyMetric(data?.ltv);
-    const cacError = validateMoneyMetric(data?.cac);
+    const ltvError = isMoneyMetricEmpty(data?.ltv) ? null : validateMoneyMetric(data?.ltv);
+    const cacError = isMoneyMetricEmpty(data?.cac) ? null : validateMoneyMetric(data?.cac);
     if (ticketError) errors.averageTicket = ticketError;
     if (ltvError) errors.ltv = ltvError;
     if (cacError) errors.cac = cacError;

@@ -4,6 +4,7 @@ import { useAuth } from "@/context/useAuth";
 import { buildHandoffCases } from "@/domain/bre/handoffCases";
 import { splitTeamPerformance } from "@/domain/dashboard/teamPerformance";
 import { teamPerformanceClient } from "@/infrastructure/supabase/TeamPerformanceClient";
+import { useOrganizationMembers } from "@/hooks/useOrganizationMembers";
 
 const DAY_MS = 86_400_000;
 
@@ -37,7 +38,13 @@ export const useTeamPerformance = (startDate?: Date, endDate?: Date) => {
         staleTime: 5 * 60_000,
     });
 
-    const split = useMemo(() => splitTeamPerformance(performance.data ?? []), [performance.data]);
+    // Cada asesor se muestra por su grupo («Operador 1», decisión del dueño, 2026-12-23), no por la persona.
+    const { memberLabel } = useOrganizationMembers();
+    const split = useMemo(
+        () => splitTeamPerformance((performance.data ?? []).map((row) =>
+            row.userId ? { ...row, name: memberLabel(row.userId, row.name) } : row)),
+        [performance.data, memberLabel],
+    );
     const cases = useMemo(
         () => casesQuery.data ? buildHandoffCases({ published: casesQuery.data.published, tree: casesQuery.data.tree }) : [],
         [casesQuery.data],

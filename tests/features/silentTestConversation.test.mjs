@@ -36,6 +36,10 @@ test("la marca del contacto se lee sin importar mayúsculas, y sin marca no es p
     assert.equal(silent.isSilentTestContact({}), false);
     assert.equal(silent.isSilentTestContact(null), false);
     assert.equal(silent.SILENT_TEST_STATUS, "test_silenced");
+    // La marca de QA de un negocio de prueba (2026-12-14) cambia QUIÉN PAGA, no a quién se le avisa: una corrida
+    // sobre un negocio de prueba tiene que seguir derivando, mandando el correo al asesor y asignando el lead.
+    assert.equal(silent.isSilentTestContact({ simplia_prueba: silent.QA_TEST_VALUE }), false);
+    assert.deepEqual([...silent.QA_TEST_VALUES], [silent.SILENT_TEST_VALUE, silent.QA_TEST_VALUE]);
 });
 
 test("la conversación se lee de la copia; con error o sin id válido es real", async () => {
@@ -96,6 +100,7 @@ test("el arnés en vivo pone la misma marca que lee el freno y no corre un negoc
     const harness = await read("scripts/qa/widget-multi-business-suite.mjs");
     assert.match(harness, new RegExp(`const SILENT_ATTRIBUTE = '${silent.SILENT_TEST_ATTRIBUTE}';`));
     assert.match(harness, new RegExp(`const SILENT_VALUE = '${silent.SILENT_TEST_VALUE}';`));
+    assert.match(harness, new RegExp(`const QA_VALUE = '${silent.QA_TEST_VALUE}';`));
     assert.match(harness, /if \(suite\.silentTest && !TEMP_INBOX\) throw/);
     // La marca se comprueba por la API de administración antes del primer mensaje.
     const visitor = harness.slice(harness.indexOf("const startVisitor"), harness.indexOf("const runScenario"));

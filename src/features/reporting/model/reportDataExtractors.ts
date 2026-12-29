@@ -9,7 +9,7 @@ import { parseTimestampMs, formatDataOrigin, formatLeadStage, formatConversation
 import { formatFieldLabel, formatBusinessList } from "@/lib/displayCopy";
 import { parseAmount, getCurrentSaleAmount, isCurrentSale } from "@/lib/commercialFacts";
 import { formatDateTime } from "@/lib/leadDisplay";
-import { DEFAULT_REPORT_COLUMN_FIELDS, type ReportTabId } from "@/features/reporting/domain/reportCatalog";
+import { DEFAULT_REPORT_COLUMN_FIELDS, type ReportTabId } from "@/domain/report/reportCatalog";
 import { asRecord } from "@/domain/common/types";
 import type { InboxMap, ReportInbox, DashboardReportData, OwnerPerformanceRow, DashboardReportInput } from "../domain/reportTypes";
 

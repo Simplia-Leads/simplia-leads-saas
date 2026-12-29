@@ -124,4 +124,10 @@ for (const file of walk("src")) {
     assert.doesNotMatch(readFileSync(new URL(file, root), "utf8"), /loom\.com\/share/, `${file} links a raw Loom recording`);
 }
 
+// El host del Supabase se pone al pintar ({{SUPABASE_HOST}}): un build de pruebas no puede llevar el de producción.
+for (const file of walk("src/shared/integration-guides")) {
+    assert.doesNotMatch(readFileSync(new URL(file, root), "utf8"), /imfgvtcqisknzuyzhsur/, `${file} lleva el host de produccion; usa {{SUPABASE_HOST}}`);
+}
+assert.match(readFileSync(new URL("src/shared/ui/integration-guide/GuideRichText.tsx", root), "utf8"), /\{\{SUPABASE_HOST\}\}/, "GuideRichText debe sustituir {{SUPABASE_HOST}}");
+
 console.log(`integrationGuidesContent: ${guides.length} guides, ${allSrcs.length} media references OK`);

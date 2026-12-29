@@ -17,6 +17,9 @@
 //   node scripts/n8n_guarded_deploy.mjs --patch=scripts/n8n_x.mjs --env=pruebas --apply aplica en pruebas
 //   node scripts/n8n_guarded_deploy.mjs --patch=scripts/n8n_x.mjs --env=produccion --confirmar-produccion --apply
 //   node scripts/n8n_guarded_deploy.mjs --restore=scripts/.n8n_backups/x.json --env=<entorno> [...] --apply
+//   --solo=citas|reuniones|citas,reuniones   solo esos flujos (scripts/publicar.mjs, cuando uno ya quedó al día)
+//
+// Comprueba todos los flujos antes de escribir el primero: si uno no cumple, no se toca ninguno.
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -32,6 +35,7 @@ import {
     toEnvironment,
     writablePayload,
 } from "./n8n/environment-variant.mjs";
+import { stickyShape as stickies, workflowShape as shape } from "./n8n/workflow-shape.mjs";
 
 const arg = (name) => process.argv.find((item) => item.startsWith(`--${name}=`))?.split("=").slice(1).join("=");
 const apply = process.argv.includes("--apply");
@@ -39,11 +43,15 @@ const setup = () => {
     try {
         const environment = resolveScriptEnvironment({ writes: apply });
         const variant = loadVariant(environment);
+        const names = ["citas", "reuniones"];
+        const only = arg("solo")?.split(",").map((name) => name.trim()).filter(Boolean) ?? names;
+        const unknown = only.filter((name) => !names.includes(name));
+        if (!only.length || unknown.length) throw new Error(`--solo acepta ${names.join(", ")}; llegó: ${arg("solo")}`);
         return {
             environment,
             variant,
             token: environment.n8nApiKey(),
-            targets: ["citas", "reuniones"].map((name) => ({ name, id: environmentWorkflowId(variant, name) })),
+            targets: names.filter((name) => only.includes(name)).map((name) => ({ name, id: environmentWorkflowId(variant, name) })),
         };
     } catch (error) {
         console.error(error.message);
@@ -65,18 +73,7 @@ const api = async (method, id, payload) => {
     return JSON.parse(body);
 };
 
-// Solo el comportamiento: el orden de las claves o los metadatos de n8n no cuentan como diferencia.
-const sorted = (value) => Array.isArray(value) ? value.map(sorted)
-    : value && typeof value === "object"
-        ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])]))
-        : value;
-export const shape = (workflow) => JSON.stringify(sorted({
-    nodes: [...workflow.nodes].sort((a, b) => a.name.localeCompare(b.name)),
-    connections: workflow.connections,
-}));
-const stickies = (workflow) => JSON.stringify(sorted(workflow.nodes
-    .filter((node) => node.type === "n8n-nodes-base.stickyNote")
-    .sort((a, b) => a.name.localeCompare(b.name))));
+// Lo que se compara (nodos y conexiones; las sticky notes aparte): scripts/n8n/workflow-shape.mjs.
 
 const put = async (target, workflow) => {
     // Un PUT que omite binaryMode/availableInMCP los conserva; incluirlos da 400.
@@ -93,8 +90,8 @@ const exportHint = environment.isProduction
     ? "Corre n8n_export_workflows.mjs y commitea el resultado."
     : `Comprueba con node scripts/n8n_export_workflows.mjs --env=${environment.name} --check.`;
 
-const restoreFile = arg("restore");
-if (restoreFile) {
+/** Vuelve un flujo a un respaldo de scripts/.n8n_backups. */
+const restoreFromBackup = async (restoreFile) => {
     const saved = JSON.parse(await readFile(restoreFile, "utf8"));
     const target = TARGETS.find((item) => item.id === saved.id);
     assert(target, `El respaldo no es de citas ni de reuniones de ${environment.label}`);
@@ -107,32 +104,43 @@ if (restoreFile) {
         assert(verified.active, "el flujo quedó inactivo");
         console.log(`${target.name}: restaurado y activo. ${exportHint}`);
     }
-    process.exit(0);
-}
+};
 
-const patchPath = arg("patch");
-assert(patchPath, "Indica --patch=<script> o --restore=<respaldo>");
-const { patchWorkflow } = await import(pathToFileURL(resolve(patchPath)).href);
-assert(typeof patchWorkflow === "function", "El script no exporta patchWorkflow");
+/** Aplica un parche (o lo ensaya) en citas y reuniones, con todas las guardas. */
+const deployPatch = async (patchPath) => {
+    assert(patchPath, "Indica --patch=<script> o --restore=<respaldo>");
+    const { patchWorkflow } = await import(pathToFileURL(resolve(patchPath)).href);
+    assert(typeof patchWorkflow === "function", "El script no exporta patchWorkflow");
 
-for (const target of TARGETS) {
-    const remote = await api("GET", target.id);
-    assert(remote.active, `${target.name}: el flujo no está activo`);
-    // El parche se escribe contra la forma de producción: en producción es lo vivo tal cual.
-    const asProduction = fromEnvironment(remote, variant, target.name);
-    const patched = toEnvironment(patchWorkflow(JSON.parse(JSON.stringify(asProduction))), variant, target.name);
-    const local = toEnvironment(readVersionedWorkflow(target.name), variant, target.name);
-    assert.equal(stickies(patched), stickies(remote), `${target.name}: el parche tocaría sticky notes`);
-    assert.equal(shape(patched), shape(local),
-        `${target.name}: lo vivo + el parche no da lo versionado. Revisa si cambió lo vivo o falta un git pull.`);
-    assert.deepEqual(productionLeftovers(patched, variant), [], `${target.name}: quedaría con cosas de producción en ${environment.label}`);
-    if (!apply) {
-        console.log(`${target.name}: lo vivo + el parche coincide con lo versionado (sin aplicar, ${environment.label})`);
-        continue;
+    // Primero se comprueban todos: un flujo que no cumple detiene el despliegue antes de escribir el otro.
+    const checked = [];
+    for (const target of TARGETS) {
+        const remote = await api("GET", target.id);
+        assert(remote.active, `${target.name}: el flujo no está activo`);
+        // El parche se escribe contra la forma de producción: en producción es lo vivo tal cual.
+        const asProduction = fromEnvironment(remote, variant, target.name);
+        const patched = toEnvironment(patchWorkflow(JSON.parse(JSON.stringify(asProduction))), variant, target.name);
+        const local = toEnvironment(readVersionedWorkflow(target.name), variant, target.name);
+        assert.equal(stickies(patched), stickies(remote), `${target.name}: el parche tocaría sticky notes`);
+        assert.equal(shape(patched), shape(local),
+            `${target.name}: lo vivo + el parche no da lo versionado. Revisa si cambió lo vivo o falta un git pull.`);
+        assert.deepEqual(productionLeftovers(patched, variant), [], `${target.name}: quedaría con cosas de producción en ${environment.label}`);
+        console.log(`${target.name}: lo vivo + el parche coincide con lo versionado${apply ? "" : ` (sin aplicar, ${environment.label})`}`);
+        checked.push({ target, remote, patched, local });
     }
-    console.log(`${target.name}: respaldo en ${await backup(target, remote, "guarded_deploy")}`);
-    const verified = await put(target, patched);
-    assert.equal(shape(verified), shape(local), `${target.name}: lo aplicado no quedó igual a lo versionado`);
-    assert(verified.active, `${target.name}: el flujo quedó inactivo`);
-    console.log(`${target.name}: desplegado y activo en ${environment.label}`);
-}
+    if (!apply) return;
+
+    for (const { target, remote, patched, local } of checked) {
+        console.log(`${target.name}: respaldo en ${await backup(target, remote, "guarded_deploy")}`);
+        const verified = await put(target, patched);
+        assert.equal(shape(verified), shape(local), `${target.name}: lo aplicado no quedó igual a lo versionado`);
+        assert(verified.active, `${target.name}: el flujo quedó inactivo`);
+        console.log(`${target.name}: desplegado y activo en ${environment.label}`);
+    }
+};
+
+// Sin process.exit(): en Windows, Node 24 aborta al salir con conexiones de fetch cerrándose
+// («Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)»), y un ensayo bueno se leía como fallo.
+const restoreFile = arg("restore");
+if (restoreFile) await restoreFromBackup(restoreFile);
+else await deployPatch(arg("patch"));

@@ -1,14 +1,22 @@
 // Live QA through Chatwoot's web-widget API for several test businesses: each turn is a
 // real visitor message, so the real signed webhook → n8n → runtime path runs.
-// COSTS MONEY (each business's own bot key + a small simulated visitor on the QA key):
-// requires --confirm-cost and stops at MAX_TURNS. Approved run: 2026-10-28 with a dedicated QA key.
+// COSTS MONEY: requires --confirm-cost and stops at MAX_TURNS.
 //
-// Env: MGMT_TOKEN (Supabase management token, to read the Chatwoot token per business and the
-// DB evidence), QA_OPENAI_KEY (simulated visitor). Never printed.
+// QUIÉN PAGA (2026-12-14, decisión del dueño): la clave de QA del negocio, en pruebas y en producción, tanto en los
+// negocios de prueba como en los reales. Cada contacto que crea esta corrida nace marcado (`simplia_prueba`), y con
+// esa marca el nodo `Resolve Business` cobra `openai_api_key_qa` en vez de la del negocio. **Sin esa clave cargada
+// la corrida no arranca**: se aborta antes de mandar un solo mensaje, porque el respaldo del flujo caería en la
+// clave del negocio. El visitante simulado usa esa misma clave: ya no hace falta QA_OPENAI_KEY en el entorno.
+//   suite.silentTest             → marca `silenciosa`: además, al negocio no le llega ningún aviso
+//   negocio de prueba            → marca `qa`: los avisos salen normales, que es parte de lo que se comprueba
+//
+// Env: MGMT_TOKEN (Supabase management token, solo en producción; en pruebas sale de .env.pruebas.local).
+// QA_OPENAI_KEY se sigue aceptando como anulación para el visitante simulado. Nada de esto se imprime.
 // Usage: node scripts/qa/widget-multi-business-suite.mjs --confirm-cost --business=test3 [--only=C1,C2]
 // Negocio real (suite `silentTest`): --bandeja-temporal --limpiar. Antes, sin mensajes ni modelo:
 //   --solo-preflight --bandeja-temporal --limpiar crea la bandeja y un contacto marcado, lo comprueba y lo borra.
 import { writeFileSync } from 'node:fs';
+import { resolveScriptEnvironment } from '../lib/environment.mjs';
 import { SUITES } from './widget-multi-business-scenarios.mjs';
 
 const arg = (name) => process.argv.find((item) => item.startsWith(`--${name}=`))?.split('=').slice(1).join('=');
@@ -26,11 +34,15 @@ if (process.argv.includes('--plan')) {
 const PREFLIGHT = process.argv.includes('--solo-preflight');
 if (!PREFLIGHT && !process.argv.includes('--confirm-cost')) throw new Error('Live run calls OpenAI: pass --confirm-cost');
 const MAX_TURNS = Number(arg('max-turns') || 150);
-const MGMT = process.env.MGMT_TOKEN;
-const OPENAI = process.env.QA_OPENAI_KEY;
+// Entorno (docs/operacion/ENTORNO_DE_PRUEBAS.md §14): va DESPUÉS de --plan, que es lo único permitido
+// antes de una aprobación y no toca la red. Incluso --solo-preflight escribe (crea y borra la bandeja
+// temporal y un contacto marcado), así que siempre exige --env.
+const ENVIRONMENT = resolveScriptEnvironment({ writes: true });
+const MGMT = ENVIRONMENT.isProduction ? process.env.MGMT_TOKEN : ENVIRONMENT.managementToken();
 if (!MGMT) throw new Error('MGMT_TOKEN is required');
-// The simulated visitor is the only part that needs its own key: fixed scripts only spend the business's bot key.
-if (!PREFLIGHT && !OPENAI && selected.some((item) => item.persona)) throw new Error('QA_OPENAI_KEY is required by scenarios with a simulated visitor');
+// El visitante simulado usa la clave de QA del negocio, igual que los turnos del asistente. QA_OPENAI_KEY queda solo
+// como anulación manual; se resuelve más abajo, cuando ya se sabe qué negocio es.
+let OPENAI = process.env.QA_OPENAI_KEY;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const rawFetch = globalThis.fetch;
@@ -47,7 +59,7 @@ globalThis.fetch = async (url, init = {}) => {
   }
 };
 const sql = async (query) => {
-  const response = await fetch('https://api.supabase.com/v1/projects/imfgvtcqisknzuyzhsur/database/query', {
+  const response = await fetch(`https://api.supabase.com/v1/projects/${ENVIRONMENT.supabaseRef}/database/query`, {
     method: 'POST', headers: { Authorization: `Bearer ${MGMT}`, 'content-type': 'application/json' },
     body: JSON.stringify({ query }) });
   const data = await response.json();
@@ -77,6 +89,18 @@ suite.scenarios = suite.scenarios.map((scenario) => (scenario.keepDates ? scenar
 
 const { base, account, orgId, projectId, websiteToken: knownToken } = suite.chatwoot;
 const [{ token }] = await sql(`select public.get_organization_secret('${orgId}','chatwoot_api_token') token`);
+// Un negocio vive en UN entorno: en el otro no existe su organización, y sin esto el primer GET a Chatwoot
+// fallaría con un 401 que no dice nada.
+if (!token) throw new Error(`"${businessKey}" no tiene token de Chatwoot en ${ENVIRONMENT.label}: ese negocio no vive en este entorno.`);
+// La clave de QA es OBLIGATORIA (2026-12-14, decisión del dueño): es la que paga todo lo que sea de QA. El flujo tiene
+// un respaldo que cae en la clave del negocio, así que sin esta comprobación la corrida se la cobraría a él en
+// silencio. Se exige también en --solo-preflight, que es justo donde se quiere descubrir que falta.
+const [{ qa_key: qaKey }] = await sql(`select public.get_organization_secret('${orgId}','openai_api_key_qa') qa_key`);
+if (!qaKey) {
+  throw new Error(`"${businessKey}" no tiene clave de QA cargada en ${ENVIRONMENT.label}. Cárgala en /admin → Empresas`
+    + ' → ese negocio → «API key de QA» y vuelve a correr. Sin ella la corrida la pagaría la clave del negocio.');
+}
+OPENAI ||= qaKey;
 const admin = async (route) => {
   // Un Chatwoot pequeño responde 5xx de vez en cuando bajo carga: eso no debe abortar un caso a mitad de camino.
   for (let attempt = 1; ; attempt += 1) {
@@ -103,15 +127,30 @@ const TEMP_INBOX = process.argv.includes('--bandeja-temporal');
 const CLEANUP = process.argv.includes('--limpiar');
 if (suite.silentTest && !TEMP_INBOX) throw new Error('Esta suite es de un negocio real: corre solo con --bandeja-temporal');
 if (PREFLIGHT && !(TEMP_INBOX && CLEANUP)) throw new Error('--solo-preflight necesita --bandeja-temporal --limpiar');
-// Copia de SILENT_TEST_ATTRIBUTE/SILENT_TEST_VALUE (_shared/silent-test-conversation.ts); silentTestConversation.test.mjs las compara.
+// Copia de SILENT_TEST_ATTRIBUTE/SILENT_TEST_VALUE/QA_TEST_VALUE (_shared/silent-test-conversation.ts);
+// silentTestConversation.test.mjs las compara.
 const SILENT_ATTRIBUTE = 'simplia_prueba';
 const SILENT_VALUE = 'silenciosa';
+const QA_VALUE = 'qa';
+// TODA corrida marca sus contactos, para que la pague la clave de QA. En un negocio real, además, silencia los avisos;
+// en uno de prueba no, porque la derivación y la asignación son parte de lo que se comprueba.
+const MARK_VALUE = suite.silentTest ? SILENT_VALUE : QA_VALUE;
 const createdConversations = [];
 const createdContacts = [];
+// De qué escenario es cada conversación. La evidencia del flujo (bandeja, asesor, SQL) se lee al final, cuando el
+// despachador ya pasó, así que sin este mapa no se podría decir a qué caso pertenece cada fila.
+const scenarioByConversation = new Map();
 let tempInboxId = null;
-if (suite.silentTest && !PREFLIGHT) {
-  const [{ abierto }] = await sql(`select public.service_hours_open_at('${projectId}', now()) abierto`);
-  if (abierto !== true) throw new Error('El asistente está fuera de horario: la prueba daría el aviso de horario, no el árbol');
+// Fuera de horario el asistente contesta el aviso de horario y NO recorre el árbol: la corrida se paga igual y no
+// prueba nada. Vale para un negocio real y para uno de prueba que afirme algo sobre el flujo (`inboxEvidence`).
+if ((suite.silentTest || suite.inboxEvidence) && !PREFLIGHT) {
+  const [{ abierto, hora_local: horaLocal }] = await sql(
+    `select public.service_hours_open_at('${projectId}', now()) abierto,
+      (now() at time zone coalesce((select timezone from bre.agenda_configs where project_id='${projectId}'), 'UTC'))::timestamp hora_local`);
+  if (abierto !== true) {
+    throw new Error(`El asistente está fuera de horario (son las ${horaLocal} donde atiende el negocio): la prueba daría`
+      + ' el aviso de horario, no el árbol. Corre dentro del horario de atención.');
+  }
 }
 
 let websiteToken = knownToken;
@@ -160,28 +199,28 @@ const outgoingAfter = async (conversationId, afterId) => {
 };
 
 let stopAll = false;
-// Un visitante nuevo del widget. En una suite silenciosa, su contacto lleva la marca de prueba ANTES del primer
-// mensaje y se comprueba por la API de administración: si no quedó, se aborta toda la corrida sin enviar nada.
+// Un visitante nuevo del widget. Su contacto lleva la marca de QA ANTES del primer mensaje y se comprueba por la API
+// de administración: si no quedó, se aborta toda la corrida sin enviar nada, porque el turno lo pagaría el negocio.
 const startVisitor = async () => {
   const config = await (await fetch(`${base}/api/v1/widget/config?website_token=${websiteToken}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
   const headers = { 'Content-Type': 'application/json', 'X-Auth-Token': config.website_channel_config.auth_token };
-  if (!suite.silentTest && !PREFLIGHT) return { headers, contactId: null };
   const widgetContact = async (method, body) => {
     const response = await fetch(`${base}/api/v1/widget/contact?website_token=${websiteToken}`, {
       method, headers, ...(body ? { body: JSON.stringify(body) } : {}) });
     if (!response.ok) throw new Error(`${method} widget/contact: ${response.status}`);
     return response.json();
   };
-  const updated = await widgetContact('PATCH', { name: 'Prueba Simplia', custom_attributes: { [SILENT_ATTRIBUTE]: SILENT_VALUE } });
+  const updated = await widgetContact('PATCH', { name: 'Prueba Simplia', custom_attributes: { [SILENT_ATTRIBUTE]: MARK_VALUE } });
   const contactId = updated?.id ?? (await widgetContact('GET'))?.id;
   if (!contactId) { stopAll = true; throw new Error('El widget no devolvió el id del contacto: no se puede comprobar la marca'); }
   createdContacts.push(contactId);
   const contact = await admin(`contacts/${contactId}`);
   const marked = (contact.payload ?? contact).custom_attributes?.[SILENT_ATTRIBUTE];
-  if (marked !== SILENT_VALUE) {
+  if (marked !== MARK_VALUE) {
     stopAll = true;
-    throw new Error(`El contacto ${contactId} quedó sin la marca de prueba (${JSON.stringify(marked)}): no se envía nada`);
+    throw new Error(`El contacto ${contactId} quedó sin la marca de QA (${JSON.stringify(marked)}): no se envía nada,`
+      + ' porque el turno lo pagaría la clave del negocio');
   }
   return { headers, contactId };
 };
@@ -210,7 +249,10 @@ const runScenario = async (scenario) => {
       const created = await (await fetch(`${base}/api/v1/widget/conversations?website_token=${websiteToken}`, {
         method: 'POST', headers, body: JSON.stringify({ message }) })).json();
       conversationId = created.id;
-      if (conversationId) createdConversations.push(conversationId);
+      if (conversationId) {
+        createdConversations.push(conversationId);
+        scenarioByConversation.set(String(conversationId), scenario.id);
+      }
       sentId = Math.max(...(created.messages || [{ id: 0 }]).map((item) => item.id));
     } else {
       const sent = await (await fetch(`${base}/api/v1/widget/messages?website_token=${websiteToken}`, {
@@ -240,13 +282,32 @@ const runScenario = async (scenario) => {
     const botTurns = transcript.filter((item) => item.who === 'bot').map((item) => item.text);
     if (botTurns.length >= 3 && botTurns.at(-1) === botTurns.at(-2) && botTurns.at(-1) !== '(sin respuesta)') flags.push('BOT REPITE EL MISMO MENSAJE');
     console.log(`[${scenario.id}#${conversationId}] USER: ${text}\n   BOT: ${reply || '(sin respuesta)'}`);
-    // La marca tiene que haber llegado a la base: es lo que leen el despachador y el registro de incidentes.
-    if (suite.silentTest && transcript.length === 2) {
-      const [row] = await sql(`select contact_custom_attributes->>'${SILENT_ATTRIBUTE}' marca from cw.conversations_current_v2 where organization_id='${orgId}' and chatwoot_conversation_id=${Number(conversationId)}`);
-      if (row?.marca !== SILENT_VALUE) {
-        flags.push(`MARCA NO LLEGÓ A LA BASE (${JSON.stringify(row?.marca ?? null)})`);
+    // Tras el primer turno se comprueba por dónde viajó la marca, y se corta si falta alguna de las dos cosas.
+    if (transcript.length === 2) {
+      // 1) En el WEBHOOK: es de ahí de donde `Resolve Business` decide qué clave paga. Sin esto, todos los turnos
+      //    siguientes los pagaría la clave del negocio.
+      // Las tres rutas, en el mismo orden que la expresión de n8n: en el PRIMER webhook de una conversación
+      // nueva, `messages[0].sender` viene null y solo el contacto de la conversación trae la marca.
+      const [delivery] = await sql(`select coalesce(
+          payload->'conversation'->'meta'->'sender'->'custom_attributes'->>'${SILENT_ATTRIBUTE}',
+          payload->'sender'->'custom_attributes'->>'${SILENT_ATTRIBUTE}',
+          payload->'conversation'->'messages'->0->'sender'->'custom_attributes'->>'${SILENT_ATTRIBUTE}') marca
+        from public.bot_event_deliveries where organization_id='${orgId}' and chatwoot_conversation_id=${Number(conversationId)}
+        order by created_at limit 1`);
+      if (delivery?.marca !== MARK_VALUE) {
+        flags.push(`MARCA NO LLEGÓ AL WEBHOOK (${delivery ? JSON.stringify(delivery.marca ?? null) : 'sin entrega registrada'}): paga el negocio`);
         stopAll = true;
         break;
+      }
+      // 2) En la BASE: es lo que leen el despachador y el registro de incidentes para callar los avisos. Solo hace
+      //    falta en una suite silenciosa; en un negocio de prueba los avisos salen a propósito.
+      if (suite.silentTest) {
+        const [row] = await sql(`select contact_custom_attributes->>'${SILENT_ATTRIBUTE}' marca from cw.conversations_current_v2 where organization_id='${orgId}' and chatwoot_conversation_id=${Number(conversationId)}`);
+        if (row?.marca !== SILENT_VALUE) {
+          flags.push(`MARCA NO LLEGÓ A LA BASE (${JSON.stringify(row?.marca ?? null)})`);
+          stopAll = true;
+          break;
+        }
       }
     }
     // Con un cliente real: si algo califica o deriva, no se manda ni un mensaje más.
@@ -295,7 +356,7 @@ const cleanup = async () => {
 if (PREFLIGHT) {
   try {
     const { contactId } = await startVisitor();
-    console.log(`Preflight OK: contacto ${contactId} con ${SILENT_ATTRIBUTE}=${SILENT_VALUE}, sin mensajes enviados`);
+    console.log(`Preflight OK: clave de QA cargada y contacto ${contactId} con ${SILENT_ATTRIBUTE}=${MARK_VALUE}, sin mensajes enviados`);
   } finally {
     await cleanup();
   }
@@ -317,6 +378,56 @@ for (const scenario of target) {
   writeFileSync(`${process.env.QA_REPORT_DIR || '.'}/qa-${businessKey}.json`, JSON.stringify(report, null, 2));
 }
 console.log(`turns used: ${turnsUsed}`);
+
+// Evidencia del flujo completo: qué pasó DESPUÉS de la conversación. Ninguna otra suite lo mira, y es justo lo que
+// no se puede deducir del chat: a qué asesor llegó el lead, si aparece en «Leads por atender» y si se cobró un SQL.
+// Va aquí, una vez y para todas las conversaciones, y no dentro de cada escenario, porque la derivación, el correo y
+// la asignación los hace el cron `qualification-handoff-dispatcher`: esperar por escenario multiplicaría la espera.
+if (suite.inboxEvidence && createdConversations.length) {
+  const ids = createdConversations.map((id) => `'${id}'`).join(',');
+  await sleep(90000);
+  try {
+    const [assignments, inbox, sqlEvents, notices, billed] = await Promise.all([
+      sql(`select conversation_id, status, (assigned_user_id is not null) tiene_asesor, assigned_by, routing_pool, product_value
+        from public.lead_assignments where organization_id='${orgId}' and conversation_id in (${ids})`),
+      // La bandeja tal como la ve un administrador: la misma función que pinta la pantalla, no una consulta paralela.
+      sql(`select conversation_id, reason, priority, product, (assigned_user_id is not null) tiene_asesor
+        from public.leads_to_attend('${orgId}', 30, 200) where conversation_id in (${ids})`),
+      sql(`select conversation_id, rule_code, destination, counts, skip_reason, related_product_name, location_name
+        from public.qualification_sql_events where organization_id='${orgId}' and conversation_id in (${ids})`),
+      sql(`select conversation_id, status from public.qualification_handoff_notifications
+        where organization_id='${orgId}' and conversation_id in (${ids})`).catch(() => []),
+      sql(`select conversation_id, rule_source from public.billing_qualified_leads
+        where organization_id='${orgId}' and conversation_id in (${ids})`).catch(() => []),
+    ]);
+    for (const entry of report) {
+      const scenario = suite.scenarios.find((item) => item.id === entry.id);
+      if (!scenario || !entry.conversationId) continue;
+      const cid = String(entry.conversationId);
+      const mine = (rows) => rows.filter((row) => String(row.conversation_id) === cid);
+      const counted = mine(sqlEvents).filter((row) => row.counts);
+      entry.flags = entry.flags ?? [];
+      if (Object.hasOwn(scenario, 'expectSqlRule')) {
+        if (scenario.expectSqlRule === null) {
+          if (counted.length) entry.flags.push(`SQL QUE NO DEBÍA COBRARSE: ${JSON.stringify(counted)}`);
+        } else if (!counted.some((row) => row.rule_code === scenario.expectSqlRule)) {
+          entry.flags.push(`FALTA EL SQL ${scenario.expectSqlRule}; hay ${JSON.stringify(mine(sqlEvents))}`);
+        }
+      }
+      if (scenario.expectInbox) {
+        if (!mine(inbox).length) entry.flags.push('NO LLEGÓ A «Leads por atender»');
+        else if (!mine(inbox).some((row) => row.tiene_asesor)) entry.flags.push('EN LA BANDEJA SIN ASESOR');
+      }
+      entry.flujo = { asignacion: mine(assignments), bandeja: mine(inbox), sql: mine(sqlEvents), avisos: mine(notices), cobro: mine(billed) };
+      console.log(`== ${entry.id} flujo | bandeja ${JSON.stringify(mine(inbox))} | sql ${JSON.stringify(mine(sqlEvents))} | flags ${JSON.stringify(entry.flags)}`);
+    }
+    report.push({ id: 'FLUJO', escenarioPorConversacion: Object.fromEntries(scenarioByConversation),
+      assignments, inbox, sqlEvents, notices, billed });
+  } catch (error) {
+    report.push({ id: 'FLUJO', error: String(error) });
+    console.error(`!! No se pudo leer la evidencia del flujo: ${error instanceof Error ? error.message : error}`);
+  }
+}
 
 // Prueba silenciosa: antes de borrar, la evidencia de que al negocio no le salió nada por estas conversaciones.
 if (suite.silentTest && createdConversations.length) {

@@ -4,16 +4,24 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { dualUpsertCw, insertTenantCw, tenantTableName } from "../_shared/tenant-safe-cw.ts";
 import { resolveOrganizationChatwootBaseUrl } from "../_shared/chatwoot-instance.ts";
-import { HUMAN_QUEUE_LABEL, syncLeadAssignment } from "../_shared/lead-assignment.ts";
+import { assignmentEffectForLabels, syncLeadAssignment } from "../_shared/lead-assignment.ts";
 import { type ChatwootAccess, reconcileDuplicateOpenConversation } from "../_shared/conversation-dedup.ts";
 import { drainBotEventDeliveries } from "../_shared/bot-event-delivery.ts";
 import {
     contactHasHumanAgent,
     incomingMessageInboxId,
+    isWebWidgetEvent,
     loadChannelNoticeSettings,
+    loadWebsiteWhatsAppInvite,
     sendBotOffNotice,
+    sendWebsiteWhatsAppInvite,
 } from "../_shared/channel-bot.ts";
 import { supabaseServiceKey } from "../_shared/supabase-keys.ts";
+import { returnHistoryLeadOnCustomerMessage } from "../_shared/lead-workflow-executor.ts";
+import { mergeImportedLeadOnRealConversation, realLeadIdentity } from "../_shared/lead-import-merge.ts";
+import { applyCampaignFromAdReferral } from "../_shared/campaign-from-ad.ts";
+import { readSharedMetaCredential } from "../_shared/meta-credential.ts";
+import { asUntypedRpcClient } from "../_shared/chatwoot-test-instances.ts";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -609,6 +617,44 @@ serve(async (req) => {
                 }
             }
 
+            // Un lead del Historial que vuelve a escribir (docs/operacion/BANDEJAS_Y_APROBACIONES.md §6): si salió
+            // con una etiqueta que no resolvió la conversación, regresa a «Leads por atender» de su asesor con
+            // `gestion_humana`. Mejor esfuerzo: nunca hace reintentar el webhook de sincronización.
+            try {
+                const returningConversationId = optionalNumber(body.conversation?.id ?? body.conversation_id);
+                if (returningConversationId) {
+                    await returnHistoryLeadOnCustomerMessage(
+                        supabase,
+                        () => resolveChatwootAccessForOrg(supabase, organizationId, chatwootAccountId),
+                        organizationId,
+                        String(returningConversationId),
+                    );
+                }
+            } catch (returnError) {
+                console.error("No se pudo regresar el lead del Historial (no bloqueante):", returnError);
+            }
+
+            // Invitación a WhatsApp del canal «Sitio web» (2026-12-15): en el PRIMER mensaje de una conversación
+            // nueva el visitante recibe el mensaje del negocio con su enlace de WhatsApp, antes de la respuesta del
+            // asistente, una sola vez (`claim_website_whatsapp_invite`). Solo con el asistente encendido en el canal
+            // y sin «agente» en el contacto (una persona ya lo atiende). No usa el modelo y nunca lanza.
+            if (!channelBotOff && !contactHasHumanAgent(body) && isWebWidgetEvent(body)) {
+                const websiteInvite = await loadWebsiteWhatsAppInvite(supabase, organizationId, chatwootAccountId, incomingInboxId);
+                if (websiteInvite?.enabled) {
+                    const inviteAccess = await resolveChatwootAccessForOrg(supabase, organizationId, chatwootAccountId)
+                        .catch(() => null);
+                    await sendWebsiteWhatsAppInvite(supabase, {
+                        organizationId,
+                        chatwootAccountId,
+                        conversationId: optionalNumber(body.conversation?.id ?? body.conversation_id),
+                        inboxId: incomingInboxId,
+                        messageId: optionalNumber(body.id ?? body.message?.id),
+                        invite: websiteInvite,
+                        access: inviteAccess,
+                    });
+                }
+            }
+
             if (!channelBotOff && (deliveryMapping as { bot_delivery_mode?: string } | null)?.bot_delivery_mode === "durable") {
                 const { data: n8nMapping, error: n8nMappingError } = await supabase
                     .from("integration_project_ids")
@@ -940,43 +986,23 @@ serve(async (req) => {
                 });
             }
 
-            // --- Reparto del lead a su asesor ------------------------------
-            // Solo cuando el cambio de etiquetas TOCA la cola de seguimiento
-            // humano. Hacerlo en cada webhook serían dos SELECT y una RPC por
-            // mensaje entrante de cada negocio, y el resultado no cambiaría:
-            // la asignación solo depende de entrar o salir de esa cola.
-            //
-            // Este webhook es el único punto por el que pasan todos los cambios
-            // de etiqueta (campañas, dashboard, importación y el propio
-            // Chatwoot), así que un solo enganche cubre las cuatro vías.
-            const queueTouched = [...delta.added, ...delta.removed]
-                .some((label) => String(label).trim().toLowerCase() === HUMAN_QUEUE_LABEL);
-            if (queueTouched) {
+            // --- La asignación sigue a la etiqueta ---------------------------
+            // Una sola etiqueta (2026-12-08): entrar a la Cola (`seguimiento_humano`) o reservar
+            // (`cita_agendada`) cierra la asignación; ninguna etiqueta reparte. Este webhook es el
+            // único punto por el que pasan todos los cambios de etiqueta (asistente, campañas, la app y
+            // el propio Chatwoot), así que un solo enganche cubre todas las vías. Best-effort: alimenta
+            // el dashboard entero y un fallo aquí no debe perder el evento.
+            if (assignmentEffectForLabels(delta.added)) {
                 try {
-                    // El reflejo en Chatwoot es opcional: si no se puede
-                    // resolver el acceso, el reparto se guarda igual en
-                    // Postgres, que es la fuente de verdad de la cola.
-                    let chatwootAccess: (ChatwootAccess & { contactId: number }) | null = null;
-                    const contactId = Number(conversation?.meta?.sender?.id ?? conversation?.contact_id);
-                    if (Number.isFinite(contactId) && contactId > 0) {
-                        const access = await resolveChatwootAccessForOrg(supabase, organizationId, chatwootAccountId);
-                        if (access) chatwootAccess = { ...access, contactId };
-                    }
-
                     const assignment = await syncLeadAssignment({
                         supabase,
                         organizationId,
                         conversationId: String(conversationId),
-                        nextLabels: delta.next,
-                        contactAttributes: asObject(conversation?.meta?.sender?.custom_attributes),
-                        chatwoot: chatwootAccess,
+                        addedLabels: delta.added,
                     });
-                    if (assignment.warning) console.warn("Reparto de lead:", assignment.warning);
+                    if (assignment.warning) console.warn("Asignación del lead:", assignment.warning);
                 } catch (assignmentError) {
-                    // Nunca romper el webhook por esto: alimenta el dashboard
-                    // entero. Un lead sin asesor cae a la bandeja del admin y se
-                    // recupera; un webhook que revienta pierde el evento.
-                    console.error("Reparto de lead falló (no bloqueante):", assignmentError);
+                    console.error("Asignación del lead falló (no bloqueante):", assignmentError);
                 }
             }
 
@@ -989,6 +1015,36 @@ serve(async (req) => {
                     legacyConflict: "chatwoot_message_id",
                     v2Conflict: "organization_id,chatwoot_message_id",
                 });
+            }
+
+            // Un lead importado de Excel que ahora escribe de verdad (docs/operacion/BANDEJAS_Y_APROBACIONES.md §5): se
+            // une con su conversación real por teléfono y, si no, por correo, en vez de quedar dos veces. Va después de
+            // guardar la conversación (la sintética solo se retira si la real ya está en la base). No hace nada si el
+            // negocio no tiene importaciones sintéticas con ese teléfono o correo, y nunca rompe el webhook.
+            if (
+                conversationId > 0
+                && (isIncomingMessage || eventName === "conversation_created" || eventName === "conversation_updated" || eventName === "contact_updated")
+            ) {
+                const merge = await mergeImportedLeadOnRealConversation({
+                    supabase,
+                    organizationId,
+                    conversationId,
+                    getAccess: () => resolveChatwootAccessForOrg(supabase, organizationId, chatwootAccountId),
+                    identity: realLeadIdentity(
+                        conversation.meta?.sender || conversation.contact || standaloneContact,
+                        { celular: conversationUpsertRow.celular, correo: conversationUpsertRow.correo },
+                    ),
+                });
+                if (merge?.action === "merged") {
+                    console.log("Lead importado unido con su conversación real", {
+                        organizationId,
+                        conversationId,
+                        syntheticConversationId: merge.syntheticConversationId,
+                        by: merge.by,
+                        result: merge.result,
+                        retired: merge.retired,
+                    });
+                }
             }
         }
 
@@ -1010,6 +1066,51 @@ serve(async (req) => {
             };
         } catch (discoveryError) {
             console.warn("Dashboard discovery refresh failed after webhook:", discoveryError);
+        }
+
+        // `campana` se llena sola cuando el lead entra por un anuncio (2026-12-15): lee el `referral` del
+        // mensaje y, si el contacto no tiene campaña, escribe la que devuelve Graph (o el título del anuncio).
+        // Además guarda de qué anuncio y campaña vino (2026-12-26, `lead_ad_attributions`), aunque ya tenga
+        // `campana`: es lo que lee la columna «Campaña» y lo que se cruza con Meta Ads.
+        // Va al final y fuera del camino de la respuesta: nunca retrasa la sincronización ni la hace fallar.
+        const attributionConversationId = Number.isInteger(conversationId) && Number(conversationId) > 0
+            ? Number(conversationId)
+            : null;
+        if (isIncomingMessage) {
+            const campaignTask = applyCampaignFromAdReferral({
+                body,
+                getChatwootAccess: () => resolveChatwootAccessForOrg(supabase, organizationId, chatwootAccountId),
+                getMetaCredential: async () => {
+                    const credential = await readSharedMetaCredential(supabase, organizationId);
+                    return credential.accessToken
+                        ? { accessToken: credential.accessToken, graphVersion: credential.graphVersion }
+                        : null;
+                },
+                // `record_lead_ad_attribution` aún no está en database.types.ts: se regenera al subir la migración
+                // 20261226130000 a producción. Frontera explícita, con la respuesta validada a mano.
+                recordAttribution: attributionConversationId
+                    ? async (attribution) => {
+                        const { data, error } = await asUntypedRpcClient(supabase).rpc("record_lead_ad_attribution", {
+                            p_organization_id: organizationId,
+                            p_conversation_id: attributionConversationId,
+                            p_channel: null,
+                            p_ad_id: attribution.adId,
+                            p_campaign_id: attribution.campaignId,
+                            p_campaign_name: attribution.campaignName,
+                            p_name_source: attribution.nameSource,
+                        });
+                        if (error) throw new Error("record_lead_ad_attribution");
+                        return data === true;
+                    }
+                    : undefined,
+            }).then((result) => {
+                if (result.outcome === "written" || result.outcome === "failed" || result.attribution === "failed") {
+                    console.log("[campana-anuncio] resultado", result);
+                }
+            }).catch(() => undefined);
+            const edgeRuntime = (globalThis as { EdgeRuntime?: { waitUntil?: (task: Promise<unknown>) => void } }).EdgeRuntime;
+            if (typeof edgeRuntime?.waitUntil === "function") edgeRuntime.waitUntil(campaignTask);
+            else await campaignTask;
         }
 
         return new Response(JSON.stringify({

@@ -74,7 +74,7 @@ const settingsForm = readFileSync(path.join(root, "src/features/sales-assistant/
 // Desde 2026-10-26 las reglas de edición del onboarding viven en el modelo
 // (`applyLeadFieldPatch`, hoy en src/domain/bre/leadCaptureFields.ts) y la condición se elige por ruta en el editor de preguntas.
 const onboardingModel = readFileSync(path.join(root, "src/domain/bre/leadCaptureFields.ts"), "utf8");
-const onboardingStep = readFileSync(path.join(root, "src/features/onboarding-bre/ui/steps/LeadFieldsStep.tsx"), "utf8");
+const onboardingStep = readFileSync(path.join(root, "src/features/onboarding-bre/ui/steps/QualifyingStep.tsx"), "utf8");
 for (const source of [settingsForm, onboardingModel]) {
     assert.match(source, /captureTiming === ['"]conversation_start['"]/);
     assert.match(source, /conditionCaptureVariable\s*=|conditionCaptureVariable:/);

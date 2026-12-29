@@ -5,6 +5,11 @@
  * la usan el claim del worker y esta pantalla. Aquí solo se interpreta lo que
  * devuelve (requisitos, textos) y se estima en cuántos días termina una campaña.
  * Sin copia Deno: el servidor no necesita nada de este archivo.
+ *
+ * El buzón lo comparten el asistente (confirmaciones de reservas) y las campañas.
+ * `remainingToday` es lo que le queda a las CAMPAÑAS: el cupo del día menos lo que
+ * ellas enviaron menos lo apartado para el asistente. `splitEmailQuota` es el espejo
+ * de `public.email_campaign_quota_split` (paridad en tests/features/emailQuotaAssistantReserve.test.mjs).
  */
 
 export type MailboxTier = "gmail_consumer" | "google_workspace" | "microsoft_365";
@@ -24,8 +29,20 @@ export interface EmailCampaignReadiness {
     warmupCap: number | null;
     warmupSchedule: number[];
     dailyCap: number;
+    /** Correos de campañas (y pruebas) enviados o reclamados en las últimas 24 h. */
     sentLast24h: number;
+    /** Lo que le queda hoy a las campañas, ya descontado lo apartado para el asistente. */
     remainingToday: number;
+    /** Reservas que guardó el asistente en las últimas 24 h. */
+    assistantBookings24h: number;
+    /** Correos que manda cada reserva (confirmación al cliente + aviso al negocio). */
+    assistantEmailsPerBooking: number;
+    /** Estimación de correos del asistente en 24 h: no hay registro de cada envío. */
+    assistantUsed: number;
+    /** Cupo que las campañas no pueden tocar. */
+    assistantReserve: number;
+    /** Lo apartado hoy para el asistente: la reserva, o lo que consumió si la pasó. */
+    assistantHeld: number;
     perMinute: number;
     perRun: number;
     testEmailsToday: number;
@@ -86,6 +103,11 @@ export const parseEmailCampaignReadiness = (raw: unknown): EmailCampaignReadines
         dailyCap: num(source.dailyCap),
         sentLast24h: num(source.sentLast24h),
         remainingToday: num(source.remainingToday),
+        assistantBookings24h: num(source.assistantBookings24h),
+        assistantEmailsPerBooking: num(source.assistantEmailsPerBooking, 2),
+        assistantUsed: num(source.assistantUsed),
+        assistantReserve: num(source.assistantReserve),
+        assistantHeld: num(source.assistantHeld),
         perMinute: num(source.perMinute),
         perRun: num(source.perRun),
         testEmailsToday: num(source.testEmailsToday),
@@ -96,6 +118,46 @@ export const parseEmailCampaignReadiness = (raw: unknown): EmailCampaignReadines
         lastErrorAt: nullableText(source.lastErrorAt),
         firstCampaignSendAt: nullableText(source.firstCampaignSendAt),
     };
+};
+
+export interface EmailQuotaSplitInput {
+    dailyCap: number;
+    /** Correos de campañas y pruebas en 24 h. */
+    campaignUsed: number;
+    /** Reservas del asistente en 24 h. */
+    bookings: number;
+    emailsPerBooking: number;
+    /** `billing_settings.campaign_limits.email.assistantReserve`; sin datos, 20 % con mínimo 10. */
+    reserve?: { percent?: unknown; min?: unknown } | null;
+}
+
+export interface EmailQuotaSplit {
+    assistantUsed: number;
+    assistantReserve: number;
+    assistantHeld: number;
+    campaignsRemaining: number;
+}
+
+const positiveInt = (value: unknown, fallback: number) =>
+    /^[0-9]{1,9}$/.test(String(value ?? "")) ? Number(value) : fallback;
+
+/**
+ * Reparto del cupo diario entre el asistente y las campañas. Espejo exacto de
+ * `public.email_campaign_quota_split`:
+ *   reserva  = min(cupo, max(mínimo, ceil(cupo × porcentaje / 100)))
+ *   apartado = min(cupo, max(reserva, consumo del asistente))
+ *   campañas = max(0, cupo − lo que enviaron − apartado)
+ * El asistente nunca se frena: lo que gaste por encima de su reserva le resta a las campañas.
+ */
+export const splitEmailQuota = (input: EmailQuotaSplitInput): EmailQuotaSplit => {
+    const cap = Math.max(0, Math.trunc(input.dailyCap) || 0);
+    const campaignUsed = Math.max(0, Math.trunc(input.campaignUsed) || 0);
+    const assistantUsed = Math.max(0, Math.trunc(input.bookings) || 0) * Math.max(0, Math.trunc(input.emailsPerBooking) || 0);
+    const percent = Math.min(100, positiveInt(input.reserve?.percent, 20));
+    const minimum = positiveInt(input.reserve?.min, 10);
+    const reserve = Math.min(cap, Math.max(minimum, Math.ceil((cap * percent) / 100)));
+    const held = Math.min(cap, Math.max(reserve, assistantUsed));
+    return { assistantUsed, assistantReserve: reserve, assistantHeld: held, campaignsRemaining: Math.max(0, cap - campaignUsed - held) };
 };
 
 export type EmailRequirementKey = "plan" | "connected" | "mailbox" | "healthy";

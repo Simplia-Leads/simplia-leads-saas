@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
-import { Bot, Clock, Loader2, Lock, Send, Tag } from "lucide-react";
+import { Bot, Clock, FileText, Loader2, Lock, Send, Tag } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -28,6 +28,8 @@ interface ConversationComposerProps {
     onToggleAgentHandoff: (enabled: boolean) => Promise<void>;
     /** Omitido donde no existe flujo de cambio de estado (p. ej. Calidad). */
     onChangeLabel?: () => void;
+    /** Con la ventana de 24 h cerrada, abre «Enviar plantilla» (2026-12-26). Omitido, solo se explica que hay que esperar. */
+    onOpenTemplateSend?: () => void;
 }
 
 // Recalcula el contador de la ventana de WhatsApp cada minuto: sin esto, un
@@ -47,6 +49,7 @@ export const ConversationComposer = ({
     onSend,
     onToggleAgentHandoff,
     onChangeLabel,
+    onOpenTemplateSend,
 }: ConversationComposerProps) => {
     const [draft, setDraft] = useState("");
     const [nowTick, setNowTick] = useState(() => Date.now());
@@ -184,8 +187,16 @@ export const ConversationComposer = ({
                     <p className="text-xs font-semibold">Pasaron más de 24 horas desde el último mensaje del cliente</p>
                     <p className="mt-0.5 text-[11px]">
                         WhatsApp solo permite escribir texto libre dentro de las 24 horas siguientes al último mensaje
-                        del cliente. Espera a que vuelva a escribir para retomar la conversación.
+                        del cliente.{" "}
+                        {onOpenTemplateSend
+                            ? "Para retomar la conversación ahora, envíale una plantilla aprobada por Meta (tiene costo); si te responde, la ventana se abre otra vez."
+                            : "Espera a que vuelva a escribir para retomar la conversación."}
                     </p>
+                    {onOpenTemplateSend && (
+                        <Button type="button" size="sm" variant="outline" className="mt-2 h-8 gap-1.5 border-amber-300 bg-white text-xs" onClick={onOpenTemplateSend}>
+                            <FileText className="h-3.5 w-3.5" /> Enviar plantilla
+                        </Button>
+                    )}
                 </div>
             ) : (
                 <div className="flex items-end gap-2">

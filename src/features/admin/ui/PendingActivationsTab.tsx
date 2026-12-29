@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { onboardingProjectPath } from "@/app/routes";
+import { onboardingProjectPath } from "@/shared/navigation/routes";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, CheckCircle2, ExternalLink, Loader2, RefreshCw, RotateCcw, Search, X } from "lucide-react";
 import { toast } from "sonner";
@@ -30,7 +30,7 @@ import {
     listPendingActivations,
 } from "@/infrastructure/supabase/AdminPortalClient";
 import { supportClient } from "@/infrastructure/supabase/SupportClient";
-import type { OrgFilter, PendingActivationRow } from "@/features/admin/model/types";
+import type { OrgFilter, PendingActivationRow } from "@/domain/admin/types";
 import { REVIEW_STATUS_LABELS, reviewStatusBadgeClassName } from "@/features/admin/model/statusLabels";
 import { resolveChatwootActivationInput, SELF_HOSTED_URL_EXAMPLE } from "@/features/admin/model/chatwootConnectionInput";
 

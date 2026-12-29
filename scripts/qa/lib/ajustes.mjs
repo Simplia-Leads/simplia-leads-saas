@@ -12,10 +12,14 @@
  * Réplica de `src/features/sales-assistant/infrastructure/BotSettingsClient.ts`,
  * que no se puede importar desde aquí (es TSX del bundle del navegador).
  */
-import { SUPABASE_URL } from "../bot-conversation.mjs";
+import { environment, supabaseUrl } from "../bot-conversation.mjs";
 
-const ANON = process.env.SUPABASE_ANON_KEY
-    || "sb_publishable_Y94IlbTv2_MHHE0R2NxHJw_o6o3xHmR";
+/**
+ * La llave pública del entorno (`VITE_SUPABASE_ANON_KEY` de `.env.production` o `.env.staging`): la que
+ * usa el navegador. Va solo en `apikey`, nunca como `Authorization`, así que una `sb_publishable_…` sirve
+ * igual que la `anon` antigua.
+ */
+const anonKey = () => environment().publicKey();
 
 /**
  * `company_admin` de cada negocio de prueba (verificado en `user_profiles`).
@@ -44,10 +48,9 @@ export const ADMINS = {
  * anotadas ya no eran las vigentes, y adivinarlas no es una opción.)
  */
 export const iniciarSesion = async (email) => {
-    const SR = process.env.SUPABASE_SERVICE_ROLE;
-    if (!SR) throw new Error("Falta SUPABASE_SERVICE_ROLE (ponla en .env.qa).");
+    const SR = environment().serviceRoleKey();
 
-    const enlace = await fetch(`${SUPABASE_URL}/auth/v1/admin/generate_link`, {
+    const enlace = await fetch(`${supabaseUrl()}/auth/v1/admin/generate_link`, {
         method: "POST",
         headers: { apikey: SR, Authorization: `Bearer ${SR}`, "Content-Type": "application/json" },
         body: JSON.stringify({ type: "magiclink", email }),
@@ -57,8 +60,8 @@ export const iniciarSesion = async (email) => {
 
     // El canje responde 303 con el token en el fragmento de la URL de destino.
     const verify = await fetch(
-        `${SUPABASE_URL}/auth/v1/verify?token=${cuerpo.hashed_token}&type=magiclink&redirect_to=http://localhost`,
-        { redirect: "manual", headers: { apikey: ANON } },
+        `${supabaseUrl()}/auth/v1/verify?token=${cuerpo.hashed_token}&type=magiclink&redirect_to=http://localhost`,
+        { redirect: "manual", headers: { apikey: anonKey() } },
     );
     const token = (String(verify.headers.get("location") || "").match(/access_token=([^&]+)/) || [])[1];
     if (!token) throw new Error(`no se pudo canjear el enlace de ${email} (HTTP ${verify.status})`);
@@ -67,9 +70,9 @@ export const iniciarSesion = async (email) => {
 
 /** Llama a `onboarding-bre-api` con el JWT del negocio. */
 export const llamar = async (token, cuerpo) => {
-    const r = await fetch(`${SUPABASE_URL}/functions/v1/onboarding-bre-api`, {
+    const r = await fetch(`${supabaseUrl()}/functions/v1/onboarding-bre-api`, {
         method: "POST",
-        headers: { apikey: ANON, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        headers: { apikey: anonKey(), Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
         body: JSON.stringify(cuerpo),
     });
     const texto = await r.text();

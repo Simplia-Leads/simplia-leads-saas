@@ -20,7 +20,7 @@ import { adminDecideOrgApprovalRequest } from "@/infrastructure/supabase/AdminPo
 import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
 import { partnersClient } from "@/features/partners/infrastructure/PartnersClient";
 import { PARTNER_REWARD_STATUS_LABELS } from "@/features/admin/model/statusLabels";
-import { StepUpDialog } from "@/shared/ui/security/StepUpDialog";
+import { StepUpDialog } from "@/features/admin/ui/security/StepUpDialog";
 import { ApprovalRequestDetailDialog } from "./ApprovalRequestDetailDialog";
 
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });

@@ -1,4 +1,10 @@
 import { supabase } from '@/lib/supabase';
+import {
+    normalizeAttendReminderOrigins,
+    normalizeAttendReminderSettings,
+    validateAttendReminderSettings,
+    type AttendReminderSettings,
+} from '@/domain/assignment/attendReminder';
 
 /**
  * Client for the customer-facing settings module (/ajustes).
@@ -109,6 +115,66 @@ export async function saveNotificationSettings(
                 // Fallback legacy para el coalesce de "Resolve Business" en n8n.
                 bot_events_email: err || doubts || cancellation,
             },
+            { onConflict: 'organization_id' },
+        );
+    if (error) throw new Error(error.message);
+}
+
+/**
+ * Advisor reminder for leads unanswered in «Leads por atender» (migration 20261225100000). It lives in the same row
+ * as the emails but is saved separately: the upsert above does not touch its columns and this one does not touch the
+ * emails. The database sets the enabled-at date, and a trigger records the change in Actividad.
+ */
+export async function fetchAttendReminderSettings(organizationId: string): Promise<AttendReminderSettings> {
+    const { data, error } = await supabase
+        .from('organization_notification_settings')
+        .select('attend_reminder_enabled, attend_reminder_hours, attend_reminder_origins')
+        .eq('organization_id', organizationId)
+        .maybeSingle();
+    if (error) throw new Error(error.message);
+    return normalizeAttendReminderSettings(data);
+}
+
+export async function saveAttendReminderSettings(
+    organizationId: string,
+    settings: AttendReminderSettings,
+): Promise<void> {
+    const problem = validateAttendReminderSettings(settings);
+    if (problem) throw new Error(problem);
+    const { error } = await supabase
+        .from('organization_notification_settings')
+        .upsert(
+            {
+                organization_id: organizationId,
+                attend_reminder_enabled: settings.enabled,
+                attend_reminder_hours: settings.hours,
+                attend_reminder_origins: normalizeAttendReminderOrigins(settings.origins),
+            },
+            { onConflict: 'organization_id' },
+        );
+    if (error) throw new Error(error.message);
+}
+
+/**
+ * «Avisarle por correo» (2026-12-26): si la casilla viene marcada al enviar un lead a un asesor. Sin fila = marcada.
+ * Quien envía la puede cambiar cada vez; el servidor solo manda el correo si llega marcada. Un disparador deja el
+ * cambio en Actividad.
+ */
+export async function fetchAdvisorAssignmentNotice(organizationId: string): Promise<boolean> {
+    const { data, error } = await supabase
+        .from('organization_notification_settings')
+        .select('notify_advisor_on_assignment')
+        .eq('organization_id', organizationId)
+        .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as { notify_advisor_on_assignment?: unknown } | null)?.notify_advisor_on_assignment !== false;
+}
+
+export async function saveAdvisorAssignmentNotice(organizationId: string, checkedByDefault: boolean): Promise<void> {
+    const { error } = await supabase
+        .from('organization_notification_settings')
+        .upsert(
+            { organization_id: organizationId, notify_advisor_on_assignment: checkedByDefault },
             { onConflict: 'organization_id' },
         );
     if (error) throw new Error(error.message);

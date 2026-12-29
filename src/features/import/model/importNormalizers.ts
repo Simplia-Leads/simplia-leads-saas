@@ -16,6 +16,21 @@ export const normalizeCell = (value: unknown) => {
     return String(value).trim();
 };
 
+/**
+ * Una celda de fecha puede llegar como texto ("2026-11-20") o, si Excel la formateó como fecha, como un objeto Date
+ * (en zona local). `normalizeCell(Date)` usa toISOString(), que trae hora y "Z": las cargas masivas esperan solo
+ * AAAA-MM-DD, así que la fecha se extrae aparte, antes de normalizar.
+ */
+export const normalizeDateOnlyCell = (value: unknown) => {
+    if (value instanceof Date) {
+        const year = value.getFullYear();
+        const month = String(value.getMonth() + 1).padStart(2, "0");
+        const day = String(value.getDate()).padStart(2, "0");
+        return `${year}-${month}-${day}`;
+    }
+    return normalizeCell(value);
+};
+
 export const isBlankCell = (value: unknown) => normalizeCell(value) === "";
 
 export const normalizePhoneValue = (value: unknown) => {

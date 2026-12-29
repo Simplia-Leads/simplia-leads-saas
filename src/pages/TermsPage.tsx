@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { FileText, Loader2, ShieldCheck } from "lucide-react";
 import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
-import { parseTermsBlocks, parseTermsInline } from "@/features/payments-onboarding/model/termsBlocks";
+import { parseTermsBlocks, parseTermsInline } from "@/domain/legal/termsBlocks";
 import { PublicAccessHeader, publicCardClass } from "@/shared/ui/public-access/PublicAccessShell";
 
 // Página pública de Términos y Condiciones. Reusa el mismo contenido vigente (terms_documents)

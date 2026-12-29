@@ -47,8 +47,19 @@ import {
     productionLeftovers,
     SUPPORT_KEY,
     toEnvironment,
-    writablePayload,
 } from "./n8n/environment-variant.mjs";
+import {
+    behavior,
+    desiredFrom as sharedDesiredFrom,
+    hasChanges,
+    makeN8nClient as makeClient,
+    matchingVersion as sharedMatchingVersion,
+    planChanges,
+    saveBackup,
+    stableNodeId as sharedStableNodeId,
+    verifyWritten,
+    versionedHistory as sharedVersionedHistory,
+} from "./n8n/generated-workflow.mjs";
 
 /** Id en producción (el de n8n/workflows/soporte-tecnico.json). En pruebas sale de n8n/environments/pruebas.json. */
 export const WORKFLOW_ID = "lwvhKbhFCKEPXJth";
@@ -527,100 +538,28 @@ export const buildWorkflow = () => ({
 // --- despliegue -------------------------------------------------------------
 //
 // Mismo criterio que scripts/n8n_guarded_deploy.mjs (que solo cubre citas y reuniones): no se escribe
-// sobre algo que no se conoce. Lo vivo tiene que ser igual a n8n/workflows/soporte-tecnico.json; si no,
-// alguien lo cambió a mano o el repo está viejo, y se detiene sin tocar nada. Las sticky notes vivas se
-// conservan tal cual (nunca se editan), hay respaldo antes de escribir y --restore para volver.
+// sobre algo que no se conoce. Lo vivo tiene que ser igual a n8n/workflows/soporte-tecnico.json, o a una
+// versión anterior de ese archivo en la historia de git: una copia vieja que nadie tocó a mano (la de
+// pruebas se quedó en la del 2026-10-26 hasta el 2026-12-27). Cualquier otra diferencia es un cambio a mano
+// o un repo viejo, y se detiene sin tocar nada. Las sticky notes vivas se conservan tal cual (nunca se
+// editan), hay respaldo antes de escribir y --restore para volver.
 
 export const VERSIONED_FILE = "n8n/workflows/soporte-tecnico.json";
-const STICKY_TYPE = "n8n-nodes-base.stickyNote";
 
-// Solo el comportamiento: posiciones, ids, orden de claves y metadatos de n8n no cuentan.
-const BEHAVIOR_FIELDS = [
-    "type", "typeVersion", "parameters", "credentials", "onError", "alwaysOutputData",
-    "retryOnFail", "maxTries", "waitBetweenTries", "executeOnce", "disabled",
-];
-const sorted = (value) => Array.isArray(value) ? value.map(sorted)
-    : value && typeof value === "object"
-        ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])]))
-        : value;
-const pickBehavior = (node) => Object.fromEntries(
-    BEHAVIOR_FIELDS.filter((field) => node[field] !== undefined).map((field) => [field, node[field]]),
-);
-const byName = (a, b) => a.name.localeCompare(b.name);
+// Lo común con el generador de campañas vive en scripts/n8n/generated-workflow.mjs; aquí, con este archivo.
+export { behavior, planChanges, stickies } from "./n8n/generated-workflow.mjs";
+export const stableNodeId = (name) => sharedStableNodeId(VERSIONED_FILE, name);
+export const versionedHistory = (git) => sharedVersionedHistory(VERSIONED_FILE, git);
+export const matchingVersion = sharedMatchingVersion;
 
-export const behavior = (workflow) => JSON.stringify(sorted({
-    nodes: workflow.nodes
-        .filter((node) => node.type !== STICKY_TYPE)
-        .map((node) => ({ name: node.name, ...pickBehavior(node) }))
-        .sort(byName),
-    connections: workflow.connections,
-}));
-export const stickies = (workflow) => JSON.stringify(sorted(
-    workflow.nodes.filter((node) => node.type === STICKY_TYPE).sort(byName),
-));
+/**
+ * Lo que el generador deja vivo, armado sobre `live`. La identidad de cada nodo sale de `reference` (lo versionado),
+ * después de `live` y, si el nodo es nuevo, de su nombre: así pruebas queda igual a lo versionado, nodo por nodo.
+ */
+export const desiredFrom = (live, newId = stableNodeId, reference = null) =>
+    sharedDesiredFrom({ live, built: buildWorkflow(), reference, newId });
 
-/** Lo que queda en n8n: los nodos del generador con el id que ya tenían, y las sticky notes vivas tal cual. */
-export const desiredFrom = (live, newId = () => crypto.randomUUID()) => {
-    const built = buildWorkflow();
-    const liveByName = new Map(live.nodes.map((node) => [node.name, node]));
-    return {
-        ...live,
-        nodes: [
-            ...live.nodes.filter((node) => node.type === STICKY_TYPE),
-            ...built.nodes
-                .filter((node) => node.type !== STICKY_TYPE)
-                .map((node) => ({ ...node, id: liveByName.get(node.name)?.id ?? newId() })),
-        ],
-        connections: built.connections,
-    };
-};
-
-export const planChanges = (live, desired) => {
-    const liveNodes = new Map(live.nodes.map((node) => [node.name, node]));
-    const desiredNodes = new Map(desired.nodes.map((node) => [node.name, node]));
-    const differs = (name) =>
-        JSON.stringify(sorted(pickBehavior(liveNodes.get(name)))) !== JSON.stringify(sorted(pickBehavior(desiredNodes.get(name))));
-    return {
-        added: [...desiredNodes.keys()].filter((name) => !liveNodes.has(name)),
-        removed: [...liveNodes.keys()].filter((name) => !desiredNodes.has(name)),
-        changed: [...desiredNodes.keys()].filter((name) => liveNodes.has(name) && differs(name)),
-        connectionsChanged: JSON.stringify(sorted(live.connections)) !== JSON.stringify(sorted(desired.connections)),
-    };
-};
-
-const makeClient = (environment, workflowId) => {
-    const token = environment.n8nApiKey();
-    const api = async (path, init = {}) => {
-        const response = await fetch(`${environment.n8nBaseUrl}/api/v1${path}`, {
-            ...init,
-            headers: { "X-N8N-API-KEY": token, "Content-Type": "application/json", ...(init.headers || {}) },
-        });
-        const text = await response.text();
-        if (!response.ok) throw new Error(`${init.method || "GET"} ${path} -> ${response.status}: ${text.slice(0, 500)}`);
-        return text ? JSON.parse(text) : null;
-    };
-    // Un PUT que omite binaryMode/availableInMCP los conserva; incluirlos da 400 (writablePayload los quita).
-    const put = async (workflow) => {
-        await api(`/workflows/${workflowId}`, { method: "PUT", body: JSON.stringify(writablePayload(workflow)) });
-        return api(`/workflows/${workflowId}`);
-    };
-    return { api, put };
-};
-
-const backup = async (workflow, label, environment) => {
-    const { mkdir, writeFile } = await import("node:fs/promises");
-    await mkdir("scripts/.n8n_backups", { recursive: true });
-    const prefix = environment.isProduction ? "" : `${environment.name}_`;
-    const file = `scripts/.n8n_backups/technical_support_${prefix}pre_${label}_${Date.now()}.json`;
-    await writeFile(file, JSON.stringify(workflow, null, 2));
-    return file;
-};
-
-const verifyWritten = (after, expected, before) => {
-    if (behavior(after) !== behavior(expected)) throw new Error("Lo escrito no quedó igual a lo esperado. Revisa y usa --restore.");
-    if (stickies(after) !== stickies(before)) throw new Error("Cambió una sticky note. Usa --restore.");
-    if (after.active !== before.active) throw new Error("Cambió el estado active. Usa --restore.");
-};
+const backup = (workflow, label, environment) => saveBackup({ workflow, prefix: "technical_support", label, environment });
 
 const main = async () => {
     const apply = process.argv.includes("--apply");
@@ -632,9 +571,14 @@ const main = async () => {
     const afterHint = environment.isProduction
         ? `Corre node scripts/n8n_export_workflows.mjs y commitea ${VERSIONED_FILE}.`
         : `Comprueba con node scripts/n8n_export_workflows.mjs --env=${environment.name} --check.`;
+    // Lo versionado, con la forma de producción: de ahí sale la identidad de cada nodo (desiredFrom).
+    const versionedRaw = JSON.parse(await readFile(VERSIONED_FILE, "utf8"));
     // Lo que el generador deja en el entorno: se arma con la forma de producción y se pasa al entorno.
-    const desiredIn = (live) =>
-        toEnvironment(desiredFrom(fromEnvironment(live, variant, SUPPORT_KEY)), variant, SUPPORT_KEY);
+    const desiredIn = (live) => toEnvironment(
+        desiredFrom(fromEnvironment(live, variant, SUPPORT_KEY), stableNodeId, structuredClone(versionedRaw)),
+        variant,
+        SUPPORT_KEY,
+    );
 
     if (restoreFile) {
         const { api, put } = makeClient(environment, workflowId);
@@ -650,7 +594,7 @@ const main = async () => {
     }
 
     // Lo versionado, armado para el entorno (en producción, tal cual).
-    const versioned = toEnvironment(JSON.parse(await readFile(VERSIONED_FILE, "utf8")), variant, SUPPORT_KEY);
+    const versioned = toEnvironment(structuredClone(versionedRaw), variant, SUPPORT_KEY);
     if (!environment.hasN8nApiKey()) {
         if (apply) environment.n8nApiKey(); // lanza diciendo qué llave falta
         console.log(`[plan, sin llave] contra ${VERSIONED_FILE} (${environment.label}):`);
@@ -661,9 +605,17 @@ const main = async () => {
     const { api, put } = makeClient(environment, workflowId);
     const live = await api(`/workflows/${workflowId}`);
     if (behavior(live) !== behavior(versioned)) {
-        throw new Error(
-            `Lo vivo de ${environment.label} no coincide con ${VERSIONED_FILE}: alguien lo cambió a mano o el repo está viejo. `
-            + `Compara con node scripts/n8n_export_workflows.mjs --env=${environment.name} --check y vuelve a intentar.`,
+        const previous = matchingVersion(live, versionedHistory(), (workflow) => toEnvironment(workflow, variant, SUPPORT_KEY));
+        if (!previous) {
+            throw new Error(
+                `Lo vivo de ${environment.label} no coincide con ${VERSIONED_FILE} ni con ninguna versión anterior suya: `
+                + "alguien lo cambió a mano o el repo está viejo. "
+                + `Compara con node scripts/n8n_export_workflows.mjs --env=${environment.name} --check y vuelve a intentar.`,
+            );
+        }
+        console.log(
+            `Lo vivo de ${environment.label} es la versión de ${VERSIONED_FILE} del ${previous.date} `
+            + `(${previous.commit.slice(0, 8)}), sin cambios a mano: se actualiza a la de hoy.`,
         );
     }
     const desired = desiredIn(live);
@@ -672,7 +624,7 @@ const main = async () => {
     const plan = planChanges(live, desired);
     console.log(JSON.stringify(plan, null, 2));
     if (plan.removed.length) throw new Error(`El generador quitaría nodos: ${plan.removed.join(", ")}.`);
-    if (!plan.added.length && !plan.changed.length && !plan.connectionsChanged) {
+    if (!hasChanges(plan)) {
         console.log("Ya está al día: nada que aplicar.");
         return;
     }
@@ -688,6 +640,7 @@ const main = async () => {
 if (process.argv[1]?.endsWith("n8n_technical_support_workflow.mjs")) {
     main().catch((error) => {
         console.error(error.message);
-        process.exit(1);
+        // Sin process.exit(): en Windows, Node 24 puede abortar al salir con conexiones de fetch cerrándose.
+        process.exitCode = 1;
     });
 }
