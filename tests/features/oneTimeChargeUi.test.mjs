@@ -150,6 +150,22 @@ test("una tarjeta cobrada de una cuota anulada se devuelve, nunca queda reintent
     assert.ok(review.cardPaymentReviewNotes(voidedCard).warnings.some((warning) => /Cobro anulado[\s\S]*devuelve el dinero/.test(warning)));
 });
 
+test("el retorno de un pago por redirección se confirma aunque ya esté encendida la Cajita (Codex, PR #167)", () => {
+    const section = readFileSync(new URL("../../src/features/billing/ui/BillingPeriodsSection.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+    const start = section.indexOf("const redirectReturnHandled = useRef(false);");
+    assert.ok(start > 0, "el retorno se maneja con una referencia de una sola vez");
+    const effect = section.slice(start, section.indexOf("}, []);", start) + "}, []);".length);
+    assert.ok(effect.includes("payphone_return"), "es el efecto del retorno");
+    assert.doesNotMatch(effect, /redirectCardEnabled/, "no depende de si se ofrecen pagos nuevos por redirección");
+    assert.match(effect, /if \(redirectReturnHandled\.current\) return;[\s\S]*redirectReturnHandled\.current = true;\s*confirmPayphoneMutation\.mutate\(/);
+    // El botón para pagar de nuevo por redirección sí queda detrás del interruptor.
+    assert.match(section, /\{redirectCardEnabled && !period\.payment && \(/);
+    // Los dos retornos no se confunden: solo la redirección vuelve con `payphone_return=1`.
+    const server = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8");
+    assert.match(server, /\/ajustes\/facturacion\?payphone_return=1&billingPeriodId=/);
+    assert.match(server, /responseUrl: appBaseUrl \? `\$\{appBaseUrl\}\/ajustes\/facturacion` : "",/);
+});
+
 test("dos retornos de la misma tarjeta a la vez: ninguno pisa una aprobación (Codex, PR #167)", () => {
     const server = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
     const section = (name) => {

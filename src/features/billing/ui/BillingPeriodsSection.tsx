@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { CheckCircle2, CreditCard, FileText, Loader2, Mail } from 'lucide-react';
@@ -81,18 +81,22 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
     // El botón de redirección de PayPhone queda solo donde la Cajita con sesión no está encendida.
     const redirectCardEnabled = paymentMethods.payphoneSingle && !paymentMethods.payphoneBox;
 
+    // Su retorno, en cambio, se confirma siempre: un pago iniciado antes de encender la Cajita vuelve con
+    // `payphone_return=1` y no tiene otro camino (Codex, PR #167). La Cajita de miembros vuelve sin ese parámetro y la
+    // confirma FacturacionPage. Una sola vez por carga, aunque el efecto corra dos veces.
+    const redirectReturnHandled = useRef(false);
     useEffect(() => {
-        if (!redirectCardEnabled || confirmPayphoneMutation.isPending) return;
+        if (redirectReturnHandled.current) return;
         const params = new URLSearchParams(window.location.search);
         if (params.get('payphone_return') !== '1') return;
         const id = params.get('id') ?? params.get('transactionId') ?? '';
         const clientTransactionId = params.get('clientTransactionId') ?? params.get('clientTxId') ?? '';
-        if (id && clientTransactionId) {
-            confirmPayphoneMutation.mutate({ id, clientTransactionId });
-        }
+        if (!id || !clientTransactionId) return;
+        redirectReturnHandled.current = true;
+        confirmPayphoneMutation.mutate({ id, clientTransactionId });
         // La mutación solo debe dispararse una vez con los parámetros de retorno.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [redirectCardEnabled]);
+    }, []);
 
     return (
         <section className="space-y-4">
