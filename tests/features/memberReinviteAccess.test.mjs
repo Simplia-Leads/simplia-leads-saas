@@ -20,6 +20,8 @@ const readMigration = (name) =>
     readFileSync(fileURLToPath(new URL(`../../supabase/migrations/${name}`, import.meta.url)), "utf8").replace(/\r\n/g, "\n");
 
 const NEW_MIGRATION = readMigration("20261228130000_acceso_de_miembros_reinvitados.sql");
+// Codex, PR #169: quitar el acceso revoca las invitaciones pendientes de esa persona.
+const REVOKE_MIGRATION = readMigration("20261228145000_quitar_acceso_revoca_invitaciones.sql");
 
 // La versión de `get_my_access_state()` que corría en producción el día del incidente.
 const OLD_FUNCTION = (() => {
@@ -358,4 +360,96 @@ test("solo get_my_access_state se puede llamar desde la app; la aceptación es i
     assert.equal(await privilege("authenticated", "public.accept_member_invitation(uuid, uuid, uuid)"), false);
     assert.equal(await privilege("anon", "public.accept_member_invitation(uuid, uuid, uuid)"), false);
     assert.equal(await privilege("service_role", "public.accept_member_invitation(uuid, uuid, uuid)"), true);
+});
+
+/** La persona está activa y le queda una invitación pendiente de antes (una duplicada histórica, que Equipo no muestra). */
+async function activeWithLegacyInvitation() {
+    const db = await incidentDatabase();
+    await db.query("update organization_members set status = 'active' where organization_id = $1 and user_id = $2", [ORG, GABRIELA]);
+    return db;
+}
+
+/** Como `remove_member` de Equipo: desactiva la membresía con la llave de servicio. */
+const removeAccess = async (db) => {
+    await asService(db);
+    await db.query("update organization_members set status = 'disabled' where organization_id = $1 and user_id = $2", [ORG, GABRIELA]);
+};
+
+test("reproduce (Codex, PR #169): sin el disparador, a quien le quitaron el acceso lo recupera solo al entrar", async () => {
+    const db = await activeWithLegacyInvitation();
+    await db.exec(NEW_MIGRATION);
+    await removeAccess(db);
+    await signIn(db, GABRIELA);
+    assert.equal((await accessState(db)).accessAllowed, true);
+    assert.equal((await membership(db)).status, "active");
+});
+
+test("quitar el acceso revoca sus invitaciones pendientes: al volver a entrar sigue sin acceso", async () => {
+    const db = await activeWithLegacyInvitation();
+    await db.exec(NEW_MIGRATION);
+    await db.exec(REVOKE_MIGRATION);
+    await removeAccess(db);
+
+    const rows = await invitations(db);
+    assert.equal(rows.filter((row) => row.status === "pending").length, 0);
+    assert.equal(rows.find((row) => row.status === "revoked").metadata.revoked_reason, "member_disabled");
+
+    await signIn(db, GABRIELA);
+    const state = await accessState(db);
+    assert.equal(state.status, "no_access");
+    assert.equal(state.reason, "member_disabled");
+    assert.equal((await membership(db)).status, "disabled");
+    assert.equal(await accepted(db), 0);
+});
+
+test("si ya había una invitación revocada con ese correo, la pendiente se borra y la revocada guarda la referencia", async () => {
+    // La tabla admite una fila por (negocio, correo, estado): revocar la pendiente chocaría con la que ya estaba revocada.
+    const db = await activeWithLegacyInvitation();
+    await db.query(
+        "insert into organization_invitations (organization_id, email, role, status, invited_by) values ($1, $2, 'operator', 'revoked', $3)",
+        [ORG, EMAIL, OWNER],
+    );
+    await db.exec(NEW_MIGRATION);
+    await db.exec(REVOKE_MIGRATION);
+    const pendingId = (await db.query("select id from organization_invitations where status = 'pending'")).rows[0].id;
+    await removeAccess(db);
+
+    const rows = await invitations(db);
+    assert.deepEqual(rows.map((row) => row.status).sort(), ["accepted", "revoked"]);
+    assert.equal(rows.find((row) => row.status === "revoked").metadata.revoked_on_member_disable_invitation_id, pendingId);
+});
+
+test("volver a invitar después de quitar el acceso sigue funcionando, y las invitaciones de otro negocio no se tocan", async () => {
+    const db = await activeWithLegacyInvitation();
+    await db.query(
+        "insert into organization_invitations (organization_id, email, role, status, invited_by, group_id) values ($1, $2, 'operator', 'pending', $3, $4)",
+        [OTHER_ORG, EMAIL, OWNER, GROUP_OTHER_ORG],
+    );
+    await db.exec(NEW_MIGRATION);
+    await db.exec(REVOKE_MIGRATION);
+    await removeAccess(db);
+    const otherOrg = (await db.query("select status from organization_invitations where organization_id = $1", [OTHER_ORG])).rows;
+    assert.deepEqual(otherOrg, [{ status: "pending" }]);
+
+    // Un administrador la vuelve a invitar (una invitación posterior a quitarle el acceso) y al entrar recupera el acceso.
+    await db.query(
+        `insert into organization_invitations (organization_id, email, role, status, invited_by, metadata, group_id)
+         values ($1, $2, 'operator', 'pending', $3, '{"display_name":"Gabriela Sevilla"}', $4)`,
+        [ORG, EMAIL, OWNER, GROUP_NEW],
+    );
+    await signIn(db, GABRIELA);
+    const state = await accessState(db);
+    assert.equal(state.accessAllowed, true);
+    assert.equal(state.invitationAccepted, true);
+    assert.equal((await membership(db)).status, "active");
+});
+
+test("el disparador es interno: nadie lo llama desde la app", async () => {
+    const db = await incidentDatabase();
+    await db.exec(NEW_MIGRATION);
+    await db.exec(REVOKE_MIGRATION);
+    const privilege = async (role) =>
+        (await db.query("select has_function_privilege($1, 'public.revoke_invitations_on_member_disable()', 'execute') as ok", [role])).rows[0].ok;
+    assert.equal(await privilege("authenticated"), false);
+    assert.equal(await privilege("anon"), false);
 });

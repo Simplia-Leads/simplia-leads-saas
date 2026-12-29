@@ -3,8 +3,8 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.8 |
-| Fecha | 2026-12-28 |
+| Versión | 1.9 |
+| Fecha | 2026-12-29 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-12-01 (revierte la del 2026-11-27): el asesor **solo ve lo suyo** en Conversaciones —su bandeja «Leads por atender» y su «Historial de leads»—, sin el Listado ni los leads de otros asesores. El administrador ve todo y puede mandar un lead a un asesor. Un lead sale de la bandeja con Cita agendada, Venta exitosa o Enviar al historial. Seguimiento sigue siendo de todo el equipo (sin pastillas); «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano` |
 
@@ -21,6 +21,7 @@
 | 1.6 | 2026-12-23 | El enlace de la invitación vence en 1 hora: `/reset-password` lo explica y ofrece «Enviarme un enlace nuevo» (§1 bis, incidente de Metrovalores) |
 | 1.7 | 2026-12-23 | Todos los grupos con el mismo formato «<Rol> N»: la migración `20261215120500` dio grupo a toda membresía sin grupo y renombró los que tenían el nombre de una persona (§1 bis) |
 | 1.8 | 2026-12-28 | Un correo que ya tiene cuenta: «Invitar» le devuelve el acceso o responde 409, «Actualizar contacto» lo rechaza, al entrar se acepta una invitación atascada y quien perdió el acceso lo ve dicho, nunca un pago (§1 bis, incidente de Metrovalores) |
+| 1.9 | 2026-12-29 | Quitar el acceso revoca las invitaciones pendientes de esa persona, para que no lo recupere sola al volver a entrar (§1 bis) |
 
 ## 1. Qué ve cada quien en Conversaciones
 
@@ -87,6 +88,13 @@ su lugar lo tome otra persona sin perder de quién fue cada cosa.
   «Tu acceso a {negocio} está desactivado. Pídele a un administrador… que te lo devuelva en Ajustes → Equipo» (el
   nombre del negocio solo a quien fue parte de él). Guardas: `tests/features/memberReinviteAccess.test.mjs` (PGlite:
   la función vieja reproduce el error) y `tests/features/accessBlockScreens.test.mjs`.
+
+  **Quitar el acceso revoca sus invitaciones pendientes** (2026-12-29): cuando una membresía pasa a `disabled` (quitar el
+  acceso o «Actualizar contacto»), el disparador `revoke_invitations_on_member_disable` revoca en ese momento las
+  invitaciones pendientes de esa persona en ese negocio. Sin eso, una invitación vieja (hay duplicadas históricas que
+  Equipo no muestra) le devolvía sola el acceso al volver a entrar. Volver a invitarla sigue funcionando: esa invitación
+  es posterior. Las de antes de la migración `20261228145000` no se tocan (comparar fechas revocaría una reinvitación
+  legítima); detalle en §5 bis del incidente.
 - **«Reenviar invitación»** (2026-12-22): la fila de quien nunca entró dice «Invitación enviada: aún no entra a la app» y
   ofrece el botón. La acción `resend_invitation` de `invite-organization-member` vuelve a llamar `inviteUserByEmail`
   (Supabase reenvía a un usuario sin confirmar y rechaza a uno confirmado) y responde 409 si la persona ya entró. El
