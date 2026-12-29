@@ -182,8 +182,22 @@ test("Simplia recibe del checkout los mismos avisos de tarjeta, con el texto del
 });
 
 test("el rechazo de una tarjeta del checkout no habla de comprobante", () => {
+    assert.match(section("reviewPayment"), /\.\.\.checkoutReviewEmailCopy\(\{ status, cardPayment: isCardPaymentIntent\(typedPayment\)/);
+    const copy = section("checkoutReviewEmailCopy");
+    assert.match(copy, /if \(input\.cardPayment\) \{[\s\S]*?subject: "No pudimos aprobar tu pago con tarjeta"/);
+    assert.match(copy, /subject: "No pudimos validar tu comprobante"/, "una transferencia sigue igual");
+});
+
+test("cerrar un pago repetido no baja un checkout ya pagado, ni toca la prueba, ni avisa al cliente (Codex, PR #179)", () => {
     const review = section("reviewPayment");
-    assert.match(review, /No pudimos aprobar tu pago con tarjeta/);
+    assert.match(review, /const checkoutPaid = await checkoutPaidByAnotherPayment\(supabase, checkout, paymentIntentId\);/);
+    assert.match(review, /checkoutPaid \? Promise\.resolve\(\{ error: null \}\) : supabase\.from\("checkout_intents"\)\.update\(\{ status \}\)/);
+    assert.match(review, /!checkoutPaid &&\s*cleanText\(checkout\.checkout_kind\) === "trial_conversion"/);
+    assert.match(review, /if \(checkoutPaid\) return \{[^}]*\};\s*const link = await sendCheckoutAccessEmail/);
+    const paid = section("checkoutPaidByAnotherPayment");
+    assert.match(paid, /PAID_CHECKOUT_STATUSES\.includes/);
+    assert.match(paid, /otherApprovedCheckoutPayment\(/);
+    assert.match(paid, /organization_trials[\s\S]*?=== "converted"/, "la prueba ya convertida con otro checkout también cuenta");
 });
 
 test("una conversión de prueba que ya estaba hecha no repite los correos", () => {

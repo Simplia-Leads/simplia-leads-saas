@@ -5,6 +5,10 @@
  * si no, la prueba sigue en su gracia, la app le pide pagar de nuevo y la limpieza podría borrar el negocio mientras
  * Simplia verifica un pago real. `submit_trial_payment_for_review` (migración 20261229120000) acepta ahora esa tarjeta;
  * con una transferencia sigue igual. La función se extrae del SQL real y se prueba en PGlite.
+ *
+ * Y «Reabrir revisión» (`admin_reopen_payment_review_state`, migración 20261229121000) no baja un checkout ya pagado: un
+ * pago repetido que Simplia reabre se revisa, pero el checkout sigue pagado y quien pagó puede crear su cuenta (Codex,
+ * PR #179).
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -102,4 +106,57 @@ test("no protege una tarjeta que no está en verificación ni una transferencia 
         await assert.rejects(submit(db), /no tiene un comprobante listo/, JSON.stringify(payment));
         assert.equal((await state(db)).trial, "grace", JSON.stringify(payment));
     }
+});
+
+const REOPEN_OLD = read("../../supabase/migrations/20261228141000_reabrir_pago_con_tarjeta_apartado.sql");
+const REOPEN_NEW = read("../../supabase/migrations/20261229121000_reabrir_sin_bajar_checkout_pagado.sql");
+
+const extractReopen = (sql) => {
+    const start = sql.indexOf("create or replace function public.admin_reopen_payment_review_state(");
+    assert.ok(start >= 0, "no encontré admin_reopen_payment_review_state");
+    const end = sql.indexOf("\n$$;", start);
+    assert.ok(end > start);
+    return sql.slice(start, end + "\n$$;".length);
+};
+
+const REOPEN_SCAFFOLD = `
+create role service_role;
+create schema auth;
+create function auth.role() returns text language sql as $$ select 'service_role' $$;
+create table public.checkout_intents (id uuid primary key default gen_random_uuid(), status text);
+create table public.organization_billing_periods (id uuid primary key default gen_random_uuid(), organization_id uuid, payment_status text);
+create table public.organization_one_time_charges (
+  id uuid primary key default gen_random_uuid(), organization_id uuid, status text, dunning_paused_until timestamptz);
+create table public.payment_intents (
+  id uuid primary key default gen_random_uuid(), checkout_intent_id uuid, billing_period_id uuid, one_time_charge_id uuid,
+  organization_id uuid, provider text, status text, external_transaction_id text, rejected_at timestamptz);
+create table public.payment_proofs (id uuid primary key default gen_random_uuid(), payment_intent_id uuid, status text);
+create table public.billing_dunning_holds (
+  id uuid primary key default gen_random_uuid(), organization_id uuid, billing_period_id uuid, hold_type text, reason text,
+  status text default 'active', released_at timestamptz, released_by uuid, release_reason text, created_by uuid, metadata jsonb);
+`;
+
+const reopenCase = async (functionSql, checkoutStatus) => {
+    const db = new PGlite();
+    await db.exec(REOPEN_SCAFFOLD);
+    await db.exec(functionSql);
+    await db.query("insert into public.checkout_intents (id, status) values ($1, $2)", [CHECKOUT, checkoutStatus]);
+    // La tarjeta repetida: quedó cerrada con su número de transacción (la evidencia que deja reabrirla).
+    await db.query("insert into public.payment_intents (id, checkout_intent_id, provider, status, external_transaction_id) values ($1, $2, 'payphone', 'canceled', '777')", [PAYMENT, CHECKOUT]);
+    await db.query("select public.admin_reopen_payment_review_state($1, null, 'PayPhone sí la cobró')", [PAYMENT]);
+    const { rows: [row] } = await db.query(`
+        select (select status from public.checkout_intents where id = $1) as checkout,
+               (select status from public.payment_intents where id = $2) as payment`, [CHECKOUT, PAYMENT]);
+    return row;
+};
+
+test("con la función de antes, reabrir un pago repetido bajaba el checkout ya pagado (el hueco)", async () => {
+    assert.deepEqual(await reopenCase(extractReopen(REOPEN_OLD), "approved"), { checkout: "pending_review", payment: "pending_review" });
+});
+
+test("reabrir un pago repetido no baja un checkout pagado; uno sin pagar vuelve a revisión como antes", async () => {
+    for (const paid of ["approved", "converted"]) {
+        assert.deepEqual(await reopenCase(extractReopen(REOPEN_NEW), paid), { checkout: paid, payment: "pending_review" }, paid);
+    }
+    assert.deepEqual(await reopenCase(extractReopen(REOPEN_NEW), "awaiting_payment"), { checkout: "pending_review", payment: "pending_review" });
 });

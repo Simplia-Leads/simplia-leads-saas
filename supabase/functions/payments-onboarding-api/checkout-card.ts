@@ -10,7 +10,12 @@ import {
     type ClientCardReport,
     type ServerCardCheck,
 } from "../_shared/member-card-confirmation.ts";
-import { checkoutCardPaymentStatus, decideCheckoutCardConfirmation, shouldReportLateDecline } from "../_shared/checkout-card-confirmation.ts";
+import {
+    PAID_CHECKOUT_STATUSES,
+    checkoutCardPaymentStatus,
+    decideCheckoutCardConfirmation,
+    shouldReportLateDecline,
+} from "../_shared/checkout-card-confirmation.ts";
 
 export type CardAlertKind =
     | "verifying"
@@ -455,4 +460,61 @@ export const checkoutDtoForReturn = async (deps: CheckoutCardDeps, supabase: Sup
         console.error("confirm_payphone_cajita: no se pudo armar el estado del checkout:", deps.errorMessage(dtoError));
         return null;
     }
+};
+
+/**
+ * ¿El checkout ya está pagado con OTRO pago? Cerrar un pago repetido (una tarjeta que llegó cuando ya había otro pago
+ * aprobado, o con la prueba ya activada) no debe bajar el checkout: «rechazado» bloquearía crear la cuenta de quien sí
+ * pagó (Codex, PR #179). Lo usa el rechazo en /admin; «Reabrir revisión» lo cuida en su función SQL (20261229121000).
+ */
+export const checkoutPaidByAnotherPayment = async (supabase: SupabaseClient, checkout: UnknownRecord, paymentIntentId: string) => {
+    if (PAID_CHECKOUT_STATUSES.includes(cleanText(checkout.status))) return true;
+    if (await otherApprovedCheckoutPayment(supabase, cleanText(checkout.id), paymentIntentId)) return true;
+    if (cleanText(checkout.checkout_kind) !== "trial_conversion" || !cleanText(checkout.organization_id)) return false;
+    const { data, error } = await supabase.from("organization_trials").select("status")
+        .eq("organization_id", cleanText(checkout.organization_id))
+        .maybeSingle();
+    if (error) throw new Error(error.message);
+    return cleanText((data as UnknownRecord | null)?.status) === "converted";
+};
+
+/**
+ * El correo a quien pagó cuando Simplia rechaza su pago o le pide información. Una tarjeta rechazada no tiene comprobante
+ * que corregir: se vuelve a pagar, con tarjeta o por transferencia (a una tarjeta no se le pide información).
+ */
+export const checkoutReviewEmailCopy = (input: {
+    status: "rejected" | "requires_information";
+    cardPayment: boolean;
+    businessName: string;
+    visibleComment: string;
+}) => {
+    if (input.status === "requires_information") {
+        return {
+            subject: "Necesitamos información para validar tu pago",
+            title: "Necesitamos información adicional",
+            paragraphsHtml: [
+                `Revisamos el comprobante de <strong>${input.businessName}</strong>.`,
+                input.visibleComment || "Por favor revisa la observación y vuelve a subir la información solicitada.",
+            ],
+        };
+    }
+    if (input.cardPayment) {
+        return {
+            subject: "No pudimos aprobar tu pago con tarjeta",
+            title: "No pudimos aprobar tu pago con tarjeta",
+            paragraphsHtml: [
+                `Revisamos el pago con tarjeta de <strong>${input.businessName}</strong> y no pudimos aprobarlo.`,
+                input.visibleComment || "PayPhone no confirmó el cobro de tu tarjeta.",
+                "Puedes volver a pagar con tarjeta o por transferencia desde el enlace de este correo.",
+            ],
+        };
+    }
+    return {
+        subject: "No pudimos validar tu comprobante",
+        title: "No pudimos validar tu comprobante",
+        paragraphsHtml: [
+            `Revisamos el comprobante de <strong>${input.businessName}</strong>.`,
+            input.visibleComment || "Por favor revisa la observación y vuelve a subir la información solicitada.",
+        ],
+    };
 };

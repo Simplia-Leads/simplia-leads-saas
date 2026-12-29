@@ -51,6 +51,8 @@ import {
     MEMBER_CARD_ALERT_COPY,
     assertNoCheckoutPaymentInReview,
     checkoutDtoForReturn,
+    checkoutPaidByAnotherPayment,
+    checkoutReviewEmailCopy,
     otherApprovedCheckoutPayment,
     releaseCardForTransfer,
     reportLateCheckoutDecline,
@@ -1973,9 +1975,12 @@ const reviewPayment = async (
         return { ok: true, registrationUrl: link.url, statusUrl: "", paymentIntentId, status };
     }
 
+    // Un pago repetido de un checkout ya pagado se cierra sin bajar el checkout a «rechazado» (bloquearía crear la cuenta),
+    // sin tocar la prueba y sin correo: quien pagó ya vio que este pago no se aplicó (Codex, PR #179).
+    const checkoutPaid = await checkoutPaidByAnotherPayment(supabase, checkout, paymentIntentId);
     const [{ error: paymentUpdateError }, { error: checkoutUpdateError }, { error: reviewError }] = await Promise.all([
         supabase.from("payment_intents").update({ status, rejected_at: new Date().toISOString() }).eq("id", paymentIntentId),
-        supabase.from("checkout_intents").update({ status }).eq("id", cleanText(typedPayment.checkout_intent_id)),
+        checkoutPaid ? Promise.resolve({ error: null }) : supabase.from("checkout_intents").update({ status }).eq("id", cleanText(typedPayment.checkout_intent_id)),
         supabase.from("payment_reviews").insert({
             payment_intent_id: paymentIntentId,
             checkout_intent_id: cleanText(typedPayment.checkout_intent_id),
@@ -1992,6 +1997,7 @@ const reviewPayment = async (
     await supabase.from("payment_proofs").update({ status: "rejected" }).eq("payment_intent_id", paymentIntentId);
 
     if (
+        !checkoutPaid &&
         cleanText(checkout.checkout_kind) === "trial_conversion" &&
         cleanText(checkout.organization_id)
     ) {
@@ -2002,26 +2008,13 @@ const reviewPayment = async (
         if (graceError) throw new Error(graceError.message);
     }
 
-    // Una tarjeta rechazada no tiene comprobante que corregir: se vuelve a pagar, con tarjeta o por transferencia.
-    const cardPayment = isCardPaymentIntent(typedPayment);
-    const rejectedTitle = cardPayment ? "No pudimos aprobar tu pago con tarjeta" : "No pudimos validar tu comprobante";
+    if (checkoutPaid) return { ok: true, registrationUrl: "", statusUrl: "", paymentIntentId, status };
     const link = await sendCheckoutAccessEmail({
         supabase,
         req,
         checkout,
         purpose: "status",
-        subject: status === "rejected" ? rejectedTitle : "Necesitamos información para validar tu pago",
-        title: status === "rejected" ? rejectedTitle : "Necesitamos información adicional",
-        paragraphsHtml: cardPayment
-            ? [
-                `Revisamos el pago con tarjeta de <strong>${cleanText(checkout.business_name)}</strong> y no pudimos aprobarlo.`,
-                visibleComment || "PayPhone no confirmó el cobro de tu tarjeta.",
-                "Puedes volver a pagar con tarjeta o por transferencia desde el enlace de este correo.",
-            ]
-            : [
-                `Revisamos el comprobante de <strong>${cleanText(checkout.business_name)}</strong>.`,
-                visibleComment || "Por favor revisa la observación y vuelve a subir la información solicitada.",
-            ],
+        ...checkoutReviewEmailCopy({ status, cardPayment: isCardPaymentIntent(typedPayment), businessName: cleanText(checkout.business_name), visibleComment }),
         ctaLabel: "Ver estado del pago",
         source: `admin_${status}`,
         templateId: status === "rejected" ? "PAY-INITIAL-REJECTED" : "PAY-INITIAL-INFORMATION",

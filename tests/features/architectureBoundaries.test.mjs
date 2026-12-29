@@ -150,7 +150,7 @@ const KNOWN_SUPABASE_CLIENT_USERS = Object.freeze([
 const OVERSIZED = Object.freeze({
     "supabase/functions/onboarding-bre-api/index.ts": 9369,
     "supabase/functions/organization-integrations-api/index.ts": 5637,
-    "supabase/functions/payments-onboarding-api/index.ts": 5123,
+    "supabase/functions/payments-onboarding-api/index.ts": 5116,
     "supabase/functions/_shared/ai-reporting.ts": 2267,
     "supabase/functions/send-scheduled-reports/index.ts": 1952,
     "supabase/functions/qualification-runtime-api/index.ts": 1875,
