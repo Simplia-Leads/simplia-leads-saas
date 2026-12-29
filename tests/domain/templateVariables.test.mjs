@@ -10,6 +10,7 @@ const {
     findTemplateTokens,
     snapSelectionToTokens,
     tokenRangeForDelete,
+    repairTemplateEdit,
     buildVariableInsertion,
     insertTemplateVariable,
     templateVariableLabel,
@@ -151,4 +152,33 @@ test('nombres legibles y quién usa el nombre', () => {
     assert.equal(isKnownTemplateVariable('zona_extra'), false);
     assert.equal(templateUsesCustomerName('Hola [Nombre]'), true);
     assert.equal(templateUsesCustomerName('Hola [nombre_apellido]'), false);
+});
+
+// Codex, PR #174: Gboard (Android) borra sin mandar «Borrar» (la tecla llega como «Unidentified», o el borrado va dentro
+// de una composición). La revisión del cambio, y no la tecla, es la que garantiza que un dato nunca quede partido.
+test('el teclado del celular no puede dejar un dato partido: se va entero y lo escrito dentro pasa a su borde', () => {
+    // Borrar justo después del dato: el navegador ya quitó la «]».
+    assert.deepEqual(repairTemplateEdit('Hola [nombre]', 'Hola [nombre', 12), { text: 'Hola ', caret: 5 });
+    assert.deepEqual(repairTemplateEdit('Hola [nombre]', 'Hola [nombre'), { text: 'Hola ', caret: 5 }, 'sin cursor conocido también');
+    // Una letra del medio, como la borra una composición.
+    assert.deepEqual(
+        repairTemplateEdit('Hola [nombre], ¿cómo está?', 'Hola [nombe], ¿cómo está?', 10),
+        { text: 'Hola , ¿cómo está?', caret: 5 },
+    );
+    // Un borrado que toma texto y parte de un dato; el dato siguiente queda intacto.
+    assert.deepEqual(repairTemplateEdit('Hola [nombre] y [fecha]', 'Hola [nom[fecha]', 9), { text: 'Hola [fecha]', caret: 5 });
+    // Pegar encima de una parte: el dato se va y lo pegado se queda.
+    assert.deepEqual(repairTemplateEdit('Hola [nombre]', 'Hola [nomXYZ', 12), { text: 'Hola XYZ', caret: 8 });
+    // Escribir dentro de un dato: va al borde más cercano.
+    assert.deepEqual(repairTemplateEdit('[nombre]', '[nom bre]', 5), { text: '[nombre] ', caret: 9 });
+    assert.deepEqual(repairTemplateEdit('Hola [nombre]', 'Hola [nxombre]', 8), { text: 'Hola x[nombre]', caret: 6 });
+});
+
+test('un cambio que no toca el interior de un dato se guarda tal cual', () => {
+    assert.equal(repairTemplateEdit('Hola [nombre]', 'Hola [nombre]!', 14), null, 'escribir después del dato');
+    assert.equal(repairTemplateEdit('Hola [nombre]', 'Hola ', 5), null, 'el dato entero, como lo borra «Borrar»');
+    assert.equal(repairTemplateEdit('Hola', 'Hol', 3), null, 'sin datos');
+    assert.equal(repairTemplateEdit('Hola [nombre]', 'Hola [nombre]', 13), null, 'sin cambio');
+    // Un «[» suelto antes del dato: con el cursor se sabe que se borró ese y no el del dato.
+    assert.equal(repairTemplateEdit('[[nombre]', '[nombre]', 0), null);
 });

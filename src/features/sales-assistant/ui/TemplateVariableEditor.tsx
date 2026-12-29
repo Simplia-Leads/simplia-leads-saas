@@ -8,6 +8,7 @@ import {
     findTemplateTokens,
     insertTemplateVariable,
     previewTemplateText,
+    repairTemplateEdit,
     snapSelectionToTokens,
     tokenRangeForDelete,
     type TemplatePreviewSegment,
@@ -39,6 +40,10 @@ const BOX = 'px-3.5 py-3 text-sm leading-relaxed';
  *
  * El borrado no se hace a mano: se selecciona el dato y se deja que el navegador borre, así Ctrl+Z lo devuelve. Los
  * botones escriben con `insertText` por lo mismo, y solo si el navegador no lo permite cambian el texto directamente.
+ *
+ * Y todo cambio pasa por `repairTemplateEdit` antes de guardarse: el teclado del celular (Gboard en Android) borra sin
+ * mandar «Borrar», y sin esa revisión «[nombre» se guardaba y le llegaba al cliente tal cual (Codex, PR #174). Durante
+ * una composición del teclado el texto no se toca, para no cortarla: se revisa al terminar.
  */
 export const TemplateVariableEditor = ({
     id,
@@ -54,6 +59,8 @@ export const TemplateVariableEditor = ({
     // La última selección conocida: dice hacia dónde se movía el cursor y dónde poner un dato desde un botón.
     const lastSelection = useRef<TextSelection | null>(null);
     const composing = useRef(false);
+    // El texto al empezar una composición del teclado: al terminarla se compara con este.
+    const compositionBase = useRef<string | null>(null);
     const lastWidth = useRef(0);
 
     const tokens = useMemo(() => findTemplateTokens(value), [value]);
@@ -105,6 +112,21 @@ export const TemplateVariableEditor = ({
         );
         // Solo se agranda la selección: el borrado lo hace el navegador y queda en su historial de deshacer.
         if (range) element.setSelectionRange(range.start, range.end);
+    };
+
+    // Guarda un cambio; si partió un dato, el dato se va entero (o lo escrito dentro pasa a su borde).
+    const commitEdit = (previous: string, next: string, caret: number | null) => {
+        const repaired = repairTemplateEdit(previous, next, caret);
+        if (!repaired) {
+            onChange(next);
+            return;
+        }
+        onChange(repaired.text);
+        lastSelection.current = { start: repaired.caret, end: repaired.caret };
+        requestAnimationFrame(() => {
+            const element = textareaRef.current;
+            if (element && element.value === repaired.text) element.setSelectionRange(repaired.caret, repaired.caret);
+        });
     };
 
     const insertVariable = (raw: string) => {
@@ -163,12 +185,22 @@ export const TemplateVariableEditor = ({
                     ref={textareaRef}
                     id={id}
                     value={value}
-                    onChange={(event) => onChange(event.target.value)}
+                    onChange={(event) => {
+                        if (composing.current) onChange(event.target.value);
+                        else commitEdit(value, event.target.value, event.target.selectionStart);
+                    }}
                     onSelect={handleSelect}
                     onKeyDown={handleKeyDown}
-                    onCompositionStart={() => { composing.current = true; }}
-                    onCompositionEnd={() => {
+                    onCompositionStart={(event) => {
+                        composing.current = true;
+                        compositionBase.current = event.currentTarget.value;
+                    }}
+                    onCompositionEnd={(event) => {
                         composing.current = false;
+                        const element = event.currentTarget;
+                        const base = compositionBase.current;
+                        compositionBase.current = null;
+                        if (base !== null && base !== element.value) commitEdit(base, element.value, element.selectionStart);
                         handleSelect();
                     }}
                     rows={minRows}

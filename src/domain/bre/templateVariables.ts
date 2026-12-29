@@ -128,6 +128,67 @@ export const tokenRangeForDelete = (
     return expanded.start === selection.start && expanded.end === selection.end ? null : expanded;
 };
 
+export interface TemplateEditRepair {
+    text: string;
+    caret: number;
+}
+
+/** Lo que cambió entre dos textos: lo reemplazado en `previous` (`start`..`end`) y lo escrito en su lugar. */
+const locateEdit = (previous: string, next: string, caret?: number | null) => {
+    const removed = previous.length - next.length;
+    // Un borrado puro, con el cursor donde quedó: la posición exacta aunque haya letras iguales seguidas («[[a]»).
+    if (
+        removed > 0
+        && typeof caret === 'number'
+        && caret >= 0
+        && caret <= next.length
+        && previous.slice(0, caret) === next.slice(0, caret)
+        && previous.slice(caret + removed) === next.slice(caret)
+    ) {
+        return { start: caret, end: caret + removed, inserted: '' };
+    }
+    const shortest = Math.min(previous.length, next.length);
+    let prefix = 0;
+    while (prefix < shortest && previous[prefix] === next[prefix]) prefix += 1;
+    let suffix = 0;
+    while (suffix < shortest - prefix && previous[previous.length - 1 - suffix] === next[next.length - 1 - suffix]) suffix += 1;
+    return { start: prefix, end: previous.length - suffix, inserted: next.slice(prefix, next.length - suffix) };
+};
+
+/**
+ * Arregla un cambio que partió un dato sin pasar por «Borrar» o «Supr»: el teclado del celular (Gboard en Android
+ * borra con una tecla «Unidentified» o dentro de una composición), el dictado o pegar encima de una parte.
+ *   · Si el cambio borra parte de un dato, el dato se va entero y lo escrito se conserva: «Hola [nombre» → «Hola ».
+ *   · Si algo se escribe dentro de un dato, va al borde más cercano, como el cursor: «[nom bre]» → «[nombre] ».
+ * Devuelve el texto y dónde queda el cursor, o null si el cambio no tocó el interior de ningún dato. `caret` es la
+ * posición del cursor después del cambio: ubica un borrado cuando hay letras iguales seguidas.
+ */
+export const repairTemplateEdit = (
+    previous: string,
+    next: string,
+    caret?: number | null,
+): TemplateEditRepair | null => {
+    const before = String(previous ?? '');
+    const after = String(next ?? '');
+    if (before === after) return null;
+    const tokens = findTemplateTokens(before);
+    if (!tokens.length) return null;
+    const edit = locateEdit(before, after, caret);
+    if (edit.end > edit.start) {
+        const cut = tokens.filter(
+            (token) => edit.start < token.end && edit.end > token.start && (edit.start > token.start || edit.end < token.end),
+        );
+        if (!cut.length) return null;
+        const start = Math.min(edit.start, ...cut.map((token) => token.start));
+        const end = Math.max(edit.end, ...cut.map((token) => token.end));
+        return { text: before.slice(0, start) + edit.inserted + before.slice(end), caret: start + edit.inserted.length };
+    }
+    const inside = tokens.find((token) => token.start < edit.start && edit.start < token.end);
+    if (!inside) return null;
+    const at = edit.start - inside.start < inside.end - edit.start ? inside.start : inside.end;
+    return { text: before.slice(0, at) + edit.inserted + before.slice(at), caret: at + edit.inserted.length };
+};
+
 const OPENING_PUNCTUATION = /[\s¡¿([{"'«“]/;
 const WORD_CHARACTER = /[\p{L}\p{N}]/u;
 

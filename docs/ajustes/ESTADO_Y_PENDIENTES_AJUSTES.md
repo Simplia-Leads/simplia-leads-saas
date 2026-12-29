@@ -31,7 +31,7 @@ Módulos editables con recompilado determinístico: los bloques no editados qued
 - **Plantillas:** primero LOPDP, bienvenida, no aplica, no interés, tiene dudas, lenguaje ofensivo, equivocación de chat, agradecimiento útil y limitado (`domain/bre/templateOrder.ts`); después el resto; al final la sección «FAQs», una por cada FAQ. «Cuándo la usa el asistente» de una FAQ sale de la pregunta guardada (`describeFaqTemplateUsage`); `get_bot_settings` ahora la devuelve en `templates[].question`.
 - **Los datos de una plantilla son una sola pieza** (pedido del dueño, 2026-12-28; editor `TemplateVariableEditor`, reglas en `src/domain/bre/templateVariables.ts`):
   - `[nombre]`, `[fecha]` o `{listado_agencias_con_formato}` se ven como pastillas;
-  - «Borrar» o «Supr» junto a uno lo quitan entero, y Ctrl+Z lo devuelve;
+  - «Borrar» o «Supr» junto a uno lo quitan entero, y Ctrl+Z lo devuelve; con el teclado del celular también, porque el editor revisa cada cambio del texto y no la tecla (`repairTemplateEdit`);
   - el cursor no puede quedar dentro de un dato;
   - los botones ponen un dato donde está el cursor: «Nombre del cliente» siempre, y además cada dato que esa plantilla ya usa.
 

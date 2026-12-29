@@ -33,6 +33,7 @@ Cómo se editan los datos (`[nombre]`, `[fecha]`, `{listado_agencias_con_formato
   - Se pinta como una pastilla.
   - «Borrar» o «Supr» junto a él lo quitan entero. El editor selecciona el dato y deja que el navegador lo borre, así Ctrl+Z lo devuelve.
   - El cursor no puede quedar dentro de un dato, y una selección que corta uno lo toma entero.
+  - **Con el teclado del celular también** (Codex, PR #174): Gboard en Android borra sin mandar «Borrar» (la tecla llega como `Unidentified`, o el borrado va dentro de una composición), así que el editor revisa cada cambio del texto, no la tecla (`repairTemplateEdit`). Un cambio que borra parte de un dato lo quita entero y conserva lo escrito (`Hola [nombre]` → `Hola [nombre` queda `Hola `); lo que se escribe dentro de un dato pasa a su borde más cercano. Durante una composición (sugerencias, autocorrector) el texto no se toca, para no cortarla: se revisa al terminar. Guardas: `tests/domain/templateVariables.test.mjs` y `tests/features/templateVariableEditor.test.mjs`.
 - **Qué cuenta como dato:** una palabra entre corchetes (`[nombre]`, también con tildes, como `[día]`) o entre llaves simples (`{zona_deducida}`). `{{ }}` no es un dato: es una expresión de n8n, y el servidor la rechaza en una plantilla.
 - **Los botones** (`templateVariableOptions`):
   - «Nombre del cliente» siempre, porque el asistente lo conoce en cualquier plantilla;
