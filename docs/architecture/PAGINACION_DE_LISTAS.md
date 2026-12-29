@@ -3,8 +3,8 @@
 | Campo | Valor |
 |---|---|
 | Documento | Regla de paginación de listas y tablas |
-| Versión | 1.1 |
-| Fecha | 2026-12-28 |
+| Versión | 1.2 |
+| Fecha | 2026-12-29 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-11-26: «no cargar toda la información y que no se vaya así mucho de scroll… esta lógica debe ser una regla global en el sistema de la app en todas las cosas, secciones de dashboard, ayuda, ajustes, etc.» |
 
@@ -21,6 +21,10 @@ Las piezas ya existen y son las únicas que se usan:
 - `src/shared/ui/dashboard/TablePaginationControls.tsx` → el pie: «Mostrando 21-40 de 137» más los cuatro
   botones (primera, anterior, siguiente, última). Con una sola página oculta la navegación y deja solo el
   contador; con la lista vacía no pinta nada.
+- **Contra el servidor**, en el mismo archivo: `serverPageOffset(page)` da el `offset` de la consulta
+  (`limit`/`offset`, con `count: 'exact'`), y `buildServerPageState(total, page)` arma el mismo `pageState` con el
+  total que devuelve. Si el total baja y la página ya no existe, la pantalla pasa a la última. Lo usa
+  `ActivityLogSection.tsx`.
 
 ```tsx
 const [page, setPage] = useState(1);
@@ -42,8 +46,8 @@ se queda en una página que ya no existe y ve una lista vacía sobre datos que s
 - **Lo que alimenta una gráfica o una exportación.** Una serie recortada miente. En
   `HistoricalTrendLayer.tsx` se pagina **solo la tabla**; las gráficas y el CSV siguen recibiendo
   `aggregatedData` completo. Ese es el patrón cuando los dos cuelgan del mismo dato.
-- **Lo que ya pagina contra el servidor.** `ActivityLogSection.tsx` (`/ajustes/actividad`) pide con
-  `limit`/`offset` y no debe envolverse otra vez.
+- **Lo que pagina contra el servidor.** `ActivityLogSection.tsx` (`/ajustes/actividad`) pide 20 filas con
+  `limit`/`offset` y usa `buildServerPageState`: no se envuelve además con `buildWindowedListState`.
 
 ## Dónde está aplicada hoy
 
@@ -57,7 +61,7 @@ se queda en una página que ya no existe y ve una lista vacía sobre datos que s
 | Tendencias | Detalle de series históricas | Una fila por día del rango (un año son 365) |
 | Ajustes → Facturación | **Detalle de SQLs calificados** | Un plan Scale son 450 SQLs al mes |
 | Ayuda → Soporte | **Mis solicitudes** | Los tickets se acumulan para siempre |
-| Ajustes → Actividad | Registro de acciones | Ya paginaba contra el servidor (`limit`/`offset`) |
+| Ajustes → Actividad | **Registro de acciones**, un tema por módulo | Cada acción del equipo, para siempre. Pagina contra el servidor (2026-12-28) y cambiar de tema vuelve a la página 1 |
 | Campañas → WhatsApp y chats | **No contactar** | Cada número que pide no ser contactado |
 | Campañas → Correo | **No contactar por correo** | Cada baja desde un correo |
 
@@ -119,7 +123,8 @@ conversaciones y 228 eventos de etiqueta. Los números de la tendencia sí salí
 - **Paginar contra el servidor donde el volumen lo justifique.** Hoy casi todo se pagina en el navegador: la
   consulta trae el conjunto y la vista muestra 20. Es correcto mientras el conjunto quepa en memoria sin
   molestar, y hasta ahora lo hace, pero no escala para siempre. El patrón a seguir cuando toque es el de
-  `ActivityLogSection.tsx`: `limit`/`offset` en la consulta. La señal para migrar una pantalla concreta es que
+  `ActivityLogSection.tsx`: `limit`/`offset` en la consulta (`serverPageOffset`) y el pie con
+  `buildServerPageState`. La señal para migrar una pantalla concreta es que
   su carga inicial se note lenta, no el tamaño en abstracto.
 - **Las lecturas sin límite de las funciones del servidor.** La regla 1 ya las cubre; la 3 no, porque el escáner
   marca 217 candidatas, casi todas acotadas por un id o por un lote. Detalle en `PROJECT_STATUS.md`, «Pendiente y

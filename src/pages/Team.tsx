@@ -52,6 +52,9 @@ import { EditMemberIdentityDialog } from '@/features/team/components/EditMemberI
 import { MemberGroupDialog, type MemberGroupDialogMode } from '@/features/team/components/MemberGroupDialog';
 import { RedistributeLeadsDialog } from '@/shared/ui/lead-redistribution/RedistributeLeadsDialog';
 import { useLeadRedistribution } from '@/hooks/useLeadAvailabilityRequests';
+import { SectionModuleContent, SectionModules } from '@/shared/ui/navigation/SectionModules';
+import { useModuleParam } from '@/shared/navigation/useModuleParam';
+import { moduleIds, TEAM_MODULES } from '@/features/settings/model/settingsModules';
 
 // Solo en el entorno de pruebas: el correo sale solo a las direcciones permitidas (EMAIL_ALLOWED_RECIPIENTS), para
 // que nada de pruebas le llegue a un cliente real. Auth da la invitación por enviada igual, así que se avisa aquí.
@@ -104,6 +107,9 @@ const Team = () => {
     const [identityBusyFor, setIdentityBusyFor] = useState<string | null>(null);
 
     const canManageTeam = isAdmin(role);
+    // Módulos (2026-12-28): «Miembros» (con quienes no tienen acceso), «Invitar» (con las invitaciones pendientes) y
+    // «Grupos», uno a la vez. Los mensajes de cada acción van arriba de los módulos: se ven desde cualquiera.
+    const [activeModule, setActiveModule] = useModuleParam(moduleIds(TEAM_MODULES));
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -422,6 +428,10 @@ const Team = () => {
         );
     }
 
+    const teamModules = TEAM_MODULES.map((module) => (
+        module.id === 'invitar' ? { ...module, badge: pendingInvitations.length } : module
+    ));
+
     return (
         <div className="mx-auto max-w-4xl space-y-6">
                 <PageHeader
@@ -430,431 +440,452 @@ const Team = () => {
                     description="Invita integrantes y asigna el acceso necesario para su trabajo."
                 />
 
-                <TeamGroupsCard
-                    groups={groups}
-                    loading={loading}
-                    onCreate={handleCreateGroup}
-                    onRename={handleRenameGroup}
-                    onDelete={handleDeleteGroup}
-                />
+                {error && (
+                    <div role="alert" className="p-3 rounded-md bg-red-500/10 border border-red-500/50 text-red-600 text-sm">
+                        {error}
+                    </div>
+                )}
+                {success && (
+                    <div role="status" className="p-3 rounded-md bg-green-500/10 border border-green-500/50 text-green-700 text-sm">
+                        {success}
+                    </div>
+                )}
 
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="text-lg">Invitar a un integrante</CardTitle>
-                        <CardDescription>
-                            Recibirá un correo para verificar su cuenta y crear su contraseña.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        {error && (
-                            <div className="mb-4 p-3 rounded-md bg-red-500/10 border border-red-500/50 text-red-600 text-sm">
-                                {error}
-                            </div>
-                        )}
-                        {success && (
-                            <div className="mb-4 p-3 rounded-md bg-green-500/10 border border-green-500/50 text-green-700 text-sm">
-                                {success}
-                            </div>
-                        )}
-                        {/* Cuadrícula: en una fila los cinco campos quedaban ilegibles a 1366 px («Nombr», «colega»). */}
-                        <form onSubmit={handleInvite} className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_11rem_14rem_auto]">
-                            <div className="space-y-1">
-                                <Label htmlFor="inviteName" className="sr-only">Nombre</Label>
-                                <Input
-                                    id="inviteName"
-                                    placeholder="Nombre (ej. Lukas)"
-                                    value={inviteName}
-                                    onChange={(e) => setInviteName(e.target.value)}
-                                    disabled={inviting}
-                                    maxLength={120}
-                                    required
-                                />
-                            </div>
-                            <div className="space-y-1">
-                                <Label htmlFor="inviteEmail" className="sr-only">Correo</Label>
-                                <Input
-                                    id="inviteEmail"
-                                    type="email"
-                                    placeholder="colega@negocio.com"
-                                    value={inviteEmail}
-                                    onChange={(e) => setInviteEmail(e.target.value)}
-                                    disabled={inviting}
-                                    required
-                                />
-                            </div>
-                            <Select value={inviteGroupId} onValueChange={setInviteGroupId} disabled={inviting || availableGroups.length === 0}>
-                                <SelectTrigger className="w-full" aria-label="Grupo">
-                                    <SelectValue placeholder={availableGroups.length === 0 ? 'Sin grupos libres' : 'Grupo'} />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {availableGroups.map((group) => (
-                                        <SelectItem key={group.id} value={group.id}>{group.name}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <Select value={inviteRole} onValueChange={setInviteRole} disabled={inviting}>
-                                <SelectTrigger className="w-full" aria-label="Rol">
-                                    {/* Solo el nombre: la descripción de la opción cortaba el valor en «Operador…». */}
-                                    <SelectValue>{roleLabel(inviteRole)}</SelectValue>
-                                </SelectTrigger>
-                                <SelectContent className="max-w-[22rem]">
-                                    {INVITABLE_ROLES.map((r) => (
-                                        <SelectItem key={r} value={r}>
-                                            <span className="font-medium">{roleLabel(r)}</span>
-                                            <span className="block text-xs text-muted-foreground">{roleDescription(r)}</span>
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <Button type="submit" disabled={inviting} className="sm:col-span-2 sm:justify-self-end 2xl:col-span-1">
-                                {inviting ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4 mr-2" />}
-                                Invitar
-                            </Button>
-                        </form>
-                        <p className="mt-3 text-xs text-muted-foreground">
-                            <strong>{roleLabel(inviteRole)}:</strong> {roleDescription(inviteRole)}
-                        </p>
-                        {!loading && availableGroups.length === 0 ? (
-                            <p className="mt-2 text-xs text-amber-800">
-                                Para invitar a alguien primero crea su grupo en «Grupos»: cada persona entra a un grupo
-                                libre.
-                            </p>
-                        ) : null}
-                    </CardContent>
-                </Card>
-
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="text-lg">Miembros activos</CardTitle>
-                        <CardDescription>
-                            Cuando un lead pide una persona, se asigna a un solo asesor y le llega el aviso. Quien tiene
-                            productos recibe solo esos; quien no tiene ninguno recibe los leads sin producto. En «Reparto»
-                            decides si está disponible, cuántos recibe frente a los demás y su turno.
-                        </CardDescription>
-                        {/* Hueco de cobertura: leads que entraron a la cola y que
-                            ningún asesor cubre. Es lo que el admin necesita ver
-                            para saber que le falta asignar productos a alguien. */}
-                        {!loading && unassignedLeads > 0 ? (
-                            <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
-                                Hay {unassignedLeads} {unassignedLeads === 1 ? 'lead' : 'leads'} en la cola que no cubre
-                                ningún asesor. {unassignedLeads === 1 ? 'Aparece' : 'Aparecen'} en «Sin asignar» dentro de
-                                Seguimiento.
-                            </p>
-                        ) : null}
-                    </CardHeader>
-                    <CardContent>
-                        {loading ? (
-                            <div className="flex justify-center py-8">
-                                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-                            </div>
-                        ) : (
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>Persona y rol</TableHead>
-                                        <TableHead>Reparto y productos</TableHead>
-                                        <TableHead className="w-[210px]">Acciones</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {sectionMembersByRole(members.filter((member) => member.status === 'active')).map(({ section, members: sectionMembers }) => (
-                                        <Fragment key={section.key}>
-                                            {/* Secciones por rol (pedido del dueño, 2026-12-23): administradores arriba, solo lectura abajo. */}
-                                            <TableRow className="bg-[#F5F5F8] hover:bg-[#F5F5F8]">
-                                                <TableCell colSpan={3} className="py-2.5">
-                                                    <span className="text-sm font-semibold text-[#071D4F]">{section.title}</span>
-                                                    <span className="ml-2 rounded-full bg-white px-2 py-0.5 text-xs font-medium text-[#5F6F8C]">{sectionMembers.length}</span>
-                                                    <span className="ml-2 text-xs text-[#5F6F8C]">{section.description}</span>
-                                                </TableCell>
+                <SectionModules
+                    ariaLabel="Equipo"
+                    modules={teamModules}
+                    value={activeModule}
+                    onValueChange={setActiveModule}
+                >
+                    <SectionModuleContent value="miembros">
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="text-lg">Miembros activos</CardTitle>
+                                <CardDescription>
+                                    Cuando un lead pide una persona, se asigna a un solo asesor y le llega el aviso. Quien tiene
+                                    productos recibe solo esos; quien no tiene ninguno recibe los leads sin producto. En «Reparto»
+                                    decides si está disponible, cuántos recibe frente a los demás y su turno.
+                                </CardDescription>
+                                {/* Hueco de cobertura: leads que entraron a la cola y que
+                                    ningún asesor cubre. Es lo que el admin necesita ver
+                                    para saber que le falta asignar productos a alguien. */}
+                                {!loading && unassignedLeads > 0 ? (
+                                    <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
+                                        Hay {unassignedLeads} {unassignedLeads === 1 ? 'lead' : 'leads'} en la cola que no cubre
+                                        ningún asesor. {unassignedLeads === 1 ? 'Aparece' : 'Aparecen'} en «Sin asignar» dentro de
+                                        Seguimiento.
+                                    </p>
+                                ) : null}
+                            </CardHeader>
+                            <CardContent>
+                                {loading ? (
+                                    <div className="flex justify-center py-8">
+                                        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                                    </div>
+                                ) : (
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead>Persona y rol</TableHead>
+                                                <TableHead>Reparto y productos</TableHead>
+                                                <TableHead className="w-[210px]">Acciones</TableHead>
                                             </TableRow>
-                                    {sectionMembers.map((member) => {
-                                        // El propietario no se toca: es la cuenta fundadora y
-                                        // degradarla dejaría al negocio sin acceso a facturación.
-                                        const isOwner = member.role === 'company_owner';
-                                        const isSelf = member.user_id === userId;
-                                        const editable = !isOwner && !isSelf && member.status === 'active';
-                                        return (
-                                            <TableRow key={member.user_id} className="[&>td]:align-top">
-                                                <TableCell className="min-w-[200px]">
-                                                    {/* Persona: grupo, nombre, correo, rol y estado en una sola celda, para que «Acciones» quepa sin desplazar. */}
-                                                    {member.groupName ? (
-                                                        <span className="text-sm font-medium">{member.groupName}</span>
-                                                    ) : (
-                                                        <Button
-                                                            type="button"
-                                                            variant="outline"
-                                                            size="sm"
-                                                            className="h-7 border-amber-300 text-xs"
-                                                            onClick={() => setGroupDialog({ member, mode: 'assign' })}
-                                                        >
-                                                            Asignar grupo
-                                                        </Button>
-                                                    )}
-                                                    <div className="mt-1">
-                                                    {/* El nombre ya viajaba en OrganizationMember y no se
-                                                        pintaba. Es el que ven los demas en el selector de
-                                                        asesor, asi que aqui es donde se nota si falta. */}
-                                                    {member.displayName
-                                                        ? <span className="font-medium">{member.displayName}</span>
-                                                        : <span className="text-xs italic text-muted-foreground">Sin nombre</span>}
-                                                    <div className="text-xs text-muted-foreground">{member.email}</div>
-                                                    {member.accessConfirmed === false ? (
-                                                        <p className="mt-1 text-xs text-amber-800">
-                                                            Invitación enviada: aún no entra a la app.
-                                                        </p>
-                                                    ) : null}
-                                                    {member.pendingEmailChange ? (
-                                                        <div className="mt-1 text-xs text-amber-800">
-                                                            <p>
-                                                                Cambio de correo pendiente: {member.pendingEmailChange.maskedEmail}
-                                                                {member.pendingEmailChange.expired
-                                                                    ? '. El enlace venció.'
-                                                                    : '. Cambia cuando lo confirme desde ese correo.'}
-                                                            </p>
-                                                            <div className="mt-1 flex gap-2">
-                                                                <button
+                                        </TableHeader>
+                                        <TableBody>
+                                            {sectionMembersByRole(members.filter((member) => member.status === 'active')).map(({ section, members: sectionMembers }) => (
+                                                <Fragment key={section.key}>
+                                                    {/* Secciones por rol (pedido del dueño, 2026-12-23): administradores arriba, solo lectura abajo. */}
+                                                    <TableRow className="bg-[#F5F5F8] hover:bg-[#F5F5F8]">
+                                                        <TableCell colSpan={3} className="py-2.5">
+                                                            <span className="text-sm font-semibold text-[#071D4F]">{section.title}</span>
+                                                            <span className="ml-2 rounded-full bg-white px-2 py-0.5 text-xs font-medium text-[#5F6F8C]">{sectionMembers.length}</span>
+                                                            <span className="ml-2 text-xs text-[#5F6F8C]">{section.description}</span>
+                                                        </TableCell>
+                                                    </TableRow>
+                                            {sectionMembers.map((member) => {
+                                                // El propietario no se toca: es la cuenta fundadora y
+                                                // degradarla dejaría al negocio sin acceso a facturación.
+                                                const isOwner = member.role === 'company_owner';
+                                                const isSelf = member.user_id === userId;
+                                                const editable = !isOwner && !isSelf && member.status === 'active';
+                                                return (
+                                                    <TableRow key={member.user_id} className="[&>td]:align-top">
+                                                        <TableCell className="min-w-[200px]">
+                                                            {/* Persona: grupo, nombre, correo, rol y estado en una sola celda, para que «Acciones» quepa sin desplazar. */}
+                                                            {member.groupName ? (
+                                                                <span className="text-sm font-medium">{member.groupName}</span>
+                                                            ) : (
+                                                                <Button
                                                                     type="button"
-                                                                    className="underline disabled:opacity-50"
-                                                                    disabled={identityBusyFor === member.user_id}
-                                                                    onClick={() => void handleResendEmailChange(member)}
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    className="h-7 border-amber-300 text-xs"
+                                                                    onClick={() => setGroupDialog({ member, mode: 'assign' })}
                                                                 >
-                                                                    Reenviar enlace
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    className="underline disabled:opacity-50"
-                                                                    disabled={identityBusyFor === member.user_id}
-                                                                    onClick={() => void handleCancelEmailChange(member)}
-                                                                >
-                                                                    Cancelar
-                                                                </button>
+                                                                    Asignar grupo
+                                                                </Button>
+                                                            )}
+                                                            <div className="mt-1">
+                                                            {/* El nombre ya viajaba en OrganizationMember y no se
+                                                                pintaba. Es el que ven los demas en el selector de
+                                                                asesor, asi que aqui es donde se nota si falta. */}
+                                                            {member.displayName
+                                                                ? <span className="font-medium">{member.displayName}</span>
+                                                                : <span className="text-xs italic text-muted-foreground">Sin nombre</span>}
+                                                            <div className="text-xs text-muted-foreground">{member.email}</div>
+                                                            {member.accessConfirmed === false ? (
+                                                                <p className="mt-1 text-xs text-amber-800">
+                                                                    Invitación enviada: aún no entra a la app.
+                                                                </p>
+                                                            ) : null}
+                                                            {member.pendingEmailChange ? (
+                                                                <div className="mt-1 text-xs text-amber-800">
+                                                                    <p>
+                                                                        Cambio de correo pendiente: {member.pendingEmailChange.maskedEmail}
+                                                                        {member.pendingEmailChange.expired
+                                                                            ? '. El enlace venció.'
+                                                                            : '. Cambia cuando lo confirme desde ese correo.'}
+                                                                    </p>
+                                                                    <div className="mt-1 flex gap-2">
+                                                                        <button
+                                                                            type="button"
+                                                                            className="underline disabled:opacity-50"
+                                                                            disabled={identityBusyFor === member.user_id}
+                                                                            onClick={() => void handleResendEmailChange(member)}
+                                                                        >
+                                                                            Reenviar enlace
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            className="underline disabled:opacity-50"
+                                                                            disabled={identityBusyFor === member.user_id}
+                                                                            onClick={() => void handleCancelEmailChange(member)}
+                                                                        >
+                                                                            Cancelar
+                                                                        </button>
+                                                                    </div>
+                                                                </div>
+                                                            ) : null}
                                                             </div>
-                                                        </div>
-                                                    ) : null}
-                                                    </div>
-                                                    {/* Rol dentro de «Persona»: la fila ya es alta por los botones apilados, y así
-                                                        «Acciones» cabe sin desplazar también en una pantalla de 1366 px. */}
-                                                    <div className="mt-2">
-                                                    <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-[#5F6F8C]">Rol</p>
-                                                    {editable ? (
-                                                        <Select
-                                                            value={member.role}
-                                                            disabled={changingRoleFor === member.user_id}
-                                                            onValueChange={(next) => handleRoleChange(member.user_id, next)}
-                                                        >
-                                                            <SelectTrigger className="h-9 w-full max-w-[13rem]"><SelectValue /></SelectTrigger>
-                                                            <SelectContent>
-                                                                {INVITABLE_ROLES.map((r) => (
-                                                                    <SelectItem key={r} value={r}>{roleLabel(r)}</SelectItem>
-                                                                ))}
-                                                            </SelectContent>
-                                                        </Select>
-                                                    ) : (
-                                                        <span className="text-sm">
-                                                            {roleLabel(member.role)}
-                                                            {isSelf ? (
-                                                                <span className="ml-2 text-xs text-muted-foreground">(tú)</span>
-                                                            ) : null}
-                                                        </span>
-                                                    )}
-                                                    </div>
-                                                    <div className="mt-2">
-                                                    {member.accessConfirmed === false ? (
-                                                        <Badge variant="secondary">Aún no entra</Badge>
-                                                    ) : (
-                                                        <Badge variant={member.status === 'active' ? 'default' : 'secondary'}>
-                                                            {member.status === 'active' ? 'Activo' : 'Deshabilitado'}
-                                                        </Badge>
-                                                    )}
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell className="min-w-[170px]">
-                                                    {/* Reparto: disponibilidad (verde/rojo), peso y turno; debajo, los productos que atiende. */}
-                                                    {isRoutingAdvisor(member) ? (
-                                                        <div className="flex flex-wrap gap-1">
-                                                            {(() => {
-                                                                const availability = availabilityBadge(member.leadSettings.available);
-                                                                return (
-                                                                    <Tooltip>
-                                                                        <TooltipTrigger asChild>
-                                                                            <span tabIndex={0} className="inline-flex rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#773AFB]">
-                                                                                <Badge
-                                                                                    className={availability.tone === 'available'
-                                                                                        ? 'gap-1.5 border-emerald-300 bg-emerald-50 font-medium text-emerald-800 hover:bg-emerald-50'
-                                                                                        : 'gap-1.5 border-red-300 bg-red-50 font-medium text-red-700 hover:bg-red-50'}
-                                                                                >
-                                                                                    <span className={`h-2 w-2 rounded-full ${availability.tone === 'available' ? 'bg-emerald-500' : 'bg-red-500'}`} />
-                                                                                    {availability.label}
-                                                                                </Badge>
-                                                                            </span>
-                                                                        </TooltipTrigger>
-                                                                        <TooltipContent className="max-w-xs text-xs leading-5">{availability.help}</TooltipContent>
-                                                                    </Tooltip>
-                                                                );
-                                                            })()}
-                                                            {member.leadSettings.weight !== 1 ? (
-                                                                <Badge variant="secondary" className="font-normal">
-                                                                    {weightLabel(member.leadSettings.weight)}
+                                                            {/* Rol dentro de «Persona»: la fila ya es alta por los botones apilados, y así
+                                                                «Acciones» cabe sin desplazar también en una pantalla de 1366 px. */}
+                                                            <div className="mt-2">
+                                                            <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-[#5F6F8C]">Rol</p>
+                                                            {editable ? (
+                                                                <Select
+                                                                    value={member.role}
+                                                                    disabled={changingRoleFor === member.user_id}
+                                                                    onValueChange={(next) => handleRoleChange(member.user_id, next)}
+                                                                >
+                                                                    <SelectTrigger className="h-9 w-full max-w-[13rem]"><SelectValue /></SelectTrigger>
+                                                                    <SelectContent>
+                                                                        {INVITABLE_ROLES.map((r) => (
+                                                                            <SelectItem key={r} value={r}>{roleLabel(r)}</SelectItem>
+                                                                        ))}
+                                                                    </SelectContent>
+                                                                </Select>
+                                                            ) : (
+                                                                <span className="text-sm">
+                                                                    {roleLabel(member.role)}
+                                                                    {isSelf ? (
+                                                                        <span className="ml-2 text-xs text-muted-foreground">(tú)</span>
+                                                                    ) : null}
+                                                                </span>
+                                                            )}
+                                                            </div>
+                                                            <div className="mt-2">
+                                                            {member.accessConfirmed === false ? (
+                                                                <Badge variant="secondary">Aún no entra</Badge>
+                                                            ) : (
+                                                                <Badge variant={member.status === 'active' ? 'default' : 'secondary'}>
+                                                                    {member.status === 'active' ? 'Activo' : 'Deshabilitado'}
                                                                 </Badge>
+                                                            )}
+                                                            </div>
+                                                        </TableCell>
+                                                        <TableCell className="min-w-[170px]">
+                                                            {/* Reparto: disponibilidad (verde/rojo), peso y turno; debajo, los productos que atiende. */}
+                                                            {isRoutingAdvisor(member) ? (
+                                                                <div className="flex flex-wrap gap-1">
+                                                                    {(() => {
+                                                                        const availability = availabilityBadge(member.leadSettings.available);
+                                                                        return (
+                                                                            <Tooltip>
+                                                                                <TooltipTrigger asChild>
+                                                                                    <span tabIndex={0} className="inline-flex rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#773AFB]">
+                                                                                        <Badge
+                                                                                            className={availability.tone === 'available'
+                                                                                                ? 'gap-1.5 border-emerald-300 bg-emerald-50 font-medium text-emerald-800 hover:bg-emerald-50'
+                                                                                                : 'gap-1.5 border-red-300 bg-red-50 font-medium text-red-700 hover:bg-red-50'}
+                                                                                        >
+                                                                                            <span className={`h-2 w-2 rounded-full ${availability.tone === 'available' ? 'bg-emerald-500' : 'bg-red-500'}`} />
+                                                                                            {availability.label}
+                                                                                        </Badge>
+                                                                                    </span>
+                                                                                </TooltipTrigger>
+                                                                                <TooltipContent className="max-w-xs text-xs leading-5">{availability.help}</TooltipContent>
+                                                                            </Tooltip>
+                                                                        );
+                                                                    })()}
+                                                                    {member.leadSettings.weight !== 1 ? (
+                                                                        <Badge variant="secondary" className="font-normal">
+                                                                            {weightLabel(member.leadSettings.weight)}
+                                                                        </Badge>
+                                                                    ) : null}
+                                                                    {member.leadSettings.schedule ? (
+                                                                        <Badge variant="secondary" className="font-normal">Con turno</Badge>
+                                                                    ) : null}
+                                                                </div>
+                                                            ) : (
+                                                                <span className="text-xs text-muted-foreground">No recibe leads</span>
+                                                            )}
+                                                            <div className="mt-2">
+                                                            {member.products.length === 0 ? (
+                                                                <span className="text-xs text-muted-foreground">
+                                                                    {isRoutingAdvisor(member)
+                                                                        ? 'Generalista: recibe los leads sin producto'
+                                                                        : 'Sin productos asignados'}
+                                                                </span>
+                                                            ) : (
+                                                                <div className="flex flex-wrap gap-1">
+                                                                    {member.products.slice(0, 3).map((product) => (
+                                                                        <Badge key={product} variant="outline" className="font-normal">
+                                                                            {product}
+                                                                        </Badge>
+                                                                    ))}
+                                                                    {member.products.length > 3 ? (
+                                                                        <Badge variant="secondary" className="font-normal">
+                                                                            +{member.products.length - 3}
+                                                                        </Badge>
+                                                                    ) : null}
+                                                                </div>
+                                                            )}
+                                                            {member.openLeads > 0 ? (
+                                                                <p className="mt-1 text-xs text-muted-foreground">
+                                                                    {member.openLeads} {member.openLeads === 1 ? 'lead abierto' : 'leads abiertos'}
+                                                                </p>
                                                             ) : null}
-                                                            {member.leadSettings.schedule ? (
-                                                                <Badge variant="secondary" className="font-normal">Con turno</Badge>
-                                                            ) : null}
-                                                        </div>
-                                                    ) : (
-                                                        <span className="text-xs text-muted-foreground">No recibe leads</span>
-                                                    )}
-                                                    <div className="mt-2">
-                                                    {member.products.length === 0 ? (
-                                                        <span className="text-xs text-muted-foreground">
-                                                            {isRoutingAdvisor(member)
-                                                                ? 'Generalista: recibe los leads sin producto'
-                                                                : 'Sin productos asignados'}
-                                                        </span>
-                                                    ) : (
-                                                        <div className="flex flex-wrap gap-1">
-                                                            {member.products.slice(0, 3).map((product) => (
-                                                                <Badge key={product} variant="outline" className="font-normal">
-                                                                    {product}
-                                                                </Badge>
-                                                            ))}
-                                                            {member.products.length > 3 ? (
-                                                                <Badge variant="secondary" className="font-normal">
-                                                                    +{member.products.length - 3}
-                                                                </Badge>
-                                                            ) : null}
-                                                        </div>
-                                                    )}
-                                                    {member.openLeads > 0 ? (
-                                                        <p className="mt-1 text-xs text-muted-foreground">
-                                                            {member.openLeads} {member.openLeads === 1 ? 'lead abierto' : 'leads abiertos'}
-                                                        </p>
-                                                    ) : null}
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell>
-                                                    {/* Un botón por fila, con su color y su ayuda al pasar el mouse (2026-12-23). */}
-                                                    <div className="flex min-w-[190px] flex-col gap-1.5">
-                                                        {member.accessConfirmed === false && !isSelf ? (
-                                                            <MemberActionButton
-                                                                action="resend_invitation"
-                                                                busy={resendingFor === member.user_id}
-                                                                onClick={() => handleResendInvitation(member)}
-                                                            />
-                                                        ) : null}
-                                                        <MemberActionButton action="edit_identity" onClick={() => setIdentityDialogMember(member)} />
-                                                        {member.accessConfirmed !== false && !isSelf ? (
-                                                            <MemberActionButton
-                                                                action="password_reset"
-                                                                busy={identityBusyFor === member.user_id}
-                                                                onClick={() => void handleSendPasswordReset(member)}
-                                                            />
-                                                        ) : null}
-                                                        {member.status === 'active' ? (
-                                                            <MemberActionButton action="products" onClick={() => setProductsDialogMember(member)} />
-                                                        ) : null}
-                                                        {isRoutingAdvisor(member) ? (
-                                                            <MemberActionButton action="lead_settings" onClick={() => setLeadSettingsMember(member)} />
-                                                        ) : null}
-                                                        {/* Cuando alguien se va: otra persona entra a su grupo y recibe sus
-                                                            «Leads por atender». Requiere que tenga grupo. */}
-                                                        {editable && member.groupId ? (
-                                                            <MemberActionButton action="replace_member" onClick={() => setReplaceDialogMember(member)} />
-                                                        ) : null}
-                                                        {editable ? (
-                                                            <MemberActionButton action="remove_member" onClick={() => setRemoveDialogMember(member)} />
-                                                        ) : null}
-                                                    </div>
-                                                </TableCell>
+                                                            </div>
+                                                        </TableCell>
+                                                        <TableCell>
+                                                            {/* Un botón por fila, con su color y su ayuda al pasar el mouse (2026-12-23). */}
+                                                            <div className="flex min-w-[190px] flex-col gap-1.5">
+                                                                {member.accessConfirmed === false && !isSelf ? (
+                                                                    <MemberActionButton
+                                                                        action="resend_invitation"
+                                                                        busy={resendingFor === member.user_id}
+                                                                        onClick={() => handleResendInvitation(member)}
+                                                                    />
+                                                                ) : null}
+                                                                <MemberActionButton action="edit_identity" onClick={() => setIdentityDialogMember(member)} />
+                                                                {member.accessConfirmed !== false && !isSelf ? (
+                                                                    <MemberActionButton
+                                                                        action="password_reset"
+                                                                        busy={identityBusyFor === member.user_id}
+                                                                        onClick={() => void handleSendPasswordReset(member)}
+                                                                    />
+                                                                ) : null}
+                                                                {member.status === 'active' ? (
+                                                                    <MemberActionButton action="products" onClick={() => setProductsDialogMember(member)} />
+                                                                ) : null}
+                                                                {isRoutingAdvisor(member) ? (
+                                                                    <MemberActionButton action="lead_settings" onClick={() => setLeadSettingsMember(member)} />
+                                                                ) : null}
+                                                                {/* Cuando alguien se va: otra persona entra a su grupo y recibe sus
+                                                                    «Leads por atender». Requiere que tenga grupo. */}
+                                                                {editable && member.groupId ? (
+                                                                    <MemberActionButton action="replace_member" onClick={() => setReplaceDialogMember(member)} />
+                                                                ) : null}
+                                                                {editable ? (
+                                                                    <MemberActionButton action="remove_member" onClick={() => setRemoveDialogMember(member)} />
+                                                                ) : null}
+                                                            </div>
+                                                        </TableCell>
+                                                    </TableRow>
+                                                );
+                                            })}
+                                                </Fragment>
+                                            ))}
+                                        </TableBody>
+                                    </Table>
+                                )}
+                            </CardContent>
+                        </Card>
+
+                        {members.some((member) => member.status !== 'active') && (
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle className="text-lg">Sin acceso</CardTitle>
+                                    <CardDescription>
+                                        Ya no entran al negocio ni reciben leads. Puedes devolverles el acceso cuando
+                                        quieras; volverán sin productos asignados.
+                                    </CardDescription>
+                                </CardHeader>
+                                <CardContent>
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead>Grupo</TableHead>
+                                                <TableHead>Correo</TableHead>
+                                                <TableHead>Rol</TableHead>
+                                                <TableHead className="text-right">Acciones</TableHead>
                                             </TableRow>
-                                        );
-                                    })}
-                                        </Fragment>
-                                    ))}
-                                </TableBody>
-                            </Table>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {members.filter((member) => member.status !== 'active').map((member) => (
+                                                <TableRow key={member.user_id}>
+                                                    <TableCell className="text-sm">{member.groupName ?? '—'}</TableCell>
+                                                    <TableCell>
+                                                        {member.displayName ? <span className="font-medium">{member.displayName}</span> : null}
+                                                        <div className="text-xs text-muted-foreground">{member.email}</div>
+                                                    </TableCell>
+                                                    <TableCell className="text-sm">{roleLabel(member.role)}</TableCell>
+                                                    <TableCell className="text-right">
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            onClick={() => setGroupDialog({ member, mode: 'reactivate' })}
+                                                        >
+                                                            Devolver acceso
+                                                        </Button>
+                                                    </TableCell>
+                                                </TableRow>
+                                            ))}
+                                        </TableBody>
+                                    </Table>
+                                </CardContent>
+                            </Card>
                         )}
-                    </CardContent>
-                </Card>
+                    </SectionModuleContent>
 
-                {members.some((member) => member.status !== 'active') && (
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-lg">Sin acceso</CardTitle>
-                            <CardDescription>
-                                Ya no entran al negocio ni reciben leads. Puedes devolverles el acceso cuando
-                                quieras; volverán sin productos asignados.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>Grupo</TableHead>
-                                        <TableHead>Correo</TableHead>
-                                        <TableHead>Rol</TableHead>
-                                        <TableHead className="text-right">Acciones</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {members.filter((member) => member.status !== 'active').map((member) => (
-                                        <TableRow key={member.user_id}>
-                                            <TableCell className="text-sm">{member.groupName ?? '—'}</TableCell>
-                                            <TableCell>
-                                                {member.displayName ? <span className="font-medium">{member.displayName}</span> : null}
-                                                <div className="text-xs text-muted-foreground">{member.email}</div>
-                                            </TableCell>
-                                            <TableCell className="text-sm">{roleLabel(member.role)}</TableCell>
-                                            <TableCell className="text-right">
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    onClick={() => setGroupDialog({ member, mode: 'reactivate' })}
-                                                >
-                                                    Devolver acceso
-                                                </Button>
-                                            </TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
-                        </CardContent>
-                    </Card>
-                )}
+                    <SectionModuleContent value="invitar">
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="text-lg">Invitar a un integrante</CardTitle>
+                                <CardDescription>
+                                    Recibirá un correo para verificar su cuenta y crear su contraseña.
+                                </CardDescription>
+                            </CardHeader>
+                            <CardContent>
+                                {/* Cuadrícula: en una fila los cinco campos quedaban ilegibles a 1366 px («Nombr», «colega»). */}
+                                <form onSubmit={handleInvite} className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_11rem_14rem_auto]">
+                                    <div className="space-y-1">
+                                        <Label htmlFor="inviteName" className="sr-only">Nombre</Label>
+                                        <Input
+                                            id="inviteName"
+                                            placeholder="Nombre (ej. Lukas)"
+                                            value={inviteName}
+                                            onChange={(e) => setInviteName(e.target.value)}
+                                            disabled={inviting}
+                                            maxLength={120}
+                                            required
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label htmlFor="inviteEmail" className="sr-only">Correo</Label>
+                                        <Input
+                                            id="inviteEmail"
+                                            type="email"
+                                            placeholder="colega@negocio.com"
+                                            value={inviteEmail}
+                                            onChange={(e) => setInviteEmail(e.target.value)}
+                                            disabled={inviting}
+                                            required
+                                        />
+                                    </div>
+                                    <Select value={inviteGroupId} onValueChange={setInviteGroupId} disabled={inviting || availableGroups.length === 0}>
+                                        <SelectTrigger className="w-full" aria-label="Grupo">
+                                            <SelectValue placeholder={availableGroups.length === 0 ? 'Sin grupos libres' : 'Grupo'} />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {availableGroups.map((group) => (
+                                                <SelectItem key={group.id} value={group.id}>{group.name}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    <Select value={inviteRole} onValueChange={setInviteRole} disabled={inviting}>
+                                        <SelectTrigger className="w-full" aria-label="Rol">
+                                            {/* Solo el nombre: la descripción de la opción cortaba el valor en «Operador…». */}
+                                            <SelectValue>{roleLabel(inviteRole)}</SelectValue>
+                                        </SelectTrigger>
+                                        <SelectContent className="max-w-[22rem]">
+                                            {INVITABLE_ROLES.map((r) => (
+                                                <SelectItem key={r} value={r}>
+                                                    <span className="font-medium">{roleLabel(r)}</span>
+                                                    <span className="block text-xs text-muted-foreground">{roleDescription(r)}</span>
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    <Button type="submit" disabled={inviting} className="sm:col-span-2 sm:justify-self-end 2xl:col-span-1">
+                                        {inviting ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4 mr-2" />}
+                                        Invitar
+                                    </Button>
+                                </form>
+                                <p className="mt-3 text-xs text-muted-foreground">
+                                    <strong>{roleLabel(inviteRole)}:</strong> {roleDescription(inviteRole)}
+                                </p>
+                                {!loading && availableGroups.length === 0 ? (
+                                    <p className="mt-2 text-xs text-amber-800">
+                                        Para invitar a alguien primero crea su grupo en{' '}
+                                        <button
+                                            type="button"
+                                            className="font-semibold underline underline-offset-2"
+                                            onClick={() => setActiveModule('grupos')}
+                                        >
+                                            «Grupos»
+                                        </button>
+                                        : cada persona entra a un grupo libre.
+                                    </p>
+                                ) : null}
+                            </CardContent>
+                        </Card>
 
-                {pendingInvitations.length > 0 && (
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-lg">Invitaciones pendientes</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>Grupo</TableHead>
-                                        <TableHead>Correo</TableHead>
-                                        <TableHead>Rol</TableHead>
-                                        <TableHead className="text-right">Acciones</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {pendingInvitations.map((invitation) => (
-                                        <TableRow key={invitation.id}>
-                                            <TableCell className="text-sm">{invitation.groupName ?? '—'}</TableCell>
-                                            <TableCell>{invitation.email}</TableCell>
-                                            <TableCell>{roleLabel(invitation.role)}</TableCell>
-                                            <TableCell className="text-right">
-                                                <Button variant="ghost" size="sm" onClick={() => handleRevoke(invitation.id)}>
-                                                    Revocar
-                                                </Button>
-                                            </TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
-                        </CardContent>
-                    </Card>
-                )}
+                        {pendingInvitations.length > 0 && (
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle className="text-lg">Invitaciones pendientes</CardTitle>
+                                </CardHeader>
+                                <CardContent>
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead>Grupo</TableHead>
+                                                <TableHead>Correo</TableHead>
+                                                <TableHead>Rol</TableHead>
+                                                <TableHead className="text-right">Acciones</TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {pendingInvitations.map((invitation) => (
+                                                <TableRow key={invitation.id}>
+                                                    <TableCell className="text-sm">{invitation.groupName ?? '—'}</TableCell>
+                                                    <TableCell>{invitation.email}</TableCell>
+                                                    <TableCell>{roleLabel(invitation.role)}</TableCell>
+                                                    <TableCell className="text-right">
+                                                        <Button variant="ghost" size="sm" onClick={() => handleRevoke(invitation.id)}>
+                                                            Revocar
+                                                        </Button>
+                                                    </TableCell>
+                                                </TableRow>
+                                            ))}
+                                        </TableBody>
+                                    </Table>
+                                </CardContent>
+                            </Card>
+                        )}
+                    </SectionModuleContent>
+
+                    <SectionModuleContent value="grupos">
+                        <TeamGroupsCard
+                            groups={groups}
+                            loading={loading}
+                            onCreate={handleCreateGroup}
+                            onRename={handleRenameGroup}
+                            onDelete={handleDeleteGroup}
+                        />
+                    </SectionModuleContent>
+                </SectionModules>
 
                 <MemberProductsDialog
                     member={productsDialogMember}

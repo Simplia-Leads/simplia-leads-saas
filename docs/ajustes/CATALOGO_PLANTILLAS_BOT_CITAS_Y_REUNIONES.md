@@ -1,6 +1,6 @@
 # Catálogo de plantillas del bot — Citas y Reuniones
 
-**Versión:** 1.0 · **Fecha:** 2026-08-24 · **Estado:** vigente
+**Versión:** 1.1 · **Fecha:** 2026-12-29 · **Estado:** vigente (1.1: §«Datos de una plantilla»)
 
 ## 1. Qué es este documento
 
@@ -24,6 +24,29 @@ Las plantillas se dividen en tres grupos:
 - `${businessName}`, `${locationTerm}` (p. ej. "sucursales", "agencias", "sedes" — configurable por negocio), `${locationTermOne}` (forma singular) → se interpolan con la configuración real del negocio al compilar.
 - `\\n` en el código fuente son saltos de línea dentro del texto de la plantilla; aquí se muestran ya como saltos de línea reales.
 - Un bloque `{{ ... }}` es una expresión de n8n (no texto fijo) que decide si una línea se incluye o no (p. ej. pedir celular solo en ciertos canales).
+
+### Datos de una plantilla
+
+Cómo se editan los datos (`[nombre]`, `[fecha]`, `{listado_agencias_con_formato}`…) en Asistente de Ventas → Configuración del asistente → Plantillas, desde el 2026-12-28 (pedido del dueño). Antes se editaban letra por letra, y un dato a medias (`[nomb`) dejaba de ser un dato y le llegaba al cliente tal cual.
+
+- **Cada dato es una sola pieza.** Reglas en `src/domain/bre/templateVariables.ts`; el editor (`src/shared/ui/forms/TemplateVariableEditor.tsx`) solo las aplica.
+  - Se pinta como una pastilla.
+  - «Borrar» o «Supr» junto a él lo quitan entero. El editor selecciona el dato y deja que el navegador lo borre, así Ctrl+Z lo devuelve.
+  - El cursor no puede quedar dentro de un dato, y una selección que corta uno lo toma entero.
+- **Qué cuenta como dato:** una palabra entre corchetes (`[nombre]`, también con tildes, como `[día]`) o entre llaves simples (`{zona_deducida}`). `{{ }}` no es un dato: es una expresión de n8n, y el servidor la rechaza en una plantilla.
+- **Los botones** (`templateVariableOptions`):
+  - «Nombre del cliente» siempre, porque el asistente lo conoce en cualquier plantilla;
+  - después, cada dato conocido que esa plantilla ya usa, en el orden en que aparece. Un dato de otra situación no tendría valor en esta y el asistente lo dejaría vacío, así que no se ofrece.
+
+  Los nombres en español están en `TEMPLATE_VARIABLE_LABELS`. Un dato que no esté ahí se muestra con su nombre técnico legible y no tiene botón.
+- **Al ponerlo**, se agrega un espacio si va pegado a una palabra o a una coma (`buildVariableInsertion`): «Hola|!» → «Hola [nombre]!».
+- **Si el cliente todavía no dio su nombre:**
+  - el prompt le ordena al asistente poner `[nombre]` solo si el cliente lo escribió en la conversación y, si no, quitarlo junto con el espacio o la coma que lo acompaña;
+  - las plantillas que salen sin modelo (bienvenida y «no le interesa», nodo `QUALIFICATION_DIRECT_REPLY` de n8n) lo quitan y limpian el espacio antes de la puntuación.
+
+  «Así lo verá el cliente» (`previewTemplateText`) muestra las dos versiones: «Si ya dio su nombre (por ejemplo, Ana)» y «Si todavía no lo dio».
+- **Lo que se guarda no cambió:** el texto, con `[nombre]` como texto. El compilador, el prompt y n8n siguen igual.
+- **Prueba:** `tests/domain/templateVariables.test.mjs`.
 
 ---
 

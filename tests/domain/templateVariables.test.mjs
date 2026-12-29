@@ -1,0 +1,154 @@
+// Los datos de una plantilla del asistente se editan como una sola pieza (pedido del dueño, 2026-12-28):
+// «[nombre]» se borra entero con una tecla, el cursor nunca queda dentro de un dato y la vista previa dice qué ve el
+// cliente con y sin su nombre. Las frases son las de las plantillas por defecto de onboarding-bre-api.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import createJiti from 'jiti';
+
+const jiti = createJiti(import.meta.url);
+const {
+    findTemplateTokens,
+    snapSelectionToTokens,
+    tokenRangeForDelete,
+    buildVariableInsertion,
+    insertTemplateVariable,
+    templateVariableLabel,
+    templateVariableOptions,
+    templateUsesCustomerName,
+    previewTemplatePlainText,
+    previewTemplateText,
+    isKnownTemplateVariable,
+} = jiti('../../src/domain/bre/templateVariables.ts');
+
+const caret = (position) => ({ start: position, end: position });
+
+test('encuentra los datos entre corchetes y entre llaves, con tilde y sin importar mayúsculas', () => {
+    const text = 'Para la sede [agencia], ya tenemos una cita el [día] a las [hora]. {listado_agencias_con_formato} [Nombre]';
+    const tokens = findTemplateTokens(text);
+    assert.deepEqual(tokens.map((token) => token.key), ['agencia', 'día', 'hora', 'listado_agencias_con_formato', 'nombre']);
+    assert.deepEqual(tokens.map((token) => token.style), ['bracket', 'bracket', 'bracket', 'brace', 'bracket']);
+    for (const token of tokens) assert.equal(text.slice(token.start, token.end), token.raw);
+});
+
+test('una expresión {{ }} de n8n no es un dato, ni lo que no empieza por letra', () => {
+    assert.deepEqual(findTemplateTokens('Hola {{nombre}} y {{ $json.x }}'), []);
+    assert.deepEqual(findTemplateTokens('Opción [1], [ ] y [con espacio]'), []);
+});
+
+test('«Borrar» justo después de [nombre] lo toma entero; «Supr» justo antes, también', () => {
+    const text = 'Perfecto [nombre], ya tengo sus datos.';
+    const start = text.indexOf('[nombre]');
+    const end = start + '[nombre]'.length;
+    assert.deepEqual(tokenRangeForDelete(text, caret(end), 'Backspace'), { start, end });
+    assert.deepEqual(tokenRangeForDelete(text, caret(start), 'Delete'), { start, end });
+    // Lejos de un dato, el navegador borra como siempre.
+    assert.equal(tokenRangeForDelete(text, caret(3), 'Backspace'), null);
+    assert.equal(tokenRangeForDelete(text, caret(end), 'Delete'), null, 'después del dato, Supr borra la coma');
+    assert.equal(tokenRangeForDelete(text, caret(start), 'Backspace'), null, 'antes del dato, Borrar borra el espacio');
+});
+
+test('una selección que corta un dato se agranda para borrarlo entero', () => {
+    const text = 'Gracias, [nombre]. Hoy es [fecha_base_oficial].';
+    const start = text.indexOf('[nombre]');
+    assert.deepEqual(tokenRangeForDelete(text, { start: start + 3, end: start + 5 }, 'Backspace'), { start, end: start + 8 });
+    const from = text.indexOf('Hoy');
+    const fecha = text.indexOf('[fecha');
+    assert.deepEqual(
+        tokenRangeForDelete(text, { start: from, end: fecha + 4 }, 'Delete'),
+        { start: from, end: fecha + '[fecha_base_oficial]'.length },
+    );
+    assert.equal(tokenRangeForDelete(text, { start: 0, end: 7 }, 'Delete'), null, 'una selección limpia no se toca');
+});
+
+test('un clic dentro de un dato deja el cursor en su borde más cercano', () => {
+    const text = '¡Hola [nombre]!';
+    const start = text.indexOf('[nombre]');
+    const end = start + '[nombre]'.length;
+    assert.deepEqual(snapSelectionToTokens(text, caret(start + 2)), caret(start));
+    assert.deepEqual(snapSelectionToTokens(text, caret(end - 2)), caret(end));
+    assert.deepEqual(snapSelectionToTokens(text, caret(start)), caret(start), 'en el borde no se mueve');
+});
+
+test('las flechas atraviesan el dato hacia donde iban, sin quedar atrapadas', () => {
+    const text = '¡Hola [nombre]!';
+    const start = text.indexOf('[nombre]');
+    const end = start + '[nombre]'.length;
+    // → desde el borde izquierdo: salta al derecho.
+    assert.deepEqual(snapSelectionToTokens(text, caret(start + 1), caret(start)), caret(end));
+    // ← desde el borde derecho: salta al izquierdo.
+    assert.deepEqual(snapSelectionToTokens(text, caret(end - 1), caret(end)), caret(start));
+});
+
+test('Mayús + flecha selecciona el dato entero y también se puede achicar', () => {
+    const text = 'Hola [nombre] gracias';
+    const start = text.indexOf('[nombre]');
+    const end = start + '[nombre]'.length;
+    // Agranda hacia la derecha: el final entra al dato y se va a su borde derecho.
+    assert.deepEqual(snapSelectionToTokens(text, { start: 0, end: start + 1 }, { start: 0, end: start }), { start: 0, end });
+    // Achica hacia la izquierda desde el borde derecho: el final se va al borde izquierdo.
+    assert.deepEqual(snapSelectionToTokens(text, { start: 0, end: end - 1 }, { start: 0, end }), { start: 0, end: start });
+    // Arrastrar con el mouse desde dentro del dato: lo toma entero.
+    assert.deepEqual(snapSelectionToTokens(text, { start: start + 2, end: text.length }), { start, end: text.length });
+});
+
+test('el botón pone el dato con los espacios justos', () => {
+    assert.equal(buildVariableInsertion('Hola!', caret(4), '[nombre]'), ' [nombre]');
+    assert.equal(buildVariableInsertion('¡', caret(1), '[nombre]'), '[nombre]');
+    assert.equal(buildVariableInsertion('Hola gracias', caret(5), '[nombre]'), '[nombre] ');
+    assert.equal(buildVariableInsertion('Gracias,', caret(8), '[nombre]'), ' [nombre]');
+    assert.equal(buildVariableInsertion('', caret(0), '[nombre]'), '[nombre]');
+    const inserted = insertTemplateVariable('¡Hola!', caret(5), '[nombre]');
+    assert.deepEqual(inserted, { text: '¡Hola [nombre]!', caret: '¡Hola [nombre]'.length });
+});
+
+test('poner un dato con el cursor dentro de otro nunca lo parte', () => {
+    const text = 'Hola [nombre]';
+    const inserted = insertTemplateVariable(text, caret(text.indexOf('[nombre]') + 3), '[nombre]');
+    assert.equal(findTemplateTokens(inserted.text).length, 2);
+    assert.match(inserted.text, /^Hola \[nombre\] ?\[nombre\]$/);
+});
+
+test('sin nombre, la frase queda bien puntuada como la deja el asistente', () => {
+    const cases = [
+        ['¡Hola [nombre]! Gracias por escribir.', '¡Hola! Gracias por escribir.'],
+        ['Perfecto [nombre], ya tengo sus datos iniciales.', 'Perfecto, ya tengo sus datos iniciales.'],
+        ['Apreciamos mucho su tiempo [nombre]. Será un placer atenderle.', 'Apreciamos mucho su tiempo. Será un placer atenderle.'],
+        ['Perfecto, [nombre]. Por lo que me comenta', 'Perfecto. Por lo que me comenta'],
+        ['¡Gracias, [nombre]!\n\nPara la sede', '¡Gracias!\n\nPara la sede'],
+        ['Gracias por compartir su ubicación [nombre].', 'Gracias por compartir su ubicación.'],
+        ['[nombre], gracias por escribirnos.', 'Gracias por escribirnos.'],
+    ];
+    for (const [template, expected] of cases) assert.equal(previewTemplatePlainText(template), expected, template);
+});
+
+test('con nombre, el nombre va donde estaba el dato', () => {
+    assert.equal(previewTemplatePlainText('¡Hola [nombre]! Gracias.', { name: 'Ana' }), '¡Hola Ana! Gracias.');
+    assert.equal(previewTemplatePlainText('Perfecto, [NOMBRE].', { name: 'Ana' }), 'Perfecto, Ana.');
+});
+
+test('los demás datos se muestran con su nombre en español', () => {
+    const segments = previewTemplateText('Le esperamos el [fecha] a las [hora] en [agencia].', { name: 'Ana' });
+    assert.deepEqual(
+        segments.filter((segment) => segment.kind === 'variable').map((segment) => segment.label),
+        ['Fecha', 'Hora', 'Sede elegida'],
+    );
+    assert.equal(previewTemplatePlainText('Hoy es [fecha_base_oficial].'), 'Hoy es «Fecha de hoy».');
+});
+
+test('los botones: «Nombre del cliente» siempre y después los datos conocidos que ya usa la plantilla', () => {
+    const saved = 'Le esperamos el [fecha] a las [hora] en {listado_agencias_con_formato}. [Importante] [nombre]';
+    const draft = 'Le esperamos el [fecha].';
+    const options = templateVariableOptions(saved, draft);
+    assert.deepEqual(options.map((option) => option.raw), ['[nombre]', '[fecha]', '[hora]', '{listado_agencias_con_formato}']);
+    assert.deepEqual(options.map((option) => option.label), ['Nombre del cliente', 'Fecha', 'Hora', 'Lista de sedes']);
+    assert.deepEqual(templateVariableOptions('Sin datos').map((option) => option.key), ['nombre']);
+});
+
+test('nombres legibles y quién usa el nombre', () => {
+    assert.equal(templateVariableLabel('nombre'), 'Nombre del cliente');
+    assert.equal(templateVariableLabel('DÍA'), 'Día');
+    assert.equal(templateVariableLabel('zona_extra'), 'Zona extra');
+    assert.equal(isKnownTemplateVariable('zona_extra'), false);
+    assert.equal(templateUsesCustomerName('Hola [Nombre]'), true);
+    assert.equal(templateUsesCustomerName('Hola [nombre_apellido]'), false);
+});

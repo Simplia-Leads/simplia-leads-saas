@@ -77,7 +77,7 @@ test("n8n pega el aviso de ask_field cuando el runtime manda lopd (sin parche) y
 
 test("Ajustes ya no tiene el campo del aviso y lo guardado se conserva", async () => {
     const form = await read("src/features/sales-assistant/ui/BotTextForms.tsx");
-    const restrictions = form.slice(form.indexOf("export const RestrictionsForm"), form.indexOf("const PLACEMENT_LABELS"));
+    const restrictions = form.slice(form.indexOf("export const RestrictionsForm"), form.indexOf("export const TemplatesForm"));
     assert.doesNotMatch(restrictions, /lopdp|<Label[^>]*>Aviso de protección de datos|bot-lopdp/i, "ni campo, ni etiqueta, ni estado");
     assert.match(restrictions, /title="Restricciones"/);
     assert.match(restrictions, /onSave\('restrictions', \{ restrictions: serializeRestrictions\(items\) \}\)/);

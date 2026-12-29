@@ -44,6 +44,7 @@ const PAGE_TITLES: Record<string, string> = {
     '/ayuda': 'Centro de Ayuda',
     '/ajustes': 'Ajustes',
     '/ajustes/cuenta': 'Ajustes · Cuenta',
+    '/ajustes/actividad': 'Ajustes · Actividad',
     '/ajustes/notificaciones': 'Ajustes · Notificaciones',
     '/ajustes/elegir-plan': 'Ajustes · Elegir plan',
     '/ajustes/facturacion': 'Ajustes · Facturación',

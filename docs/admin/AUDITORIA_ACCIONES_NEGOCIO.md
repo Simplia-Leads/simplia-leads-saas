@@ -1,13 +1,14 @@
 # Auditoría interna de clicks y trazabilidad — Registro de cambios de negocio
 
-**Versión:** 1.1
-**Fecha:** 2026-12-27
+**Versión:** 1.2
+**Fecha:** 2026-12-29
 **Estado:** Desplegado en producción y verificado end-to-end (sin navegador, sesión minteada vía Auth Admin API — ver §7).
 
 ## Control de documento
 
 | Versión | Fecha | Cambio |
 |---|---|---|
+| 1.2 | 2026-12-29 | `/ajustes/actividad` por temas (§«Temas de Actividad»): un módulo por tema, filtrado en el servidor y 20 por página. En el entorno de pruebas hasta «a producción». |
 | 1.1 | 2026-12-27 | `onboarding-bre-api` se audita en un solo punto (§3 bis): 32 acciones que escribe una persona, con «a nombre de» cuando la hace Simplia. Decisión del dueño: Simplia actúa como el administrador que elige, también en la configuración inicial. |
 | 1.0 | 2026-08-28 | Primera versión: tabla `public.organization_action_log`, helper `auditedAction()`, instrumentación de 16 acciones de autoservicio en `organization-integrations-api` y `payments-onboarding-api`, vista cliente `/ajustes/actividad`, vista portal `/admin` → Seguridad → Auditoría → "Negocios". Corrige de paso un bug preexistente en `list_audit_events` (ver §8). |
 
@@ -57,7 +58,7 @@ Esta función tiene decenas de acciones en un mismo `serve`, así que no se envo
 
 ## 4. Vista cliente — `/ajustes/actividad`
 
-Nueva sección "Actividad" en Ajustes (`ActivityLogSection.tsx`), visible a **todos los roles** (como "Cuenta" — es autoservicio de transparencia, no requiere permisos de administración). Lee `organization_action_log` directamente vía RLS (`src/infrastructure/supabase/OrganizationActionLogClient.ts`), sin pasar por una Edge Function — la RLS ya acota a la organización del usuario autenticado.
+Nueva sección "Actividad" en Ajustes (`ActivityLogSection.tsx`), visible a **todos los roles** (como "Cuenta" — es autoservicio de transparencia, no requiere permisos de administración). Lee `organization_action_log` directamente vía RLS (`src/infrastructure/supabase/OrganizationActionLogClient.ts`), sin pasar por una Edge Function — la RLS ya acota a la organización del usuario autenticado. La pantalla va por temas y muestra 20 filas por página: ver §«Temas de Actividad».
 
 ## 5. Vista portal — `/admin` → Seguridad → Auditoría → "Negocios"
 
@@ -116,3 +117,16 @@ atendio que.
 La pantalla `/ajustes/actividad` muestra la columna «Quien» desde el 2026-11-30; antes pedia
 `actor_user_id` y lo descartaba, porque `user_profiles` tiene RLS de «solo yo» y hacia falta
 `public.organization_member_names` para resolver el nombre de un companero.
+
+## Temas de Actividad (2026-12-28)
+
+`/ajustes/actividad` muestra un tema a la vez, como las demás secciones de Ajustes (pedido del dueño; `docs/ajustes/README.md` §«Módulos de cada sección»). Los temas son «Todo», «Leads», «Equipo», «Asistente de Ventas», «Canales e integraciones», «Campañas» y «Facturación», con el tema abierto en `?modulo=`.
+
+- **Cada acción va en un solo tema:** `ORGANIZATION_ACTION_CATEGORY_CODES` en `src/domain/audit/organizationActionCategories.ts`.
+  - Vive aparte de `organizationActionLabels.ts` a propósito: ese archivo es copia exacta del de Deno, y el servidor no necesita los temas.
+  - **Una acción nueva necesita su tema**, o solo aparece en «Todo». `tests/domain/organizationActionCategories.test.mjs` falla si una acción con etiqueta no tiene tema.
+- **El tema filtra en el servidor.** `listMyOrganizationActions(orgId, { limit, offset, actions })` agrega `.in('action', …)`, así el total y las páginas son las del tema y no las de todo el registro. Solo se consulta el tema abierto.
+- **20 filas por página:** `buildServerPageState` + `TablePaginationControls` (`docs/architecture/PAGINACION_DE_LISTAS.md`). Cambiar de tema vuelve a la página 1. Si el total baja, se pasa a la última página que existe.
+- **Quien no ve todo el registro tiene solo «Todo», «Leads» y «Equipo».** Son todos los roles salvo propietario, administrador del negocio, administrador del proyecto y Simplia.
+  - El motivo: la RLS solo les entrega las acciones sobre leads y las suyas propias (§«Acciones sobre leads»), así que los demás temas les saldrían vacíos (`LIMITED_ACTIVITY_CATEGORIES`).
+  - `hasFullActivityAccess` (`src/features/settings/model/settingsModules.ts`) repite los roles de la política `organization_action_log_read`. `tests/features/settingsModules.test.mjs` los compara con la última migración que la define: si la política cambia de roles, la prueba lo avisa.

@@ -321,7 +321,10 @@ El SLA humano es un día laborable. `requires_information` concede 48 horas y un
 
 ### 6.1 `/facturacion`
 
-La página (`/ajustes/facturacion`) muestra:
+La página (`/ajustes/facturacion`) muestra lo de abajo. En el entorno de pruebas (2026-12-28, hasta «a producción»)
+va por módulos, «Plan y consumo», «Pagos», «Facturas» y «Datos de facturación», y abre en «Pagos» cuando hay algo
+que pagar. El resumen de lo pendiente queda arriba de los módulos, y los correos de cobro abren `?modulo=pagos`
+(`docs/ajustes/README.md` §«Módulos de cada sección»).
 
 - «Cómo funciona tu cobro mensual» (`MonthlyPaymentGuide`): los cinco pasos con las fechas
   reales del ciclo (avisos con el monto aproximado, cierre, último día, suspensión y

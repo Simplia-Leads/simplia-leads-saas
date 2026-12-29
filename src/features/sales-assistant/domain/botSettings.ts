@@ -18,7 +18,6 @@ export type BotSettingsModuleKey =
     | 'behavior'
     | 'faqs'
     | 'templates'
-    | 'filters'
     | 'qualifying'
     /** Preguntas filtro + datos del lead en un guardado (2026-10-26). */
     | 'qualifying_flow'
@@ -53,6 +52,10 @@ export interface BotBusinessContextField {
     status: string;
 }
 
+/**
+ * Una regla de `bre.filter_rules`. Ya no se edita en la app (2026-12-28): la arma el sistema al generar el asistente y
+ * entra al prompt en `filters_block`. El tipo sigue porque `get_bot_settings` la devuelve.
+ */
 export interface BotFilterRule {
     ruleKey: string;
     question: string;
@@ -197,7 +200,8 @@ export const PROMPT_BLOCK_LABELS: Record<string, string> = {
     agenda_block: 'Agenda',
     lead_fields_block: 'Datos del lead',
     catalog_block: 'Productos y servicios',
-    filters_block: 'Filtros',
+    // Las reglas que el sistema arma desde «Qué preguntar antes» y «Datos del lead»; ya no hay pestaña «Filtros».
+    filters_block: 'Reglas automáticas del asistente',
     qualifying_tree_block: 'Preguntas filtro',
     lopdp_block: 'Protección de datos',
     templates_block: 'Plantillas',

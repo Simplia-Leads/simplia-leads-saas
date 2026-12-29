@@ -14,6 +14,8 @@ import { parseRestrictions, restrictionsAreValid, serializeRestrictions } from '
 import { RestrictionsEditor } from '@/shared/ui/onboarding/RestrictionsEditor';
 import { ToneAndEmojiPicker } from '@/shared/ui/onboarding/ToneAndEmojiPicker';
 import { normalizeAddressForm } from '@/domain/bre/addressForm';
+import { templateUsesCustomerName, templateVariableOptions } from '@/domain/bre/templateVariables';
+import { TemplateMessagePreview, TemplateVariableEditor } from '@/shared/ui/forms/TemplateVariableEditor';
 import {
     faqEntryIsComplete,
     parseFaqEntries,
@@ -22,7 +24,6 @@ import {
     templateContentIsValid,
     templateRuntimeToEditorText,
     type BotFaqEntry,
-    type BotFilterRule,
     type BotSettings,
     type BotSettingsModuleKey,
     type BotTemplateEntry,
@@ -291,101 +292,6 @@ export const RestrictionsForm = ({
     );
 };
 
-const PLACEMENT_LABELS: Record<BotFilterRule['placement'], string> = {
-    welcome: 'Bienvenida',
-    after_welcome: 'Después de bienvenida',
-    before_scheduling: 'Antes de agendar',
-};
-
-export const FiltersForm = ({
-    filters,
-    saving,
-    onSave,
-}: { filters: BotFilterRule[]; saving: boolean; onSave: SaveHandler }) => {
-    const [rows, setRows] = useState<BotFilterRule[]>(filters);
-
-    const updateRow = (index: number, patch: Partial<BotFilterRule>) => {
-        setRows((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
-    };
-
-    return (
-        <FormShell
-            title="Filtros y validaciones"
-            description="Preguntas filtro y reglas que deciden cuándo el asistente avanza, pide datos o bloquea la confirmación."
-        >
-            <form
-                className="space-y-4"
-                onSubmit={(e) => {
-                    e.preventDefault();
-                    void onSave('filters', { filters: rows }).catch(() => undefined);
-                }}
-            >
-                <div className="space-y-3">
-                    {rows.map((row, index) => (
-                        <div key={`${row.ruleKey}-${index}`} className="space-y-2 rounded-lg border p-3">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <Input
-                                    className="w-56 font-mono text-xs"
-                                    value={row.ruleKey}
-                                    onChange={(e) => updateRow(index, { ruleKey: e.target.value })}
-                                    placeholder="identificador_regla"
-                                />
-                                <Select value={row.gateType} onValueChange={(value) => updateRow(index, { gateType: value as BotFilterRule['gateType'] })}>
-                                    <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="non_blocking">No bloqueante</SelectItem>
-                                        <SelectItem value="blocking">Bloqueante</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                                <Select value={row.placement} onValueChange={(value) => updateRow(index, { placement: value as BotFilterRule['placement'] })}>
-                                    <SelectTrigger className="w-52"><SelectValue /></SelectTrigger>
-                                    <SelectContent>
-                                        {Object.entries(PLACEMENT_LABELS).map(([value, label]) => (
-                                            <SelectItem key={value} value={value}>{label}</SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    className="ml-auto text-destructive"
-                                    onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
-                                >
-                                    <Trash2 className="h-4 w-4" />
-                                </Button>
-                            </div>
-                            <Textarea
-                                value={row.question}
-                                onChange={(e) => updateRow(index, { question: e.target.value })}
-                                rows={2}
-                                placeholder="Instrucción o pregunta del filtro"
-                            />
-                        </div>
-                    ))}
-                </div>
-                <div className="flex gap-2">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => setRows((prev) => [...prev, {
-                            ruleKey: `filtro_${prev.length + 1}`,
-                            question: '',
-                            gateType: 'non_blocking',
-                            placement: 'after_welcome',
-                            reason: 'Configurado desde Ajustes.',
-                        }])}
-                    >
-                        <Plus className="mr-1 h-4 w-4" />
-                        Agregar filtro
-                    </Button>
-                    <SaveButton saving={saving} disabled={rows.length === 0} />
-                </div>
-            </form>
-        </FormShell>
-    );
-};
-
 export const TemplatesForm = ({
     templates,
     saving,
@@ -416,7 +322,7 @@ export const TemplatesForm = ({
     return (
         <FormShell
             title="Plantillas de mensajes"
-            description="Mensajes literales que el asistente usa en cada situación. Edita el contenido manteniendo los marcadores entre corchetes, por ejemplo [nombre]."
+            description="Los mensajes que el asistente envía tal cual en cada situación. Puedes cambiar el texto; los datos del cliente, como [nombre], los completa el asistente al enviar."
         >
             <div className="space-y-4">
                 <Select value={selected} onValueChange={setSelected}>
@@ -464,16 +370,36 @@ export const TemplatesForm = ({
                             }).then(() => setDrafts((prev) => ({ ...prev, [current.name]: draft }))).catch(() => undefined);
                         }}
                     >
-                        <Textarea
+                        <Label htmlFor="bot-template-content">Mensaje</Label>
+                        {/* Datos como piezas enteras (pedido del dueño, 2026-12-28): `[nombre]` se borra con una tecla y se
+                            pone con un botón. La clave remonta el editor al cambiar de plantilla, con su cursor limpio. */}
+                        <TemplateVariableEditor
+                            key={current.name}
+                            id="bot-template-content"
                             value={draft}
-                            onChange={(e) => setDrafts((prev) => ({ ...prev, [current.name]: e.target.value }))}
-                            rows={10}
-                            className="text-sm leading-relaxed"
+                            onChange={(next) => setDrafts((prev) => ({ ...prev, [current.name]: next }))}
+                            variables={templateVariableOptions(currentEditorContent, draft)}
+                            minRows={10}
+                            aria-describedby="bot-template-help"
                             placeholder="Escribe el mensaje tal como quieres que lo vea el cliente. Usa Enter para separar líneas."
                         />
-                        <p className="text-xs text-muted-foreground">
-                            Usa Enter normalmente para crear saltos de línea; el formato técnico se gestiona automáticamente.
-                        </p>
+                        <div id="bot-template-help" className="space-y-1.5 rounded-md border border-[#DFDDED] bg-[#F5F5F8] p-3 text-xs leading-5 text-[#5F6F8C]">
+                            <p>
+                                <strong className="text-[#071D4F]">Datos del cliente.</strong> Toca un botón de arriba para
+                                poner un dato donde está el cursor. En el texto se ve entre corchetes, como{' '}
+                                <span className="rounded bg-[#773AFB]/15 px-1 font-medium text-[#4B22B8]">[nombre]</span>, y se
+                                borra entero con una sola tecla.
+                            </p>
+                            <p>
+                                Al enviar, el asistente cambia cada dato por el real. El nombre es el que el cliente escribió
+                                en la conversación: si todavía no lo dio, esa parte no aparece y la frase queda bien escrita.
+                            </p>
+                            <p>
+                                ¿Borraste un dato sin querer? Ctrl+Z lo devuelve. Usa Enter para separar líneas; el formato
+                                técnico se arregla solo.
+                            </p>
+                        </div>
+                        {templateUsesCustomerName(draft) && <TemplateMessagePreview text={draft} sampleName="Ana" />}
                         {!isValid && draft.trim().length > 0 && (
                             <p className="text-sm text-destructive">
                                 La plantilla debe tener al menos 10 caracteres y no puede contener expresiones {'{{ }}'}.

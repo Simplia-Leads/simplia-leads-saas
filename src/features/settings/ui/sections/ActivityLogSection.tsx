@@ -1,11 +1,22 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuth } from '@/context/useAuth';
+import { actionCodesForCategory, isOrganizationActionCategory } from '@/domain/audit/organizationActionCategories';
+import { buildServerPageState, serverPageOffset, WINDOWED_LIST_PAGE_SIZE } from '@/lib/windowedList';
+import { useModuleParam } from '@/shared/navigation/useModuleParam';
+import { TablePaginationControls } from '@/shared/ui/dashboard/TablePaginationControls';
+import { SectionModuleContent, SectionModules } from '@/shared/ui/navigation/SectionModules';
+import {
+    ACTIVITY_ALL_MODULE,
+    activityModuleDescription,
+    activityModules,
+    hasFullActivityAccess,
+    moduleIds,
+} from '../../model/settingsModules';
 import {
     listMyOrganizationActions,
     listOrganizationMemberIdentityHistory,
@@ -15,7 +26,8 @@ import {
 import { actionLabel } from '@/domain/audit/organizationActionLabels';
 import { indexMemberIdentityHistory, memberNameAt, type MemberIdentityIndex } from '@/domain/team/memberIdentity';
 
-const PAGE_SIZE = 50;
+/** 20 filas por página, como toda lista que crece (docs/architecture/PAGINACION_DE_LISTAS.md). */
+const PAGE_SIZE = WINDOWED_LIST_PAGE_SIZE;
 
 /**
  * Cómo se nombra a quien hizo la acción.
@@ -95,15 +107,34 @@ const RESULT_LABEL: Record<string, string> = {
     denied: 'Denegado',
 };
 
-/** "Mis acciones" (autoservicio) — historial de lo que se hizo dentro de esta organización. */
+/**
+ * Ajustes → Actividad: lo que se hizo dentro del negocio. Un módulo por tema (2026-12-28) que filtra en el servidor
+ * (`.in('action', …)`), 20 filas por página. Quien no ve el registro completo solo tiene los temas que la RLS le
+ * entrega (Leads y Equipo), para que ninguno le salga vacío sin explicación.
+ */
 export const ActivityLogSection = () => {
-    const { organizationId } = useAuth();
-    const [offset, setOffset] = useState(0);
+    const { organizationId, role, isAdminViewingAs } = useAuth();
+    const fullAccess = hasFullActivityAccess(role, isAdminViewingAs);
+    const modules = activityModules({ fullAccess });
+    const [activeModule, setActiveModule] = useModuleParam(moduleIds(modules));
+    const [page, setPage] = useState(1);
+    // Cambiar de tema vuelve a la primera página (regla global de paginación).
+    useEffect(() => {
+        setPage(1);
+    }, [activeModule]);
+    const actions = isOrganizationActionCategory(activeModule) ? actionCodesForCategory(activeModule) : undefined;
 
     const query = useQuery({
-        queryKey: ['settings', 'activity-log', organizationId, offset],
-        queryFn: () => listMyOrganizationActions(organizationId as string, { limit: PAGE_SIZE, offset }),
+        queryKey: ['settings', 'activity-log', organizationId, activeModule, page],
+        queryFn: () => listMyOrganizationActions(organizationId as string, {
+            limit: PAGE_SIZE,
+            offset: serverPageOffset(page, PAGE_SIZE),
+            actions,
+        }),
         enabled: Boolean(organizationId),
+        // Al pasar de página la tabla no parpadea; al cambiar de tema sí se vacía, para no mostrar filas de otro tema.
+        placeholderData: (previous, previousQuery) =>
+            previousQuery?.queryKey[3] === activeModule ? previous : undefined,
     });
 
     // Los nombres se piden una sola vez por negocio, no por pagina: son pocos y no cambian al pasar
@@ -116,7 +147,12 @@ export const ActivityLogSection = () => {
     });
 
     const events = query.data?.events ?? [];
-    const total = query.data?.total ?? 0;
+    const pageState = buildServerPageState(query.data?.total ?? 0, page, PAGE_SIZE);
+    // Si el total bajó (por ejemplo, se purgaron filas viejas), la página pedida puede no existir: se va a la última.
+    useEffect(() => {
+        if (query.data && pageState.page !== page) setPage(pageState.page);
+    }, [query.data, pageState.page, page]);
+
     // La historia de nombres se pide una vez por negocio: si falla, cada fila usa el nombre de hoy.
     const identityQuery = useQuery({
         queryKey: ['settings', 'activity-log', 'identity-history', organizationId],
@@ -132,15 +168,14 @@ export const ActivityLogSection = () => {
         [membersQuery.data, identityQuery.data],
     );
 
-    return (
+    const isAll = activeModule === ACTIVITY_ALL_MODULE.id;
+    const activeLabel = modules.find((module) => module.id === activeModule)?.label ?? ACTIVITY_ALL_MODULE.label;
+
+    const body = (
         <Card>
             <CardHeader>
-                <CardTitle>Actividad de tu negocio</CardTitle>
-                <CardDescription>
-                    Quién hizo qué dentro de tu negocio, cuándo y con qué resultado. Incluye las acciones sobre leads:
-                    si alguien responde o cambia la etapa de un lead asignado a otra persona, se indica aquí.
-                    Solo se muestran las acciones ya instrumentadas — más se irán sumando con el tiempo.
-                </CardDescription>
+                <CardTitle>{isAll ? 'Toda la actividad' : activeLabel}</CardTitle>
+                <CardDescription>{activityModuleDescription(activeModule)}</CardDescription>
             </CardHeader>
             <CardContent>
                 {query.isLoading && (
@@ -170,7 +205,7 @@ export const ActivityLogSection = () => {
                                     {events.length === 0 && (
                                         <TableRow>
                                             <TableCell colSpan={5} className="text-center text-sm text-muted-foreground">
-                                                Todavía no hay actividad registrada.
+                                                {isAll ? 'Todavía no hay actividad registrada.' : 'Todavía no hay acciones de este tema.'}
                                             </TableCell>
                                         </TableRow>
                                     )}
@@ -207,20 +242,31 @@ export const ActivityLogSection = () => {
                                 </TableBody>
                             </Table>
                         </div>
-                        <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
-                            <span>{total} eventos en total</span>
-                            <div className="flex gap-2">
-                                <Button size="sm" variant="outline" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>
-                                    Anterior
-                                </Button>
-                                <Button size="sm" variant="outline" disabled={offset + PAGE_SIZE >= total} onClick={() => setOffset(offset + PAGE_SIZE)}>
-                                    Siguiente
-                                </Button>
-                            </div>
+                        <div className="mt-3">
+                            <TablePaginationControls pageState={pageState} onPageChange={setPage} />
                         </div>
                     </>
                 )}
             </CardContent>
         </Card>
+    );
+
+    return (
+        <SectionModules
+            title="Actividad"
+            description={fullAccess
+                ? 'Quién hizo qué dentro de tu negocio, cuándo y con qué resultado. Si alguien atiende un lead asignado a otra persona, se indica aquí.'
+                : 'Las acciones sobre los leads de tu negocio y las tuyas: quién hizo qué, cuándo y con qué resultado.'}
+            modules={modules}
+            value={activeModule}
+            onValueChange={setActiveModule}
+        >
+            {/* Una sola tabla: se pinta en el módulo abierto y los demás quedan vacíos, así no se piden siete consultas. */}
+            {modules.map((module) => (
+                <SectionModuleContent key={module.id} value={module.id}>
+                    {module.id === activeModule ? body : null}
+                </SectionModuleContent>
+            ))}
+        </SectionModules>
     );
 };
