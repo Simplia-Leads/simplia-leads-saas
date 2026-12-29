@@ -187,6 +187,15 @@ export const heldPaymentMessage = (
 const consequence = (suspensionDate: string) =>
     `Si el ${formatScheduleDate(suspensionDate)} el pago no está confirmado, se suspende el servicio: tu asistente deja de responder a tus clientes y tu equipo (asesores, marketing…) no puede entrar a la app hasta que se confirme. Facturación y Ayuda siguen abiertas.`;
 
+/**
+ * El plazo terminó, pero el servicio todavía no está suspendido. «Suspendido» se dice solo con el estado real de la
+ * suscripción, nunca por la fecha: la suspensión la hace un barrido diario (`suspend_overdue_subscriptions`, a las 00:25
+ * de Ecuador) que mira solo el período impago más antiguo y no lo toca si tiene una pausa: la fecha llega antes que la
+ * suspensión, y con una pausa en el período más antiguo no llega, ni para él ni para los más nuevos (Codex, PR #169).
+ */
+const OVERDUE_DETAIL =
+    "Paga cuanto antes: el servicio se puede suspender en cualquier momento, y entonces tu asistente deja de responder a tus clientes y tu equipo (asesores, marketing…) no puede entrar a la app hasta que se confirme el pago. Facturación y Ayuda siguen abiertas.";
+
 const daysText = (days: number) => (days === 1 ? "queda 1 día" : `quedan ${days} días`);
 
 const REACTIVATE_DETAIL = "Paga esta mensualidad para reactivarlo: apenas se confirma el pago, tu asistente vuelve a responder y tu equipo vuelve a entrar.";
@@ -272,19 +281,17 @@ export const periodDeadline = (
     if (subscriptionStatus === "canceled") return { ...CANCELED_MESSAGE };
     if ((period.dunning_policy_version ?? 2) < 2) return null;
     const { schedule, stage, daysLeftToPay } = monthlyPaymentStatus(period.period_end, now, policy);
-    if (stage === "suspended") {
-        return {
-            tone: "danger",
-            title: `El servicio está suspendido desde el ${formatScheduleDate(schedule.suspensionDate)}.`,
-            detail: reactivateDetail(otherBlockingDebts(period, debts, policy, now)),
-        };
-    }
     if (subscriptionStatus === "suspended") {
         return {
             tone: "danger",
-            title: "El servicio está suspendido por un pago pendiente.",
+            title: stage === "suspended"
+                ? `El servicio está suspendido desde el ${formatScheduleDate(schedule.suspensionDate)}.`
+                : "El servicio está suspendido por un pago pendiente.",
             detail: reactivateDetail(otherBlockingDebts(period, debts, policy, now)),
         };
+    }
+    if (stage === "suspended") {
+        return { tone: "danger", title: `El plazo para pagar terminó el ${formatScheduleDate(schedule.lastDayToPayDate)}.`, detail: OVERDUE_DETAIL };
     }
     if (stage === "last_day") {
         return { tone: "danger", title: "Hoy es el último día para pagar.", detail: consequence(schedule.suspensionDate) };
@@ -331,11 +338,22 @@ export const pendingPaymentBanner = (
     const payToReactivate = (single: string) => (others
         ? `Para reactivarlo, paga en Facturación la mensualidad y también ${others}.`
         : single);
-    if (stage === "suspended") {
-        return { tone: "danger", text: `El servicio está suspendido desde el ${formatScheduleDate(schedule.suspensionDate)}. ${payToReactivate("Paga la mensualidad para reactivarlo.")}`, action: "Pagar" };
-    }
+    // «Suspendido» solo con el estado real de la suscripción, nunca por la fecha (OVERDUE_DETAIL; Codex, PR #169).
     if (subscriptionStatus === "suspended") {
-        return { tone: "danger", text: `El servicio está suspendido por un pago pendiente. ${payToReactivate("Paga en Facturación para reactivarlo.")}`, action: "Pagar" };
+        return {
+            tone: "danger",
+            text: stage === "suspended"
+                ? `El servicio está suspendido desde el ${formatScheduleDate(schedule.suspensionDate)}. ${payToReactivate("Paga la mensualidad para reactivarlo.")}`
+                : `El servicio está suspendido por un pago pendiente. ${payToReactivate("Paga en Facturación para reactivarlo.")}`,
+            action: "Pagar",
+        };
+    }
+    if (stage === "suspended") {
+        return {
+            tone: "danger",
+            text: `El plazo para pagar tu mensualidad terminó el ${formatScheduleDate(schedule.lastDayToPayDate)}. Paga cuanto antes: el servicio se puede suspender en cualquier momento.`,
+            action: "Pagar",
+        };
     }
     if (stage === "last_day") {
         return { tone: "danger", text: `Hoy es el último día para pagar tu mensualidad. Si el ${formatScheduleDate(schedule.suspensionDate)} el pago no está confirmado, se suspende el servicio.`, action: "Pagar" };

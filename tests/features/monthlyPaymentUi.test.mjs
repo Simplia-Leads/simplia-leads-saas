@@ -59,8 +59,36 @@ test("el plazo de Metrovalores: hasta el 3 de enero, y el 4 se suspende con lo q
     assert.match(notices.periodDeadline(PERIOD, POLICY, at("2027-01-02T15:00:00Z")).title, /quedan 1 día|queda 1 día/);
     const lastDay = notices.periodDeadline(PERIOD, POLICY, at("2027-01-03T15:00:00Z"));
     assert.deepEqual([lastDay.tone, lastDay.title], ["danger", "Hoy es el último día para pagar."]);
-    const suspended = notices.periodDeadline(PERIOD, POLICY, at("2027-01-04T15:00:00Z"));
+    const overdue = notices.periodDeadline(PERIOD, POLICY, at("2027-01-04T15:00:00Z"), "past_due");
+    assert.deepEqual([overdue.tone, overdue.title], ["danger", "El plazo para pagar terminó el 3 de enero."]);
+    const suspended = notices.periodDeadline(PERIOD, POLICY, at("2027-01-04T15:00:00Z"), "suspended");
     assert.deepEqual([suspended.tone, suspended.title], ["danger", "El servicio está suspendido desde el 4 de enero."]);
+});
+
+test("«Suspendido» solo con el estado real de la suscripción, nunca por la fecha (Codex, PR #169)", () => {
+    // El 4 de enero a las 00:10 de Ecuador la fecha ya llegó, pero el barrido de suspensión corre a las 00:25 (y no
+    // toca al negocio si el período impago más antiguo tiene una pausa). Antes la pantalla ya decía «suspendido».
+    const beforeSweep = at("2027-01-04T05:10:00Z");
+    for (const status of ["past_due", "active", undefined]) {
+        const deadline = notices.periodDeadline(PERIOD, POLICY, beforeSweep, status);
+        assert.equal(deadline.title, "El plazo para pagar terminó el 3 de enero.", String(status));
+        assert.match(deadline.detail, /^Paga cuanto antes: el servicio se puede suspender en cualquier momento/);
+        assert.match(deadline.detail, /tu equipo \(asesores, marketing…\) no puede entrar a la app hasta que se confirme el pago/);
+        const banner = notices.pendingPaymentBanner([PERIOD], POLICY, beforeSweep, status);
+        assert.deepEqual(banner, {
+            tone: "danger",
+            text: "El plazo para pagar tu mensualidad terminó el 3 de enero. Paga cuanto antes: el servicio se puede suspender en cualquier momento.",
+            action: "Pagar",
+        }, String(status));
+        assert.doesNotMatch(`${deadline.title} ${deadline.detail} ${banner.text}`, /está suspendido/, String(status));
+    }
+    // Una mensualidad más nueva vencida, con la más antigua en revisión: el barrido no suspende por ella.
+    const older = { ...PERIOD, activeHold: { hold_type: "proof_pending" } };
+    const newer = { ...PERIOD, period_start: PERIOD.period_end, period_end: "2027-01-27T19:06:26Z" };
+    const late = at("2027-02-05T15:00:00Z");
+    assert.equal(notices.periodDeadline(newer, POLICY, late, "active", { periods: [older, newer] }).title, "El plazo para pagar terminó el 3 de febrero.");
+    // Con la suspensión hecha, sí lo dice, con la fecha.
+    assert.equal(notices.periodDeadline(PERIOD, POLICY, at("2027-01-04T06:00:00Z"), "suspended").title, "El servicio está suspendido desde el 4 de enero.");
 });
 
 test("el plazo sigue la política: con 15 días para suspender, la fecha cambia sola", () => {
@@ -221,7 +249,8 @@ test("el aviso de arriba para quien paga: la mensualidad pendiente más antigua 
         action: "Pagar",
     });
     assert.equal(notices.pendingPaymentBanner([PERIOD], POLICY, at("2027-01-03T15:00:00Z")).tone, "danger");
-    assert.match(notices.pendingPaymentBanner([PERIOD], POLICY, at("2027-01-04T15:00:00Z")).text, /suspendido desde el 4 de enero/);
+    assert.match(notices.pendingPaymentBanner([PERIOD], POLICY, at("2027-01-04T15:00:00Z"), "suspended").text, /suspendido desde el 4 de enero/);
+    assert.match(notices.pendingPaymentBanner([PERIOD], POLICY, at("2027-01-04T15:00:00Z"), "past_due").text, /^El plazo para pagar tu mensualidad terminó el 3 de enero\./);
     assert.match(notices.pendingPaymentBanner([{ ...PERIOD, activeHold: { hold_type: "proof_pending" } }], POLICY, at("2026-12-28T15:00:00Z")).text, /revisando tu pago/);
     assert.equal(notices.pendingPaymentBanner([{ ...PERIOD, payment_status: "paid" }], POLICY, at("2026-12-28T15:00:00Z")), null);
 });

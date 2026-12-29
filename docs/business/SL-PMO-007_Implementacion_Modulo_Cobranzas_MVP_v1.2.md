@@ -5,7 +5,7 @@
 | Código | SL-PMO-007 |
 | Versión | 1.2 |
 | Fecha | 29 de diciembre de 2026 |
-| Estado | Política v2 en producción (`suspension_v2_enabled`, avisos encendidos, sin ensayo). v1.2: «ya puedes pagar» el día del cierre, avisos con fechas, plazo a la vista, textos de cada pausa según el estado real del servicio, y un pago con tarjeta no cobrado se rechaza con avisos que hablan de la tarjeta |
+| Estado | Política v2 en producción (`suspension_v2_enabled`, avisos encendidos, sin ensayo). v1.2: «ya puedes pagar» el día del cierre, avisos con fechas, plazo a la vista, textos de cada pausa según el estado real del servicio, un pago con tarjeta no cobrado se rechaza con avisos que hablan de la tarjeta, y «suspendido» (pantalla y `COB-08`) solo con la suspensión hecha |
 | Fuente canónica | Este archivo Markdown |
 | Producto | SimpliaLeads |
 | Zona operativa | `America/Guayaquil` |
@@ -55,7 +55,7 @@ con la misma función pura (`monthlyPaymentSchedule`, `src/domain/billing/` ↔ 
 | D+3 | Recordatorio con el último día (`COB-06`) | Segundo reintento blando |
 | D+5 | Último aviso: último día, fecha y efecto de la suspensión (`COB-07`) | Último reintento blando |
 | D+7 | Último día para pagar | Igual |
-| D+8 | Suspensión por cobranza (`COB-08`): el asistente deja de responder y el equipo no entra, salvo a Facturación y Ayuda | Igual |
+| D+8 | Suspensión por cobranza (barrido de las 00:25): el asistente deja de responder y el equipo no entra, salvo a Facturación y Ayuda. Ya suspendido, sale «Servicio suspendido» (`COB-08`) | Igual |
 | D+15 | Caso interno de seguimiento | Igual |
 | D+30 | Revisión manual de posible cancelación | Igual |
 
@@ -68,6 +68,24 @@ una sola vez, y ninguna manda `COB-05` si ya salió `COB-04` o `COB-05` en ese c
 (`enqueue_billing_dunning_events`, migración `20261228150000`; espejo puro en
 `recurringDunning.ts`). `COB-05` queda en el catálogo para mostrar y reintentar envíos
 anteriores. La suspensión sigue en D+8.
+
+**«Suspendido» solo con el estado real (2026-12-29, Codex en el PR #169).** La fecha de
+suspensión no suspende nada: lo hace `suspend_overdue_subscriptions`, un barrido diario a las
+00:25 que mira solo el período impago más antiguo y no lo toca si tiene una pausa. Facturación,
+el aviso de arriba de la app y «Servicio suspendido» (`COB-08`) decían «suspendido» por la
+fecha: entre las 00:00 y las 00:25 de D+8 a todo negocio atrasado, a una mensualidad más nueva
+con la más antigua en revisión, y si el barrido no corría. Ahora dicen «suspendido» solo si la
+suscripción está `suspended` (`periodDeadline`/`pendingPaymentBanner` miran el estado que trae
+el servidor; `enqueue_billing_dunning_events`, migración `20261229090000`, manda `COB-08` solo
+con la suspensión hecha y, mientras tanto, nada). Con la fecha vencida y el servicio activo,
+la pantalla dice «El plazo para pagar terminó el {día}. Paga cuanto antes: el servicio se puede
+suspender en cualquier momento».
+
+**Límite conocido, sin cambio:** con `suspension_v2_enabled` apagado, la suspensión usa los días
+de `recurring_dunning.legacy_policy` (5 y 15), pero Facturación y los correos siguen mostrando
+los de la política v2. Nadie lee «suspendido» sin estarlo, pero el plazo mostrado sería más
+corto que el real. En producción está encendido desde octubre; si se apaga, hay que enseñarle
+ese interruptor a `monthlyPaymentPolicyFrom`.
 
 Reglas invariantes:
 
@@ -169,7 +187,7 @@ usa MX independiente y no modifica el correo raíz de Google Workspace.
 | COB-05 | Gestión D+1. Ya no se programa (lo reemplaza `COB-04`); se conserva para los envíos anteriores |
 | COB-06 | Gestión D+3 |
 | COB-07 | Último aviso D+5 |
-| COB-08 | Suspensión D+8 |
+| COB-08 | Suspensión, ya hecha (desde D+8; nunca solo por la fecha) |
 | COB-09 | Comprobante recibido |
 | COB-10 | Información adicional requerida |
 | COB-11 | Comprobante rechazado, o pago con tarjeta no aprobado (variante de tarjeta) |

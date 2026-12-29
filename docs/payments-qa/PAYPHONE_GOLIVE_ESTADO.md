@@ -66,7 +66,7 @@ Sin el **proxy** (SL-PMO-003), el servidor **intenta** comprobar cada pago con P
 
 ### 6.2 Calendario de recordatorios (encendido)
 
-El calendario y sus textos los manda **SL-PMO-007 §2** (`docs/business/SL-PMO-007_Implementacion_Modulo_Cobranzas_MVP_v1.2.md`), con los días de `billing_settings.recurring_dunning` (política v2): avisos con el monto aproximado 7, 3 y 1 día antes del cierre (COB-01/02/03), «ya puedes pagar» en la primera corrida después del cierre (COB-04), recordatorios a los 3 y 5 días (COB-06/07), suspensión el día 8 (COB-08) y casos internos de cobranza a los días 15 y 30 (`billing_collection_cases`, `escalation_d15` y `cancellation_review_d30`). El cron `billing-send-reminders` corre todos los días con `notifications_enabled = true` y sin ensayo. No se copia aquí para que no haya dos calendarios.
+El calendario y sus textos los manda **SL-PMO-007 §2** (`docs/business/SL-PMO-007_Implementacion_Modulo_Cobranzas_MVP_v1.2.md`), con los días de `billing_settings.recurring_dunning` (política v2): avisos con el monto aproximado 7, 3 y 1 día antes del cierre (COB-01/02/03), «ya puedes pagar» en la primera corrida después del cierre (COB-04), recordatorios a los 3 y 5 días (COB-06/07), suspensión desde el día 8 (COB-08, solo cuando el servicio ya quedó suspendido, nunca solo por la fecha) y casos internos de cobranza a los días 15 y 30 (`billing_collection_cases`, `escalation_d15` y `cancellation_review_d30`). El cron `billing-send-reminders` corre todos los días con `notifications_enabled = true` y sin ensayo. No se copia aquí para que no haya dos calendarios.
 
 ### 6.3 Por qué PayPhone recurrente está apagado (no es un bug)
 

@@ -939,7 +939,7 @@
       "id": "COB-08",
       "family": "billing",
       "process": "Cobranza recurrente",
-      "moment": "Día de la suspensión (recurring_dunning.suspend_after_days después del cierre)",
+      "moment": "Cuando la suscripción queda suspendida: desde el día recurring_dunning.suspend_after_days después del cierre, nunca solo por la fecha",
       "trigger": "Cadencia/outbox de facturación → send-billing-reminders o evento transaccional",
       "reason": "Tu servicio está suspendido desde el {{suspensionDate}} por un saldo pendiente de {{amount}}: tu asistente no responde a tus clientes y tu equipo no puede entrar a la app.\n\nFacturación y Ayuda siguen disponibles. Apenas se confirme el pago de todo lo pendiente, todo vuelve a funcionar.",
       "audience": "customer",
