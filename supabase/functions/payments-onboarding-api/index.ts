@@ -36,6 +36,7 @@ import {
     decideMemberCardConfirmation,
     cardReviewConflictPlan,
     transferStartPlan,
+    CARD_START_BLOCKING_STATUSES,
     UNPAID_CARD_INTENT_STATUSES,
     type CardIntentStatus,
     type ServerCardCheck,
@@ -3467,13 +3468,10 @@ const prepareRecurringPayphonePayment = async (
     if (!period || cleanText((period as UnknownRecord).payment_status) !== "pending") {
         throw new Error("El período no existe o ya está pagado.");
     }
-    const { data: openPayment } = await supabase
-        .from("payment_intents")
-        .select("id,status,provider")
-        .eq("billing_period_id", billingPeriodId)
-        .in("status", ["created", "awaiting_payment", "proof_uploaded", "pending_review"])
-        .maybeSingle();
-    if (openPayment && ["proof_uploaded", "pending_review"].includes(cleanText((openPayment as UnknownRecord).status))) {
+    // La misma regla que la Cajita: un pago en revisión bloquea; cualquier otro abierto se reemplaza. Se buscan todos
+    // los abiertos del índice único: sin `requires_information` ni `rejected`, el alta chocaba con él (Codex, PR #167).
+    const openPayment = await openRecurringIntentFor(supabase, billingPeriodId);
+    if (openPayment && (CARD_START_BLOCKING_STATUSES as readonly string[]).includes(cleanText(openPayment.status))) {
         throw new Error("Ya existe un comprobante en proceso para este período.");
     }
 
@@ -3497,11 +3495,12 @@ const prepareRecurringPayphonePayment = async (
     const redirectUrl = cleanText(prepared.payWithCard) || cleanText(prepared.payWithPayPhone);
     if (!redirectUrl) throw new Error("PayPhone no devolvió una URL de pago.");
 
-    if (openPayment) {
-        await supabase.from("payment_intents")
-            .update({ status: "canceled" })
-            .eq("id", cleanText((openPayment as UnknownRecord).id));
-    }
+    // Solo se cancela lo que sigue sin pagar: si el intento anterior se aprobó mientras tanto, no se pisa.
+    const { error: cancelError } = await supabase.from("payment_intents")
+        .update({ status: "canceled" })
+        .eq("billing_period_id", billingPeriodId)
+        .in("status", [...UNPAID_CARD_INTENT_STATUSES]);
+    if (cancelError) throw new Error(cancelError.message);
     const { data: created, error } = await supabase.from("payment_intents").insert({
         billing_period_id: billingPeriodId,
         organization_id: member.organizationId,
@@ -3519,7 +3518,10 @@ const prepareRecurringPayphonePayment = async (
             server_confirmation_required: true,
         },
     }).select("id").single();
-    if (error) throw new Error(error.message);
+    if (error) {
+        if (isUniqueViolation(error)) throw new Error("Ya hay un pago abierto para este cobro. Actualiza la página e inténtalo de nuevo.");
+        throw new Error(error.message);
+    }
     return {
         ok: true,
         paymentIntentId: cleanText((created as UnknownRecord).id),
@@ -4571,7 +4573,7 @@ const escapeEmailText = (value: unknown) => cleanText(value).slice(0, 120)
 
 const cardAlert = async (params: {
     supabase: SupabaseClient;
-    kind: "verifying" | "amount_mismatch" | "double_payment" | "undetermined" | "competing_review";
+    kind: "verifying" | "amount_mismatch" | "double_payment" | "voided_charge" | "undetermined" | "competing_review";
     businessName: string;
     label: string;
     amountUsd: unknown;
@@ -4601,6 +4603,11 @@ const cardAlert = async (params: {
             subject: "Posible pago doble",
             title: "Posible pago doble: devuelve la tarjeta",
             lead: "El negocio pagó con tarjeta algo que ya estaba pagado. No se aprobó una segunda vez.",
+        },
+        voided_charge: {
+            subject: "Pago con tarjeta de un cobro anulado",
+            title: "Cobro anulado: devuelve la tarjeta",
+            lead: "El negocio pagó con tarjeta un cobro que Simplia ya había anulado (tenía abierto el formulario de PayPhone). No se aprobó: devuélvelo en tu panel de PayPhone.",
         },
         competing_review: {
             subject: "Pago con tarjeta y comprobante a la vez",
@@ -4647,7 +4654,7 @@ const prepareMemberPayphoneCajita = async (
     if (!target.payable) throw new Error(target.paid ? "Este cobro ya está pagado." : "Este cobro ya no requiere pago.");
 
     const open = await openIntentForTarget(supabase, target);
-    if (open && ["proof_uploaded", "pending_review"].includes(cleanText(open.status))) {
+    if (open && (CARD_START_BLOCKING_STATUSES as readonly string[]).includes(cleanText(open.status))) {
         throw new Error("Ya hay un pago en revisión para este cobro. Espera a que lo revisemos.");
     }
     // Una ventana de pago nueva reemplaza a las anteriores sin pagar; si una de ellas se pagó igual, el retorno
@@ -4781,6 +4788,12 @@ const recordCardPaymentForReview = async (
     return { recorded: true };
 };
 
+/** Tarjeta cobrada que su cobro ya no acepta: con qué marca queda el intento y qué estado ve el negocio. */
+const UNAPPLIED_CARD_CAPTURE = {
+    double_payment: { flag: "possible_double_payment", paymentStatus: "already_paid" },
+    voided_charge: { flag: "voided_target_payment", paymentStatus: "charge_voided" },
+} as const;
+
 const confirmMemberPayphoneCajita = async (
     supabase: SupabaseClient,
     req: Request,
@@ -4816,6 +4829,7 @@ const confirmMemberPayphoneCajita = async (
     }
     if (!period && !charge) throw new Error("No se encontró el cobro de este pago.");
     const targetPaid = period ? cleanText(period.payment_status) === "paid" : cleanText(charge?.status) === "paid";
+    const targetVoided = !period && cleanText(charge?.status) === "void";
     const targetLabel = period ? `mensualidad ${cleanText(period.plan_code)}` : "segunda cuota del onboarding";
     const businessName = (await resolveBillingContact(supabase, member.organizationId)).organizationName;
 
@@ -4837,6 +4851,8 @@ const confirmMemberPayphoneCajita = async (
         knownAmountMismatch: metadata.amount_mismatch === true,
         targetAlreadyPaid: targetPaid,
         knownDoublePayment: metadata.possible_double_payment === true,
+        targetVoided,
+        knownVoidedCapture: metadata.voided_target_payment === true,
     });
 
     const targetRef = { billingPeriodId: periodId || undefined, chargeId: chargeId || undefined };
@@ -4879,15 +4895,17 @@ const confirmMemberPayphoneCajita = async (
         expectedUsd: typed.total_amount_usd,
     };
 
-    // La tarjeta se cobró, pero el cobro ya estaba pagado: no se aprueba dos veces, queda marcada y Simplia la devuelve.
-    const recordPossibleDoublePayment = async (notify: boolean, baseMetadata: UnknownRecord) => {
+    // La tarjeta se cobró, pero su cobro ya no la acepta: ya estaba pagado o Simplia lo anuló. No se aprueba: queda
+    // cerrada, con su evidencia y la marca, y Simplia la devuelve (avisada una sola vez).
+    const recordUnappliedCapture = async (reason: keyof typeof UNAPPLIED_CARD_CAPTURE, notify: boolean, baseMetadata: UnknownRecord) => {
+        const { flag, paymentStatus } = UNAPPLIED_CARD_CAPTURE[reason];
         const written = await writeIntent({
             ...(["created", "awaiting_payment"].includes(readStatus) ? { status: "canceled" } : {}),
-            metadata: toJson({ ...baseMetadata, possible_double_payment: true }),
+            metadata: toJson({ ...baseMetadata, [flag]: true }),
         });
         if (!written) return await afterConcurrentChange();
-        if (notify) await cardAlert({ ...alertBase, kind: "double_payment", confirmedUsd: server.reachable ? server.amountCents / 100 : undefined });
-        return { ok: true, paymentStatus: "already_paid", ...targetRef };
+        if (notify) await cardAlert({ ...alertBase, kind: reason, confirmedUsd: server.reachable ? server.amountCents / 100 : undefined });
+        return { ok: true, paymentStatus, ...targetRef };
     };
 
     switch (decision.outcome) {
@@ -4914,7 +4932,7 @@ const confirmMemberPayphoneCajita = async (
                     : null;
             // `targetPaid` se leyó antes de preguntarle a PayPhone: otro pago (otra tarjeta o una transferencia
             // aprobada) pudo saldar el cobro mientras tanto. Entonces este intento no se aprobó (Codex, PR #167).
-            if (approval?.paidByAnotherPayment) return await recordPossibleDoublePayment(metadata.possible_double_payment !== true, approveMetadata);
+            if (approval?.paidByAnotherPayment) return await recordUnappliedCapture("double_payment", metadata.possible_double_payment !== true, approveMetadata);
             return { ok: true, paymentStatus: "approved", ...targetRef };
         }
         case "amount_mismatch":
@@ -4946,7 +4964,9 @@ const confirmMemberPayphoneCajita = async (
             return { ok: true, paymentStatus: "verifying", ...targetRef };
         }
         case "possible_double_payment":
-            return await recordPossibleDoublePayment(decision.notify, { ...metadata, ...evidence });
+            return await recordUnappliedCapture("double_payment", decision.notify, { ...metadata, ...evidence });
+        case "voided_target":
+            return await recordUnappliedCapture("voided_charge", decision.notify, { ...metadata, ...evidence });
         case "canceled": {
             const written = await writeIntent({
                 status: "canceled",
