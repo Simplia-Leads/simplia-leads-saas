@@ -40,6 +40,7 @@ import {
     type ServerCardCheck,
 } from "../_shared/member-card-confirmation.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
+import { sellerFromSnapshot } from "../_shared/invoice-seller.ts";
 import { resolveIncludedLeads, resolveRecurringDiscount } from "../_shared/recurring-discount.ts";
 import { resolveAppBaseUrl } from "../_shared/environment.ts";
 import { supabaseServiceKey, supabasePublicKey } from "../_shared/supabase-keys.ts";
@@ -3761,23 +3762,9 @@ const invoiceViewModelFromDocRow = async (supabase: SupabaseClient, doc: Unknown
         }
     }
 
-    // Antes: sólo caía a los defaults de invoiceSellerSnapshot() cuando el objeto entero estaba
-    // vacío ({}). Un snapshot con claves presentes pero valores vacíos (p. ej. un documento creado
-    // antes de que billing_settings.invoice_seller tuviera datos completos) nunca hacía fallback —
-    // mostraba RUC/dirección en blanco en pantalla y en el PDF. Ahora se completa campo por campo.
-    // El snapshot guardado es el JSON tal cual devuelve invoiceSellerSnapshot() (línea ~1656:
-    // `seller_snapshot: await invoiceSellerSnapshot(supabase)`), o sea con claves camelCase
-    // (legalName/taxId/taxIdCountry) — NO snake_case como una fila de tabla.
-    const sellerSnapshotRaw = (doc.seller_snapshot ?? {}) as UnknownRecord;
-    const sellerDefaults = await invoiceSellerSnapshot(supabase);
-    const sellerSnapshot = {
-        legalName: cleanText(sellerSnapshotRaw.legalName) || sellerDefaults.legalName,
-        taxId: cleanText(sellerSnapshotRaw.taxId) || sellerDefaults.taxId,
-        taxIdCountry: cleanText(sellerSnapshotRaw.taxIdCountry) || sellerDefaults.taxIdCountry,
-        address: cleanText(sellerSnapshotRaw.address) || sellerDefaults.address,
-        email: cleanText(sellerSnapshotRaw.email) || sellerDefaults.email,
-        phone: cleanText(sellerSnapshotRaw.phone) || sellerDefaults.phone,
-    };
+    // El emisor congelado al crear la factura (camelCase o snake_case, según quién la creó), completado campo por
+    // campo con el de hoy solo donde no tiene dato (_shared/invoice-seller.ts).
+    const sellerSnapshot = sellerFromSnapshot(doc.seller_snapshot, await invoiceSellerSnapshot(supabase));
 
     const ivaRate = await resolveIvaRate(supabase);
 
@@ -4488,7 +4475,7 @@ const escapeEmailText = (value: unknown) => cleanText(value).slice(0, 120)
 
 const cardAlert = async (params: {
     supabase: SupabaseClient;
-    kind: "verifying" | "amount_mismatch" | "double_payment";
+    kind: "verifying" | "amount_mismatch" | "double_payment" | "undetermined";
     businessName: string;
     label: string;
     amountUsd: unknown;
@@ -4516,6 +4503,11 @@ const cardAlert = async (params: {
             subject: "Posible pago doble",
             title: "Posible pago doble: devuelve la tarjeta",
             lead: "El negocio pagó con tarjeta algo que ya estaba pagado. No se aprobó una segunda vez.",
+        },
+        undetermined: {
+            subject: "Pago con tarjeta sin respuesta de PayPhone",
+            title: "Revisa esta transacción en tu panel de PayPhone",
+            lead: "Ni el navegador del negocio ni el servidor recibieron respuesta de PayPhone: no sabemos si se cobró. El pago NO está aprobado. La app reintenta cuando el negocio vuelve a Facturación; si PayPhone la cobró, apruébala en /admin.",
         },
     }[params.kind];
     await sendBestEffortEmail({
@@ -4765,8 +4757,18 @@ const confirmMemberPayphoneCajita = async (
         }
         case "closed":
             return { ok: true, paymentStatus: "canceled", ...targetRef };
-        case "undetermined":
+        case "undetermined": {
+            // Nadie supo qué pasó: ni el navegador ni el servidor recibieron respuesta de PayPhone. Si el Confirm del
+            // navegador llegó y solo se perdió la respuesta, la tarjeta ya se cobró: se guarda la evidencia (número de
+            // transacción) y se avisa a Simplia una sola vez. El navegador conserva el retorno y reintenta.
+            const firstTime = metadata.undetermined_return !== true;
+            const { error: undeterminedError } = await writeIntent({
+                metadata: toJson({ ...metadata, ...evidence, undetermined_return: true }),
+            });
+            if (undeterminedError) throw new Error(undeterminedError.message);
+            if (firstTime) await cardAlert({ ...alertBase, kind: "undetermined" });
             return { ok: true, paymentStatus: "undetermined", ...targetRef };
+        }
     }
 };
 

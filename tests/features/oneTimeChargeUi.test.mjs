@@ -95,8 +95,14 @@ test("la respuesta de PayPhone se conserva hasta que el servidor registra el pag
     // Se reusa la respuesta de esa misma transacción, sin volver a preguntar a PayPhone.
     assert.deepEqual(storage.reusableMemberCardReport(entry, "777"), report);
     assert.equal(storage.reusableMemberCardReport(entry, "778"), null, "otra transacción no reusa la respuesta");
-    // Si el navegador no logró preguntar (código 0), al reintentar se vuelve a preguntar.
-    assert.equal(storage.reusableMemberCardReport({ ...entry, report: { ...report, statusCode: 0 } }, "777"), null);
+    // Si el navegador no logró preguntar (código 0) o PayPhone todavía no decidía, al reintentar se vuelve a preguntar.
+    assert.equal(storage.reusableMemberCardReport({ ...entry, report: { ...report, statusCode: 0, transactionStatus: "" } }, "777"), null);
+    assert.equal(storage.reusableMemberCardReport({ ...entry, report: { ...report, statusCode: 1, transactionStatus: "Pending" } }, "777"), null);
+    const declined = { ...report, statusCode: 2, transactionStatus: "Canceled" };
+    assert.deepEqual(storage.reusableMemberCardReport({ ...entry, report: declined }, "777"), declined);
+    // Codex, PR #167: un resultado «undetermined» (nadie supo si PayPhone cobró) deja el retorno guardado para reintentar.
+    assert.equal(storage.keepsCardReturnForRetry("undetermined"), true);
+    for (const status of ["approved", "verifying", "already_paid", "canceled"]) assert.equal(storage.keepsCardReturnForRetry(status), false, status);
     assert.equal(storage.reusableMemberCardReport(storage.memberCajitaEntry("tok"), "777"), null);
     assert.equal(storage.isMemberCajitaEntry(entry), true);
 
@@ -121,6 +127,7 @@ test("la entrada del pago con tarjeta se borra solo después de que el servidor 
     const removed = block.indexOf("removeItem(");
     assert.ok(saved >= 0 && confirmed > saved, "la respuesta se guarda antes de avisar al servidor");
     assert.ok(removed > confirmed, "la entrada se borra después de que el servidor respondió");
+    assert.match(block, /if \(!keepsCardReturnForRetry\(result\.paymentStatus\)\)/, "y no se borra si el resultado quedó indeterminado");
 
     const page = readFileSync(new URL("../../src/pages/FacturacionPage.tsx", import.meta.url), "utf8");
     assert.match(page, /pendingMemberCajitaReports\(\)/, "Facturación reintenta un registro pendiente");

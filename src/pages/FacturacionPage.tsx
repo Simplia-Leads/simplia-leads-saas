@@ -11,6 +11,7 @@ import { QualifiedLeadsEvidenceSection } from '@/features/billing/ui/QualifiedLe
 import { BillingPeriodsSection } from '@/features/billing/ui/BillingPeriodsSection';
 import { PendingChargesSection } from '@/features/billing/ui/PendingChargesSection';
 import { memberCardReturnMessage } from '@/features/billing/model/memberPaymentNotice';
+import { keepsCardReturnForRetry } from '@/features/payments-onboarding/model/payphoneCajitaStorage';
 import { InvoicesSection } from '@/features/billing/ui/InvoicesSection';
 import { PageHeader } from '@/shared/ui/brand';
 import { money, fmtDate } from '@/features/billing/ui/billingFormat';
@@ -60,18 +61,22 @@ const FacturacionPage = () => {
     // registro falla, la respuesta de PayPhone queda guardada en la pestaña: al volver a Facturación se reintenta sola,
     // y mientras tanto la pantalla ofrece «Reintentar» (el cobro a la tarjeta ya pudo hacerse).
     const returnStartedRef = useRef(false);
-    const [cardReportToRetry, setCardReportToRetry] = useState<{ id: string; clientTransactionId: string } | null>(null);
+    const [cardReportToRetry, setCardReportToRetry] = useState<{
+        input: { id: string; clientTransactionId: string };
+        reason: 'failed' | 'undetermined';
+    } | null>(null);
     const confirmCardMutation = useMutation({
         mutationFn: (input: { id: string; clientTransactionId: string }) => runMemberCajitaConfirm(input),
-        onSuccess: ({ paymentStatus }) => {
-            setCardReportToRetry(null);
+        onSuccess: ({ paymentStatus }, input) => {
+            // «undetermined»: nadie supo si PayPhone cobró; el retorno quedó guardado y se ofrece reintentar.
+            setCardReportToRetry(keepsCardReturnForRetry(paymentStatus) ? { input, reason: 'undetermined' } : null);
             const message = memberCardReturnMessage(paymentStatus);
             if (message.kind === 'success') toast.success(message.text);
             else if (message.kind === 'error') toast.error(message.text);
             else toast.info(message.text);
         },
         onError: (error, input) => {
-            setCardReportToRetry(input);
+            setCardReportToRetry({ input, reason: 'failed' });
             toast.error(error instanceof Error ? error.message : 'No pudimos registrar tu pago con tarjeta.');
         },
         onSettled: () => {
@@ -127,10 +132,18 @@ const FacturacionPage = () => {
             )}
             {cardReportToRetry && !confirmCardMutation.isPending && (
                 <Alert variant="destructive" role="alert">
-                    <AlertTitle>No pudimos registrar tu pago con tarjeta</AlertTitle>
+                    <AlertTitle>
+                        {cardReportToRetry.reason === 'undetermined'
+                            ? 'Todavía no sabemos si PayPhone cobró tu tarjeta'
+                            : 'No pudimos registrar tu pago con tarjeta'}
+                    </AlertTitle>
                     <AlertDescription className="space-y-3">
-                        <p>PayPhone ya respondió, así que no vuelvas a pagar. Reintenta el registro; si sigue fallando, escríbenos desde Ayuda con la hora del pago.</p>
-                        <Button type="button" size="sm" variant="outline" onClick={() => confirmCardMutation.mutate(cardReportToRetry)}>
+                        <p>
+                            {cardReportToRetry.reason === 'undetermined'
+                                ? 'No vuelvas a pagar. Reintenta en unos minutos; si te cobraron, Simplia lo verifica con el número de transacción y te avisa por correo.'
+                                : 'PayPhone ya respondió, así que no vuelvas a pagar. Reintenta el registro; si sigue fallando, escríbenos desde Ayuda con la hora del pago.'}
+                        </p>
+                        <Button type="button" size="sm" variant="outline" onClick={() => confirmCardMutation.mutate(cardReportToRetry.input)}>
                             Reintentar el registro del pago
                         </Button>
                     </AlertDescription>

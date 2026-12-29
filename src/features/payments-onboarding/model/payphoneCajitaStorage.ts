@@ -66,14 +66,27 @@ const isMemberCardReport = (value: unknown): value is MemberCardReport => {
         && typeof report.authorizationCode === "string";
 };
 
+/** Una respuesta definitiva de PayPhone: aprobada (3) o rechazada (2), igual que `clientCardReportFrom` del servidor. */
+const isDefinitiveCardReport = (report: MemberCardReport): boolean => {
+    const status = report.transactionStatus.trim().toLowerCase();
+    return report.statusCode === 3 || report.statusCode === 2
+        || ["approved", "canceled", "cancelled", "rejected", "declined"].includes(status);
+};
+
 /**
- * ¿Se puede reusar lo que PayPhone ya respondió para esta transacción? Solo si fue una respuesta de verdad (código
- * distinto de 0): si el navegador no logró preguntar, se vuelve a preguntar al reintentar.
+ * ¿Se puede reusar lo que PayPhone ya respondió para esta transacción? Solo una respuesta definitiva: si el navegador
+ * no logró preguntar o PayPhone todavía no decidía, al reintentar se le vuelve a preguntar.
  */
 export const reusableMemberCardReport = (entry: unknown, transactionId: string): MemberCardReport | null => {
     if (!isMemberCajitaEntry(entry) || !isMemberCardReport(entry.report)) return null;
-    return entry.report.id === transactionId && entry.report.statusCode !== 0 ? entry.report : null;
+    return entry.report.id === transactionId && isDefinitiveCardReport(entry.report) ? entry.report : null;
 };
+
+/**
+ * ¿El retorno queda guardado después de que el servidor respondió? Solo si el resultado es «undetermined»: ni el
+ * navegador ni el servidor supieron si PayPhone cobró, así que hay que volver a preguntar.
+ */
+export const keepsCardReturnForRetry = (paymentStatus: string): boolean => paymentStatus === "undetermined";
 
 /**
  * Pagos con tarjeta que volvieron de PayPhone y el servidor todavía no registró: las entradas de miembro que ya

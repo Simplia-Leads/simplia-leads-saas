@@ -1,4 +1,5 @@
--- Aprobar el pago de la segunda cuota comprueba dentro quién la llama (Codex, PR #167, 2026-12-28).
+-- Aprobar el pago de la segunda cuota comprueba dentro quién la llama y congela el emisor de su factura
+-- (Codex, PR #167, 2026-12-28).
 --
 -- `approve_one_time_charge_payment` es security definer y solo se concedía a service_role, pero, a diferencia de sus
 -- vecinas (`issue_one_time_charge`, `void_one_time_charge`, `admin_reopen_payment_review_state`), no comprobaba
@@ -6,7 +7,14 @@
 -- olvidado, un cambio de privilegios por defecto), cualquier usuario con sesión podría marcar pagado un cobro con un
 -- intento ya en revisión. Esta migración copia la función de 20261215121000 tal cual y le agrega la misma guarda que
 -- sus vecinas. Con `auth.role()` nulo (pg_cron o Postgres directo) la condición es nula y la llamada sigue, igual que
--- en ellas. No se edita la migración original: pruebas ya la aplicó.
+-- en ellas.
+--
+-- Además, la factura que crea la aprobación guarda el emisor (`seller_snapshot`) con las claves que lee la app
+-- (legalName, taxId, taxIdCountry, address, email, phone), como el pago inicial: antes quedaba `{}` y la factura
+-- mostraba los datos fiscales de Simplia del momento en que se abre, no los del día en que se creó. Lo que falte en
+-- billing_settings.invoice_seller se completa al leer, con los mismos respaldos de siempre.
+--
+-- No se edita la migración original: pruebas ya la aplicó.
 
 create or replace function public.approve_one_time_charge_payment(
     p_payment_intent_id uuid,
@@ -26,6 +34,7 @@ declare
     billing_profile_row public.organization_billing_profiles%rowtype;
     already_approved boolean := false;
     was_dunning_suspended boolean := false;
+    seller_setting jsonb;
 begin
     -- Solo el servidor aprueba un pago: la llamada directa de un usuario con sesión queda fuera aunque alguien
     -- vuelva a conceder EXECUTE por error (security definer no está protegida por RLS).
@@ -117,6 +126,8 @@ begin
         from public.organization_billing_profiles
         where organization_id = charge_row.organization_id;
 
+        select value into seller_setting from public.billing_settings where key = 'invoice_seller';
+
         if not exists (
             select 1 from public.tax_documents
             where one_time_charge_id = charge_row.id or payment_intent_id = payment_row.id
@@ -124,7 +135,7 @@ begin
             insert into public.tax_documents (
                 one_time_charge_id, payment_intent_id, organization_id, status,
                 customer_tax_id, customer_tax_id_country, customer_name, customer_email, customer_address,
-                concept, subtotal_usd, tax_usd, total_usd, metadata
+                concept, subtotal_usd, tax_usd, total_usd, seller_snapshot, metadata
             )
             values (
                 charge_row.id, payment_row.id, charge_row.organization_id, 'pending_issue',
@@ -135,6 +146,14 @@ begin
                 'Onboarding SimpliaLeads - Segunda cuota (entrega de MVP)',
                 payment_row.amount_subtotal_usd, payment_row.tax_usd,
                 payment_row.total_amount_usd,
+                jsonb_build_object(
+                    'legalName', nullif(trim(seller_setting ->> 'legal_name'), ''),
+                    'taxId', nullif(trim(seller_setting ->> 'tax_id'), ''),
+                    'taxIdCountry', nullif(trim(seller_setting ->> 'tax_id_country'), ''),
+                    'address', nullif(trim(seller_setting ->> 'address'), ''),
+                    'email', nullif(trim(seller_setting ->> 'email'), ''),
+                    'phone', nullif(trim(seller_setting ->> 'phone'), '')
+                ),
                 jsonb_build_object('source', p_source, 'one_time_charge_id', charge_row.id)
             );
         end if;

@@ -6,6 +6,7 @@ import {
     isMemberCajitaEntry,
     memberCajitaEntry,
     memberCajitaReturnPath,
+    keepsCardReturnForRetry,
     pendingMemberCardReports,
     resolveStoredCajita,
     reusableMemberCardReport,
@@ -177,10 +178,14 @@ export const runMemberCajitaConfirm = async (input: { id: string; clientTransact
         transactionStatus: report.transactionStatus,
         authorizationCode: report.authorizationCode,
     });
-    try {
-        sessionStorage.removeItem(cajitaTxStorageKey(input.clientTransactionId));
-    } catch {
-        /* ignore */
+    // «undetermined»: ni el navegador ni el servidor supieron si PayPhone cobró. El retorno se conserva para
+    // reintentar (y como el navegador no tuvo respuesta, el reintento vuelve a preguntarle a PayPhone).
+    if (!keepsCardReturnForRetry(result.paymentStatus)) {
+        try {
+            sessionStorage.removeItem(cajitaTxStorageKey(input.clientTransactionId));
+        } catch {
+            /* ignore */
+        }
     }
     return result;
 };

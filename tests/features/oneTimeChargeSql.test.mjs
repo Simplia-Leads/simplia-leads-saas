@@ -90,7 +90,7 @@ create table public.tax_documents (
   payment_intent_id uuid references public.payment_intents(id) on delete set null,
   billing_period_id uuid, status text, customer_tax_id text, customer_tax_id_country text, customer_name text,
   customer_email text, customer_address text, concept text, subtotal_usd numeric(10,2), tax_usd numeric(10,2),
-  total_usd numeric(10,2), metadata jsonb default '{}'::jsonb);
+  total_usd numeric(10,2), seller_snapshot jsonb not null default '{}'::jsonb, metadata jsonb default '{}'::jsonb);
 create unique index tax_documents_payment_intent_uidx on public.tax_documents(payment_intent_id) where payment_intent_id is not null;
 create table public.billing_notification_deliveries (
   id uuid primary key default gen_random_uuid(),
@@ -289,6 +289,32 @@ test("aprobar el pago de un cobro solo lo hace el servidor, aunque alguien vuelv
     assert.equal((await db.query("select status from public.organization_one_time_charges")).rows[0].status, "paid");
     assert.match(APPROVE_GUARD_MIGRATION, /revoke execute on function public\.approve_one_time_charge_payment\(uuid, uuid, text, text\)\s+from public, anon, authenticated;/);
     assert.doesNotMatch(APPROVE_GUARD_MIGRATION, /grant execute[^;]*to (anon|authenticated)/i);
+});
+
+test("la factura de la cuota congela el emisor con las claves que lee la app", async () => {
+    // Codex, PR #167: quedaba `{}` y la factura mostraba los datos fiscales de Simplia del día en que se abría.
+    const db = await buildDatabase();
+    await db.query(
+        "insert into public.billing_settings (key, value) values ('invoice_seller', $1)",
+        [JSON.stringify({ legal_name: "Emisor Inventado S.A.S.", tax_id: "0999999999001", tax_id_country: "EC", address: "Calle Falsa 123", email: "" })],
+    );
+    const orgId = await makeOrg(db);
+    const charge = (await issue(db, orgId)).charge;
+    const intentId = await addIntent(db, charge.id, orgId);
+    await db.query("select public.approve_one_time_charge_payment($1)", [intentId]);
+    const snapshot = (await db.query("select seller_snapshot from public.tax_documents where one_time_charge_id = $1", [charge.id])).rows[0].seller_snapshot;
+    assert.deepEqual(snapshot, {
+        legalName: "Emisor Inventado S.A.S.",
+        taxId: "0999999999001",
+        taxIdCountry: "EC",
+        address: "Calle Falsa 123",
+        email: null,
+        phone: null,
+    });
+    // Cambiar después los datos de Simplia no toca la factura ya creada.
+    await db.query("update public.billing_settings set value = '{\"legal_name\":\"Otro Emisor\"}'::jsonb where key = 'invoice_seller'");
+    const again = (await db.query("select seller_snapshot from public.tax_documents where one_time_charge_id = $1", [charge.id])).rows[0].seller_snapshot;
+    assert.equal(again.legalName, "Emisor Inventado S.A.S.");
 });
 
 test("anular: solo si no está pagado, cancela los intentos abiertos y no tira una tarjeta en verificación", async () => {

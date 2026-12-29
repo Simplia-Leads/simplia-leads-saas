@@ -162,3 +162,20 @@ test("pasar de tarjeta a transferencia: una ventana de tarjeta sin cobrar se ree
         assert.equal(card.transferStartPlan({ provider: "payphone", status }), "card_in_review", status);
     }
 });
+
+test("el emisor de una factura es el congelado al crearla, en camelCase o snake_case", () => {
+    const seller = jiti("../../supabase/functions/_shared/invoice-seller.ts");
+    const today = { legalName: "Emisor de Hoy", taxId: "1111111111001", taxIdCountry: "EC", address: "Dirección de hoy", email: "hoy@example.test", phone: null };
+    // Pago inicial y segunda cuota: camelCase.
+    assert.deepEqual(
+        seller.sellerFromSnapshot({ legalName: "Emisor de Entonces", taxId: "0999999999001", taxIdCountry: "EC", address: null, email: null, phone: null }, today),
+        { legalName: "Emisor de Entonces", taxId: "0999999999001", taxIdCountry: "EC", address: "Dirección de hoy", email: "hoy@example.test", phone: null },
+    );
+    // Mensualidades: la fila de billing_settings copiada tal cual (snake_case). Antes se ignoraba y salía el de hoy.
+    assert.deepEqual(
+        seller.sellerFromSnapshot({ legal_name: "Emisor de Entonces", tax_id: "0999999999001", tax_id_country: "EC", address: "Dirección de entonces" }, today),
+        { legalName: "Emisor de Entonces", taxId: "0999999999001", taxIdCountry: "EC", address: "Dirección de entonces", email: "hoy@example.test", phone: null },
+    );
+    assert.deepEqual(seller.sellerFromSnapshot({}, today), today, "sin congelado, el de hoy");
+    assert.deepEqual(seller.sellerFromSnapshot(null, today), today);
+});

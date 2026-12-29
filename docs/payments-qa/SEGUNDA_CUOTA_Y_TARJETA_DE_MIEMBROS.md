@@ -3,7 +3,7 @@
 | Campo | Valor |
 | --- | --- |
 | Estado | **En producción desde el 2026-12-28**, por pedido del dueño (la mensualidad de Metrovalores debía poder pagarse con tarjeta), con el arreglo de «entrar como administrador» que sobrevive al viaje a PayPhone. En pruebas desde el 2026-12-21 (PR #115) |
-| Migración | `supabase/migrations/20261215121000_onboarding_second_installment_charge.sql` y `20261228140000_cobro_unico_aprobar_solo_servicio.sql` (la guarda de `service_role` dentro de la aprobación) |
+| Migración | `supabase/migrations/20261215121000_onboarding_second_installment_charge.sql` y `20261228140000_cobro_unico_aprobar_solo_servicio.sql` (la guarda de `service_role` dentro de la aprobación y el emisor congelado en la factura) |
 | Función | `payments-onboarding-api` (acciones nuevas) y `send-billing-reminders` (recordatorios COB-15) |
 | Correo | `COB-15` («Segunda cuota de tu onboarding, por entrega de MVP»), catálogo en `docs/email/` |
 | Relacionado | `PAYPHONE_GOLIVE_ESTADO.md`, `docs/billing/FACTURACION_AL_CLIENTE.md`, `docs/admin/METRICAS_FINANCIERAS_SIMPLIALEADS.md` |
@@ -60,7 +60,9 @@ Acciones `prepare_member_payphone_cajita` y `confirm_member_payphone_cajita` (ap
 
 Si la Url de respuesta estática del panel de PayPhone (`/checkout/status`) recibe el retorno, `CheckoutLookupPage` lo reenvía a Facturación cuando la entrada guardada en el navegador es de un miembro (`kind: "member"` en `pp_cajita_tx_*`). El webhook de PayPhone ignora estos intentos (`unverifiable`): los confirma el retorno con sesión.
 
-**Por eso el retorno no puede perderse.** Cuando PayPhone vuelve, el cobro a la tarjeta ya se hizo, y solo el aviso del navegador lo registra. `runMemberCajitaConfirm` guarda la respuesta de PayPhone en la misma entrada (`report`: transacción, código, estado y autorización) **antes** de avisar al servidor, y la borra solo cuando el servidor respondió. Si el aviso falla (red, sesión vencida), Facturación muestra «No pudimos registrar tu pago con tarjeta… no vuelvas a pagar» con «Reintentar el registro del pago», y al volver a abrir Facturación en esa pestaña lo reintenta sola (`pendingMemberCajitaReports`). Al reintentar se reusa la respuesta guardada; si el navegador no había logrado preguntar a PayPhone (código 0), pregunta de nuevo. Repetir es seguro: el servidor decide igual y no repite avisos. Hasta el 2026-12-28 la entrada se borraba antes de avisar, y un fallo de red dejaba un cobro hecho sin registrar (Codex, PR #167).
+**Por eso el retorno no puede perderse.** Cuando PayPhone vuelve, el cobro a la tarjeta ya se hizo, y solo el aviso del navegador lo registra. `runMemberCajitaConfirm` guarda la respuesta de PayPhone en la misma entrada (`report`: transacción, código, estado y autorización) **antes** de avisar al servidor, y la borra solo cuando el servidor respondió. Si el aviso falla (red, sesión vencida), Facturación muestra «No pudimos registrar tu pago con tarjeta… no vuelvas a pagar» con «Reintentar el registro del pago», y al volver a abrir Facturación en esa pestaña lo reintenta sola (`pendingMemberCajitaReports`). Al reintentar se reusa la respuesta guardada solo si fue definitiva (aprobada o rechazada); si el navegador no logró preguntar o PayPhone todavía no decidía, pregunta de nuevo. Repetir es seguro: el servidor decide igual y no repite avisos. Hasta el 2026-12-28 la entrada se borraba antes de avisar, y un fallo de red dejaba un cobro hecho sin registrar (Codex, PR #167).
+
+**Cuando nadie sabe si se cobró** (`undetermined`: ni el navegador ni el servidor recibieron respuesta de PayPhone), el servidor guarda la evidencia en el intento (número de transacción, `undetermined_return`) y avisa a Simplia una sola vez («Pago con tarjeta sin respuesta de PayPhone»), y el navegador **conserva** el retorno (`keepsCardReturnForRetry`): Facturación muestra «Todavía no sabemos si PayPhone cobró tu tarjeta… No vuelvas a pagar» con «Reintentar». Si el Confirm del navegador llegó a PayPhone y solo se perdió la respuesta, la tarjeta ya se cobró y el reintento lo registra; si no llegó, PayPhone reversa sola a los 5 minutos.
 
 ### El retorno entrando como administrador de Simplia (2026-12-21)
 
@@ -86,13 +88,14 @@ Ahora la vista **se guarda por pestaña** (`sessionStorage['sl-admin-view']`, `s
 
 - Acciones de /admin con capacidad de finanzas (`PAYMENTS_ADMIN_ACTION_CAPABILITIES`) y step-up atado a acción, recurso y carga.
 - Acciones del negocio auditadas en `organization_action_log` (etiquetas en `organizationActionLabels.ts` ↔ `organization-action-labels.ts`).
+- La factura que crea la aprobación congela el emisor (`seller_snapshot`, camelCase como el pago inicial): cambiar después los datos fiscales de Simplia no cambia una factura ya creada (`docs/billing/FACTURACION_AL_CLIENTE.md`).
 - `void_one_time_charge`, `approve_one_time_charge_payment` e `issue_one_time_charge` son `security definer` solo para `service_role`, y las tres lo comprueban **dentro** (`auth.role() <> 'service_role'` → 42501), además del `grant`: si alguien vuelve a conceder EXECUTE por error, un usuario con sesión igual no marca pagado un cobro. La aprobación no lo comprobaba hasta `20261228140000` (Codex, PR #167); con `auth.role()` nulo (pg_cron o Postgres directo) la llamada sigue, como en sus vecinas. La tabla tiene RLS y solo la leen propietario, administrador de la cuenta y administradores de plataforma.
 - La tabla nace con `on delete cascade` desde la organización (cubierta por `organizationPurgeCoverage`), se copia a pruebas (`clone-plan.mjs`) y es evidencia de cobro: clase D en `RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md`, nunca se purga por edad.
 
 ## 7. Pruebas
 
-- `tests/features/oneTimeChargeSql.test.mjs` (PGlite): emisión idempotente y concurrente, CHECK de tres orígenes, un intento abierto por cobro, aprobación idempotente y solo por el servidor, anulación, mora a los días 0/1/7/8/20, reactivación solo sin deuda vencida, recordatorios y negocios sin cobros idénticos a la función original.
-- `tests/features/oneTimeChargePure.test.mjs`: cálculo de la cuota y decisiones de la confirmación con tarjeta (incluido revivir un intento cerrado y el posible pago doble), y el paso de tarjeta a transferencia (`transferStartPlan`).
+- `tests/features/oneTimeChargeSql.test.mjs` (PGlite): emisión idempotente y concurrente, CHECK de tres orígenes, un intento abierto por cobro, aprobación idempotente y solo por el servidor, emisor congelado en la factura, anulación, mora a los días 0/1/7/8/20, reactivación solo sin deuda vencida, recordatorios y negocios sin cobros idénticos a la función original.
+- `tests/features/oneTimeChargePure.test.mjs`: cálculo de la cuota y decisiones de la confirmación con tarjeta (incluido revivir un intento cerrado y el posible pago doble), el paso de tarjeta a transferencia (`transferStartPlan`) y la lectura del emisor congelado en sus dos formas (`sellerFromSnapshot`).
 - `tests/features/oneTimeChargeUi.test.mjs`: textos y reglas de las pantallas, que el step-up de /admin coincida con el del servidor y que la respuesta de PayPhone se conserve hasta que el servidor registra el pago.
 - Se ejecutan desde `paymentsActionsRegistry.test.mjs`, que ya está en `npm run test:features`.
 

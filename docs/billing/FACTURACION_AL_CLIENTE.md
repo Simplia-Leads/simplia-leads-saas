@@ -126,7 +126,14 @@ misma sesión:
    defaults de `invoiceSellerSnapshot()` cuando el objeto `seller_snapshot` completo estaba vacío
    (`{}`) — un snapshot con claves presentes pero valores vacíos (documentos creados antes de que
    `billing_settings.invoice_seller` tuviera datos completos) nunca activaba el fallback. Ahora se
-   completa **campo por campo**.
+   completa **campo por campo** (`sellerFromSnapshot`, `_shared/invoice-seller.ts`).
+   **El emisor congelado manda sobre el de hoy** (2026-12-28, Codex en el PR #167): el pago inicial y la
+   segunda cuota lo guardan en camelCase (`legalName`, `taxId`…), y las mensualidades
+   (`create_invoice_for_billing_period()`) copian la fila `invoice_seller` en snake_case (`legal_name`…).
+   Hasta ese día la forma snake_case se ignoraba y una mensualidad mostraba los datos fiscales de Simplia del
+   día en que se abría, no los de cuando se creó; y la factura de la segunda cuota quedaba con `{}`. Ahora se
+   leen las dos formas y la segunda cuota congela el emisor (`20261228140000`). Solo lo que el congelado no
+   tiene se completa con el de hoy.
 4. **Monto destacado en `USD 0.00` para un documento ya pagado**: `INVOICE_AMOUNT_LABELS.receipt` era
    siempre "Monto a pagar", y cuando `paymentStatus !== "pending"` el monto destacado se forzaba a `0`
    — un comprobante ya cobrado se veía como una factura de $0. `InvoiceViewModel` ganó dos campos nuevos,
