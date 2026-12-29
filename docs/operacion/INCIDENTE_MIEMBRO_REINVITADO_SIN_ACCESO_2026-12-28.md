@@ -2,6 +2,8 @@
 
 **Estado:** en producción desde el 2026-12-28, como arreglo urgente por decisión del dueño (PR #166): migración `20261228130000_acceso_de_miembros_reinvitados.sql` aplicada, `invite-organization-member` desplegada (versión 65, `verify_jwt` sin cambios) y la app publicada. Comprobado solo leyendo: las tres funciones existen y la invitación atascada sigue pendiente con su grupo libre, así que la asesora queda activa sola en cuanto vuelva a entrar. Falta llevarlo a pruebas (integrar `main` en `staging`).
 
+**Arreglo posterior (2026-12-29, revisión de Codex del PR #169):** quitar el acceso revoca las invitaciones pendientes de esa persona (§5 bis, migración `20261228145000_quitar_acceso_revoca_invitaciones.sql`).
+
 ## 1. Qué vio el negocio
 
 Una asesora de Metrovalores entró a la app por primera vez y le salió «Pago inicial pendiente», con «Ir a checkout» y «Cerrar sesión». El negocio estaba pagado: su suscripción estaba en `past_due`, con el pago inicial aprobado, y eso permite el acceso.
@@ -77,6 +79,17 @@ Todo el 16 de diciembre, hora de Ecuador:
 - **`PaymentRequired` se borró.** Desde julio de 2026, toda alta tiene prueba o suscripción.
 - La pantalla de suspensión de quien paga dice ahora que el asistente no responde y que el equipo no puede entrar hasta que se confirme el pago.
 
+## 5 bis. Quitar el acceso revoca sus invitaciones pendientes (2026-12-29)
+
+**El hueco** (lo encontró Codex al revisar el PR #169): aceptar al entrar una invitación pendiente supone que esa invitación es una decisión vigente del negocio. Pero quitar el acceso (`remove_member` en Equipo, o «Actualizar contacto», que desactiva a la persona anterior) solo desactivaba la membresía. Una invitación pendiente de antes seguía viva: por ejemplo, una duplicada histórica, que Equipo ni siquiera muestra. Al volver a entrar, la persona recuperaba sola el acceso que un administrador le acababa de quitar.
+
+**La corrección** (migración `20261228145000`): el disparador `organization_members_revoke_invitations_on_disable` llama a `public.revoke_invitations_on_member_disable()` cuando una membresía pasa a `disabled`, y revoca en ese momento las invitaciones pendientes de esa persona en ese negocio.
+
+- Así, toda invitación pendiente de alguien sin acceso es **posterior** a que se lo quitaran: la creó un administrador al volver a invitarla. Volver a invitar sigue funcionando igual.
+- Vive en la tabla, así que vale para todo camino que desactive, de hoy o futuro. `invite-organization-member` no cambió.
+- La tabla admite una fila por negocio, correo y estado. Si ya había una revocada con ese correo, la pendiente se borra y la revocada guarda la referencia (`revoked_on_member_disable_invitation_id`), igual que al aceptar.
+- **Las invitaciones de antes de la migración no se tocan.** Comparar fechas no sirve: reinvitar tocaba la membresía un instante después de crear la invitación. Así está la única pendiente de producción, la reinvitación legítima de esta asesora, y una limpieza por fecha la habría revocado. Comprobado el 2026-12-29, solo leyendo: en producción ninguna otra invitación pendiente es de alguien sin acceso, y en pruebas no hay ninguna.
+
 ## 6. Para que entre sin esperar la publicación
 
 Lo hace el dueño o un administrador de Metrovalores, en Ajustes → Equipo, en este orden:
@@ -93,6 +106,7 @@ Si no se hace, publicada la migración entra sola la próxima vez que abra la ap
 - **Que «Reenviar invitación» o una nueva invitación arreglaran el caso.** Las dos llaman a `inviteUserByEmail`, que con una cuenta existente solo manda el correo.
 - **Aceptar al entrar cualquier invitación pendiente de cualquier negocio.** Movería a una persona de negocio sin que su administrador lo decida. Solo se acepta la del negocio actual.
 - **Seguir mostrando una pantalla de pago cuando no se puede leer el acceso.** Un error de lectura no es un pago pendiente, y quien no paga no tiene nada que hacer en el checkout.
+- **Revocar por fecha las invitaciones pendientes de personas sin acceso** (invitación anterior a la desactivación). La reinvitación de esta asesora quedó 0,4 s antes de que «Invitar» tocara su membresía: una limpieza así la habría revocado (§5 bis).
 
 ## 8. Guardas
 
@@ -101,6 +115,7 @@ Si no se hace, publicada la migración entra sola la próxima vez que abra la ap
   - con la migración, la persona entra y queda una sola invitación aceptada;
   - otro negocio, otro correo, una invitación vencida, el grupo ocupado y el correo sin confirmar no aceptan nada;
   - la reinvitación desde Equipo funciona;
+  - sin el disparador de §5 bis, a quien le quitaron el acceso lo recupera solo al entrar; con él, sigue sin acceso, la invitación queda revocada (o borrada si ya había una revocada con ese correo), volver a invitarla funciona y otro negocio no se toca;
   - permisos: solo `get_my_access_state()` es pública.
 - **`tests/domain/accessBlock.test.mjs`:** pantalla por rol y por estado. Nadie que no pague ve pagos.
 - **`tests/features/accessBlockScreens.test.mjs`:** el cableado en `ProtectedRoute`, `invite-organization-member`, `AuthContext` y Equipo.
