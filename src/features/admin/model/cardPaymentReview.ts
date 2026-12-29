@@ -10,6 +10,12 @@ const text = (value: unknown) => (value === null || value === undefined ? '' : S
 export const PAYPHONE_PANEL_WARNING = 'Verifica este pago en tu panel de PayPhone antes de aprobar.';
 
 /**
+ * Codex, PR #171: un pago en revisión deja la cobranza de su cobro en pausa (`holdTargetForReview`). Si PayPhone no lo
+ * cobró, «no hacer nada» la dejaba congelada: hay que rechazarlo.
+ */
+export const PAYPHONE_NOT_CHARGED_HINT = 'Si PayPhone no lo cobró, recházalo: mientras siga en revisión, la cobranza de este cobro queda en pausa.';
+
+/**
  * Lo que Simplia debe ver al revisar un pago con tarjeta (PayPhone). Un pago aprobado en el navegador del cliente
  * pero que el servidor no pudo comprobar queda «En verificación»: se muestra su número de transacción y se pide
  * mirarlo en el panel de PayPhone antes de aprobar.
@@ -21,14 +27,14 @@ export const cardPaymentReviewNotes = (payment: Record<string, unknown> | null |
     const transactionId = text(payment.external_transaction_id) || text(metadata.transaction_id);
     const unconfirmedCard = text(payment.status) === 'pending_review' && text(metadata.verified_by) !== 'server';
     const warnings: string[] = [];
-    if (unconfirmedCard) warnings.push(PAYPHONE_PANEL_WARNING);
+    if (unconfirmedCard) warnings.push(PAYPHONE_PANEL_WARNING, PAYPHONE_NOT_CHARGED_HINT);
     if (metadata.amount_mismatch === true) {
         const cents = Number(metadata.confirmed_amount_cents);
         const confirmed = Number.isFinite(cents) && cents > 0 ? ` (PayPhone confirmó ${(cents / 100).toFixed(2)} USD)` : '';
-        warnings.push(`El monto cobrado no coincide con el del cobro${confirmed}.`);
+        warnings.push(`El monto cobrado no coincide con el del cobro${confirmed}. Lo más simple: devuélvelo en tu panel de PayPhone y recházalo, para que el negocio pague el monto correcto.`);
     }
     if (metadata.possible_double_payment === true) {
-        warnings.push('Posible pago doble: el cobro ya estaba pagado cuando llegó esta tarjeta. Revisa si hay que devolver el dinero.');
+        warnings.push('Posible pago doble: el cobro ya estaba pagado cuando llegó esta tarjeta. Si PayPhone lo cobró, devuélvelo en su panel; si este pago sigue en revisión, recházalo para cerrarlo (no se puede aprobar).');
     }
     if (metadata.voided_target_payment === true) {
         warnings.push('Cobro anulado: el negocio pagó con tarjeta después de que se anuló este cobro. No se puede aprobar ni reabrir; devuelve el dinero en tu panel de PayPhone.');
