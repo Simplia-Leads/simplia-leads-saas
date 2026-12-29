@@ -57,7 +57,8 @@ test("una tarjeta sin confirmar pide verificar en PayPhone y muestra el número 
     // Codex, PR #171: si PayPhone no lo cobró, no basta con «no hacer nada»: mientras siga en revisión, la cobranza de
     // ese cobro queda en pausa. Lo dicen la ventana de revisión y el aviso a Simplia.
     assert.ok(notes.warnings.some((warning) => /Si PayPhone no lo cobró, recházalo/.test(warning) && /queda en pausa/.test(warning)));
-    const server = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8");
+    // Los textos de los avisos de tarjeta viven en checkout-card.ts (index.ts no puede crecer: architectureBoundaries).
+    const server = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../../supabase/functions/payments-onboarding-api/checkout-card.ts", import.meta.url), "utf8");
     const verifyingAlert = /verifying: \{[\s\S]*?lead: "([^"]*)"/.exec(server)?.[1] ?? "";
     assert.match(verifyingAlert, /si no se cobró, recházalo/);
     const mismatchAlert = /amount_mismatch: \{[\s\S]*?lead: "([^"]*)"/.exec(server)?.[1] ?? "";
@@ -144,7 +145,7 @@ test("el respaldo de un correo rebotado conserva la segunda cuota (Codex, PR #16
 });
 
 test("una tarjeta cobrada de una cuota anulada se devuelve, nunca queda reintentando (Codex, PR #167)", () => {
-    const server = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+    const server = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n") + "\n" + readFileSync(new URL("../../supabase/functions/payments-onboarding-api/checkout-card.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
     assert.match(server, /const targetVoided = !period && cleanText\(charge\?\.status\) === "void";/);
     assert.match(server, /targetVoided,\s*knownVoidedCapture: metadata\.voided_target_payment === true,/);
     assert.match(server, /case "voided_target":\s*return await recordUnappliedCapture\("voided_charge", decision\.notify, /);

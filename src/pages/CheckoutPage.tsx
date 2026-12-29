@@ -331,16 +331,10 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
             // SIEMPRE devuelve, aunque use la "Url de respuesta" estática de su panel sin el token).
             const clientTransactionId = String(cajita.clientTransactionId ?? "");
             try {
-                sessionStorage.setItem(
-                    cajitaStorageKey(token),
-                    JSON.stringify({ token: cajita.token, clientTransactionId }),
-                );
+                sessionStorage.setItem(cajitaStorageKey(token), JSON.stringify({ token: cajita.token, clientTransactionId }));
+                // Al volver, esta entrada guarda también lo que responda PayPhone hasta que el servidor lo registre (C1).
                 if (clientTransactionId) {
-                    // Al volver, esta entrada guarda también lo que responda PayPhone hasta que el servidor lo registre (C1).
-                    sessionStorage.setItem(
-                        cajitaTxStorageKey(clientTransactionId),
-                        JSON.stringify(checkoutCajitaEntry(String(cajita.token ?? ""), token)),
-                    );
+                    sessionStorage.setItem(cajitaTxStorageKey(clientTransactionId), JSON.stringify(checkoutCajitaEntry(String(cajita.token ?? ""), token)));
                 }
             } catch {
                 /* sessionStorage no disponible: el confirm caerá al webhook */

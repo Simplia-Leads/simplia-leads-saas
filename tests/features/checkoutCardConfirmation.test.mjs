@@ -19,11 +19,12 @@ import createJiti from "jiti";
 const jiti = createJiti(import.meta.url);
 const rule = jiti("../../supabase/functions/_shared/checkout-card-confirmation.ts");
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
-const server = read("supabase/functions/payments-onboarding-api/index.ts");
+// La función vive en index.ts y lo de las tarjetas en checkout-card.ts (para que index.ts no crezca).
+const server = `${read("supabase/functions/payments-onboarding-api/index.ts")}\n${read("supabase/functions/payments-onboarding-api/checkout-card.ts")}`;
 
-/** El cuerpo de una declaración de nivel superior (`const name = ...` hasta su `};` en la columna 0). */
+/** El cuerpo de una declaración de nivel superior (`[export] const name = ...` hasta su `};` en la columna 0). */
 const section = (name) => {
-    const start = server.search(new RegExp(`\\nconst ${name}\\b[^=]*= `));
+    const start = server.search(new RegExp(`\\n(?:export )?const ${name}\\b[^=]*= `));
     assert.ok(start >= 0, `falta ${name}`);
     const end = server.indexOf("\n};\n", start);
     assert.ok(end > start, `no encontré el final de ${name}`);
@@ -141,8 +142,11 @@ test("el registro del pago con tarjeta del checkout usa la regla y escribe solo 
 test("la reconciliación con PayPhone (aviso automático y /admin) usa la misma regla y avisa un «no aprobado» tardío", () => {
     const reconcile = section("reconcilePayphoneTransaction");
     assert.match(reconcile, /settleCheckoutCardPayment\(/);
-    assert.match(reconcile, /shouldReportLateDecline\(/);
-    assert.match(reconcile, /late_decline/);
+    assert.match(reconcile, /reportLateCheckoutDecline\(/);
+    const late = section("reportLateCheckoutDecline");
+    assert.match(late, /shouldReportLateDecline\(/);
+    assert.match(late, /kind: "late_decline"/);
+    assert.match(late, /\.eq\("status", "approved"\)/, "solo marca un pago que sigue aprobado");
     assert.doesNotMatch(reconcile, /update\(\{ status: "canceled", rejected_at[^}]*\}\)\s*\.eq\("id", cleanText\(typed\.id\)\);/, "ya no cancela sin mirar el estado");
 });
 
@@ -151,18 +155,22 @@ test("C5: tarjeta y transferencia no conviven en revisión ni se aprueban las do
     assert.match(section("assertNoCheckoutPaymentInReview"), /CARD_START_BLOCKING_STATUSES/);
     assert.match(section("preparePayphoneCajita"), /assertNoCheckoutPaymentInReview\(/);
     assert.match(section("preparePayphonePayment"), /assertNoCheckoutPaymentInReview\(/);
-    const transfer = section("createManualBankPayment");
-    assert.match(transfer, /provider\) === "payphone"/, "la transferencia no reusa un pago con tarjeta");
-    assert.match(transfer, /en verificación/);
+    assert.match(section("createManualBankPayment"), /releaseCardForTransfer\(supabase, current\)/, "la transferencia no reusa un pago con tarjeta");
+    const release = section("releaseCardForTransfer");
+    assert.match(release, /provider\) !== "payphone"/);
+    assert.match(release, /en verificación/);
     const upload = section("uploadPaymentProof");
     assert.match(upload, /provider\) === "payphone"/, "un comprobante nunca cuelga de un pago con tarjeta");
     const review = section("reviewPayment");
+    assert.match(review, /otherApprovedCheckoutPayment\(/);
     assert.match(review, /otro pago aprobado/, "Simplia no aprueba un segundo pago del mismo checkout");
+    assert.match(section("settleCheckoutCardPayment"), /otherApprovedCheckoutPayment\(/);
 });
 
 test("Simplia recibe del checkout los mismos avisos de tarjeta, con el texto del primer pago", () => {
     const alert = section("cardAlert");
-    assert.match(alert, /origin\?: "member" \| "checkout"/);
+    assert.match(alert, /params: CardAlertParams/);
+    assert.match(server, /export interface CardAlertParams \{[\s\S]*?origin\?: "member" \| "checkout"/);
     assert.match(alert, /CHECKOUT_CARD_ALERT_COPY/);
     assert.match(alert, /PAY-INITIAL-INTERNAL-REVIEW/);
     const copy = section("CHECKOUT_CARD_ALERT_COPY");

@@ -132,7 +132,7 @@ Documentos de dirección/PMO. Códigos **SL-PMO**. Fuente canónica (antes viví
 | `BILLING_PAYMENTS_TEST_PLAN.md` / `.docx` | Plan de pruebas (caja negra/blanca) + matriz de ejecución §8 con resultados | 🟢 |
 | `QA_CHECKLIST_MANUAL_PAGOS.md` / `.docx` | Checklist manual (navegador) previo a producción | 🟢 |
 | `CHECKOUT_UI_4_PASOS.md` | UI del checkout público: acordeón de 4 pasos, T&C separados del pago, y las trampas (`required` + paso plegado, la Cajita que no se puede desmontar) | 🟢 |
-| `PAGOS_CON_TARJETA_QUE_FALLAN.md` | Qué pasa cuando un pago con tarjeta (PayPhone) falla en el primer pago (checkout), la segunda cuota y la mensualidad: caso por caso, el servicio mientras tanto, cómo revisa Simplia un pago dudoso y el plan (C1–C7) para el checkout | 🟢 |
+| `PAGOS_CON_TARJETA_QUE_FALLAN.md` | Qué pasa cuando un pago con tarjeta (PayPhone) falla en el primer pago (checkout), la segunda cuota y la mensualidad: caso por caso, el servicio mientras tanto, cómo revisa Simplia un pago dudoso, lo que se arregló en el checkout (C1–C6) y el aviso automático de PayPhone que no llega (C7) | 🟢 |
 | `SEGUNDA_CUOTA_Y_TARJETA_DE_MIEMBROS.md` | Cobro de la segunda cuota del onboarding desde `/admin` (tabla `organization_one_time_charges`, COB-15, mora) y pago con tarjeta (Cajita) de los negocios con sesión, para esa cuota y para las mensualidades; reglas de confirmación y qué no se probó | 🟡 construido en `feat/segunda-cuota`, sin desplegar |
 
 ## `help-center/` — Centro de Ayuda, soporte y videos (🟢 vivos)
