@@ -29,7 +29,7 @@
 - Si el correo falla, **el cobro queda creado igual** y la pantalla lo dice.
 - Estados visibles: Pendiente, En revisión, Pagada, Vencida, Anulada.
 - «Anular cobro» (step-up `void_one_time_charge`, motivo obligatorio): cancela los intentos abiertos y los avisos en cola. **Un cobro pagado no se anula, y uno con una tarjeta en verificación tampoco** (primero se resuelve ese pago). Después de anular se reevalúa la suspensión (`suspend_overdue_subscriptions`), así un negocio bloqueado solo por esa cuota se reactiva. Anular no cierra un formulario de PayPhone que el negocio ya tenía abierto: si paga después, la tarjeta no se aprueba (la base no aprueba ni reabre un cobro anulado), queda cerrada con su evidencia y la marca `voided_target_payment`, Simplia recibe una sola vez «Cobro anulado: devuelve la tarjeta» y el negocio lee «Este cobro fue anulado, así que este pago con tarjeta no se aplicó». Hasta el 2026-12-28 ese retorno fallaba en cada reintento y nadie se enteraba de que había que devolver el dinero (Codex, PR #167).
-- La revisión de pagos (Activaciones → Pagos) muestra el origen «Segunda cuota de onboarding». Aprobar y rechazar pasan por maker/checker como siempre; rechazar pausa los recordatorios 24 h, pedir información 48 h.
+- La revisión de pagos (Activaciones → Pagos) muestra el origen «Segunda cuota de onboarding». Aprobar y rechazar pasan por maker/checker como siempre; rechazar pausa los recordatorios 24 h, pedir información 48 h. Pedir información solo existe para un comprobante de transferencia: a una tarjeta no se le pide, porque el negocio no tendría cómo responder, y se aprueba o se rechaza (`PAGOS_CON_TARJETA_QUE_FALLAN.md` §6; Codex, PR #169).
 
 ### 3.2 Facturación del negocio
 

@@ -137,9 +137,8 @@ test("un pago con tarjeta rechazado pide volver a pagar, no corregir un comproba
     assert.match(banner.text, /^Mensualidad: No pudimos aprobar tu pago con tarjeta: vuelve a pagar antes del 30 de diciembre a las 14:06\./);
     assert.match(banner.text, /Puedes pagar de nuevo con tarjeta o por transferencia/);
     assert.doesNotMatch(banner.text, /comprobante/i);
-    const info = notices.periodDeadline({ ...PERIOD, activeHold: { ...INFO, cardPayment: true } }, POLICY, NOW, "active");
-    assert.equal(info.title, "Necesitamos más información sobre tu pago con tarjeta: envíala antes del 31 de diciembre a las 14:06.");
-    assert.doesNotMatch(info.detail, /vuelve a cargar el comprobante/);
+    // A una tarjeta no se le pide información (Codex, PR #169; oneTimeChargeUi.test.mjs): esa pausa es siempre de un
+    // comprobante de transferencia.
     // Con el servicio suspendido, tampoco promete que sigue activo.
     assert.match(notices.pendingPaymentBanner([{ ...PERIOD, activeHold: card }], POLICY, NOW, "suspended").text, /sigue suspendido/);
     // Una transferencia rechazada sigue pidiendo el comprobante correcto.

@@ -174,7 +174,8 @@ No es urgente: en cuatro meses hubo 5 intentos con tarjeta en el checkout y ning
    - **No cobrada y en otro estado** («Esperando pago», «Cancelado», «Expirado»): nada que hacer. Esos estados nunca pausan la cobranza, y el negocio puede volver a pagar.
    - **Cobrada por otro monto:** lo más simple es devolverla completa en el panel de PayPhone y rechazarla, para que el negocio pague el monto correcto. Si cobró de más, también se puede devolver solo la diferencia y aprobar.
    - **Cobrada dos veces, o de un cobro anulado:** devolverla en el panel de PayPhone. Si sigue «En revisión», rechazarla para cerrarla: no se puede aprobar.
-   - «Rechazar» pide el comentario para el negocio, el motivo, la reautenticación y la aprobación de otra persona, igual que aprobar. «Pedir información» casi nunca aplica a una tarjeta, porque no hay comprobante que corregir; si se usa, el correo y Facturación también hablan de la tarjeta.
+   - «Rechazar» pide el comentario para el negocio, el motivo, la reautenticación y la aprobación de otra persona, igual que aprobar.
+   - **A una tarjeta no se le pide información.** No hay comprobante que corregir, y el negocio no tendría cómo responder: Facturación solo carga comprobantes de transferencia, y cargar uno cancelaba la tarjeta en revisión y abría una transferencia. Por eso «Pedir info» está apagado para una tarjeta en `/admin` (la ventana dice por qué) y el servidor lo rechaza (`reviewPayment`; Codex, PR #169). Siempre se decide en el panel de PayPhone: aprobar si se cobró, rechazar si no.
 
 ## 7. Evidencia (producción, 2026-12-29, solo lectura)
 

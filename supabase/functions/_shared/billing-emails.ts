@@ -304,9 +304,10 @@ export const renderBillingTransactionalEmail = (input: {
     /** COB-12 de un negocio que sigue suspendido por otra deuda (`paymentConfirmationTemplate`). */
     stillSuspended?: boolean;
     /**
-     * COB-10/COB-11 de un pago con tarjeta (PayPhone) que Simplia revisó: el negocio no envió ningún comprobante, así
-     * que el correo habla de la tarjeta. El motivo concreto (no se cobró, monto distinto, pago doble devuelto) va en el
-     * comentario visible (Codex, PR #171).
+     * COB-11 de un pago con tarjeta (PayPhone) que Simplia rechazó: el negocio no envió ningún comprobante, así que el
+     * correo habla de la tarjeta. El motivo concreto (no se cobró, monto distinto, pago doble devuelto) va en el
+     * comentario visible (Codex, PR #171). COB-10 no tiene versión de tarjeta: a una tarjeta no se le pide información,
+     * porque el negocio no tendría cómo responder (`reviewPayment` lo rechaza; Codex, PR #169).
      */
     cardPayment?: boolean;
     appBaseUrl?: string;
@@ -322,17 +323,11 @@ export const renderBillingTransactionalEmail = (input: {
             paragraphs: [`Hola${name}, recibimos tu comprobante y pausamos la cobranza mientras lo revisamos.`, "La recepción no equivale todavía a pago aprobado."],
         },
         // Nunca «responder»: `inbound_proof_enabled = false` y nadie lee el reply-to (2026-12-29).
-        "COB-10": input.cardPayment
-            ? {
-                subject: "Necesitamos información de tu pago con tarjeta",
-                title: "Información adicional requerida",
-                paragraphs: [`Hola${name}, necesitamos información adicional para validar tu pago con tarjeta.`, comment, "Tienes 48 horas para cargar en Facturación lo que te pedimos, por ejemplo el comprobante que te dio PayPhone."],
-            }
-            : {
-                subject: "Necesitamos información de tu comprobante",
-                title: "Información adicional requerida",
-                paragraphs: [`Hola${name}, necesitamos información adicional para validar tu pago.`, comment, "Tienes 48 horas para cargar en Facturación un nuevo comprobante con lo que falta."],
-            },
+        "COB-10": {
+            subject: "Necesitamos información de tu comprobante",
+            title: "Información adicional requerida",
+            paragraphs: [`Hola${name}, necesitamos información adicional para validar tu pago.`, comment, "Tienes 48 horas para cargar en Facturación un nuevo comprobante con lo que falta."],
+        },
         "COB-11": input.cardPayment
             ? {
                 subject: "No pudimos aprobar tu pago con tarjeta",

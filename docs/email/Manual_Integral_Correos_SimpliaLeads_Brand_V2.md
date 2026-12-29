@@ -43,7 +43,7 @@ Fondo `#F5F5F8`, superficie `#FFFFFF`, navy `#071D4F`, violeta `#773AFB/#8F64F4`
 | COB-07 | billing | customer | 5 días después del cierre | Acción requerida: evita la suspensión | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | COB-08 | billing | customer | Cuando la suscripción queda suspendida: desde el día recurring_dunning.suspend_after_days después del cierre, nunca solo por la fecha | Servicio suspendido por pago pendiente | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | COB-09 | billing | customer | Comprobante recurrente recibido | Recibimos tu comprobante | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
-| COB-10 | billing | customer | Información requerida (de un comprobante o de un pago con tarjeta en revisión) | Necesitamos información de tu comprobante | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
+| COB-10 | billing | customer | Información requerida de un comprobante de transferencia (a un pago con tarjeta no se le pide información: se aprueba o se rechaza) | Necesitamos información de tu comprobante | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | COB-11 | billing | customer | Rechazo de un comprobante o de un pago con tarjeta en revisión | No pudimos validar tu comprobante | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | COB-12 | billing | customer | Pago confirmado (también el de un negocio suspendido que sigue suspendido por otra deuda) | Tu pago fue confirmado | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | COB-13 | billing | customer | Reactivación: solo si el pago de verdad reactivó el servicio (paymentConfirmationTemplate) | Tu pago fue confirmado y el servicio está activo | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
@@ -1397,13 +1397,11 @@ Facturación y Ayuda siguen disponibles. Apenas se confirme el pago de todo lo p
 
 ### COB-10 — Información adicional requerida
 
-**Proceso y momento.** Cobranza recurrente. Información requerida (de un comprobante o de un pago con tarjeta en revisión).
+**Proceso y momento.** Cobranza recurrente. Información requerida de un comprobante de transferencia (a un pago con tarjeta no se le pide información: se aprueba o se rechaza).
 
 **Disparador.** Cadencia/outbox de facturación → send-billing-reminders o evento transaccional.
 
 **Motivo.** Carga en Facturación un nuevo comprobante con lo que falta, dentro de 48 horas.
-
-Si era un pago con tarjeta: asunto «Necesitamos información de tu pago con tarjeta» y «Tienes 48 horas para cargar en Facturación lo que te pedimos, por ejemplo el comprobante que te dio PayPhone.»
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
@@ -1416,8 +1414,6 @@ Si era un pago con tarjeta: asunto «Necesitamos información de tu pago con tar
 **Título.** Información adicional requerida
 
 **Contenido completo.** Carga en Facturación un nuevo comprobante con lo que falta, dentro de 48 horas.
-
-Si era un pago con tarjeta: asunto «Necesitamos información de tu pago con tarjeta» y «Tienes 48 horas para cargar en Facturación lo que te pedimos, por ejemplo el comprobante que te dio PayPhone.»
 
 **Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
 

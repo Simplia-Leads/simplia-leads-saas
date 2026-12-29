@@ -5,7 +5,7 @@
 | Código | SL-PMO-007 |
 | Versión | 1.2 |
 | Fecha | 29 de diciembre de 2026 |
-| Estado | Política v2 en producción (`suspension_v2_enabled`, avisos encendidos, sin ensayo). v1.2: «ya puedes pagar» el día del cierre, avisos con fechas, plazo a la vista, textos de cada pausa según el estado real del servicio, un pago con tarjeta no cobrado se rechaza con avisos que hablan de la tarjeta, y «suspendido» (pantalla y `COB-08`) solo con la suspensión hecha |
+| Estado | Política v2 en producción (`suspension_v2_enabled`, avisos encendidos, sin ensayo). v1.2: «ya puedes pagar» el día del cierre, avisos con fechas, plazo a la vista, textos de cada pausa según el estado real del servicio, un pago con tarjeta no cobrado se rechaza con avisos que hablan de la tarjeta (a una tarjeta no se le pide información), y «suspendido» (pantalla y `COB-08`) solo con la suspensión hecha |
 | Fuente canónica | Este archivo Markdown |
 | Producto | SimpliaLeads |
 | Zona operativa | `America/Guayaquil` |
@@ -273,7 +273,10 @@ lo cobró, Simplia lo rechaza**: sin decidirlo, la pausa no se suelta y la deuda
 (Codex, PR #171). Su rechazo manda COB-11 en la variante de tarjeta («No pudimos aprobar tu pago con
 tarjeta… puedes pagarlo en Facturación, con tarjeta o por transferencia», `cardPayment`), y la pausa
 de 24 horas lleva `card_payment`, así que Facturación dice «vuelve a pagar», nunca «corrige el
-comprobante». Cada caso: `docs/payments-qa/PAGOS_CON_TARJETA_QUE_FALLAN.md` §6.
+comprobante». **A una tarjeta no se le pide información** (Codex, PR #169): el negocio no tendría
+cómo responder, porque Facturación solo carga comprobantes de transferencia y cargar uno cancelaba
+la tarjeta. `reviewPayment` lo rechaza y `/admin` no ofrece «Pedir info» para ella, así que COB-10
+siempre habla de un comprobante. Cada caso: `docs/payments-qa/PAGOS_CON_TARJETA_QUE_FALLAN.md` §6.
 
 Validaciones:
 

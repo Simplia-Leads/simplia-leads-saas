@@ -36,7 +36,8 @@ const nextActionLabel = (period: MyBillingPeriod) => {
     if (period.payment_status !== 'pending') return 'Sin acciones pendientes.';
     // El plazo de cada pausa lo dice el recuadro de `periodDeadline`, con fecha y hora exactas (nunca un plazo relativo).
     if (period.activeHold?.hold_type === 'proof_pending') return 'Próxima acción: Simplia revisará tu pago.';
-    if (period.activeHold?.hold_type === 'requires_information') return 'Próxima acción: envía la información que te pedimos por correo.';
+    // Se responde cargando un comprobante aquí, nunca contestando el correo: nadie lee esa casilla.
+    if (period.activeHold?.hold_type === 'requires_information') return 'Próxima acción: carga un nuevo comprobante con lo que te pedimos por correo.';
     if (period.activeHold?.hold_type === 'rejected_correction') {
         return period.activeHold?.cardPayment
             ? 'Próxima acción: vuelve a pagar, con tarjeta o por transferencia.'

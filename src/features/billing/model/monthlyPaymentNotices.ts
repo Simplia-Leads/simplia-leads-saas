@@ -134,20 +134,18 @@ export const heldPaymentMessage = (
                 detail: serviceWhileHeld("Mientras lo revisamos, el servicio sigue activo y no se suspende. Te avisamos por correo cuando lo confirmemos."),
                 action: "Ver el pago",
             };
-        case "requires_information": {
-            const about = hold.cardPayment ? "tu pago con tarjeta" : "tu pago";
+        // Solo de un comprobante de transferencia: a una tarjeta no se le pide información, porque el negocio no tendría
+        // cómo responder (`reviewPayment` lo rechaza; Codex, PR #169).
+        case "requires_information":
             return {
                 tone: suspended ? "danger" : "warning",
                 title: until
-                    ? `Necesitamos más información sobre ${about}: envíala antes del ${until}.`
-                    : `Necesitamos más información sobre ${about}.`,
-                detail: [hold.cardPayment
-                    ? "Revisa el correo que te enviamos y carga en Facturación lo que te pedimos."
-                    : "Revisa el correo que te enviamos y vuelve a cargar el comprobante con lo que falta.",
-                serviceWhileHeld(`Hasta entonces el servicio no se suspende. ${ifLate}`)].filter(Boolean).join(" "),
+                    ? `Necesitamos más información sobre tu pago: envíala antes del ${until}.`
+                    : "Necesitamos más información sobre tu pago.",
+                detail: ["Revisa el correo que te enviamos y vuelve a cargar el comprobante con lo que falta.",
+                    serviceWhileHeld(`Hasta entonces el servicio no se suspende. ${ifLate}`)].filter(Boolean).join(" "),
                 action: "Enviar",
             };
-        }
         case "rejected_correction":
             // Un pago con tarjeta rechazado (PayPhone no lo cobró, o cobró otro monto y se devolvió) se vuelve a pagar:
             // no hay comprobante que corregir (Codex, PR #171).
