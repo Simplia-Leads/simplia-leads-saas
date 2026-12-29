@@ -66,7 +66,7 @@ Cambiar de dónde salen las conversaciones es escribir otro adaptador del puerto
 
 Hoy 25 archivos escritos a mano pasan de ese tope. Cada uno tiene en `OVERSIZED` un tope igual a su tamaño de hoy, y **solo puede achicarse**: si crece, la prueba falla; si se achica, hay que bajar su tope, y al quedar por debajo de 1 000 sale de la lista. Lo que se le agregue a uno de ellos va en un módulo aparte.
 
-Los tres más grandes son Edge Functions: `onboarding-bre-api` (9 369 líneas), `organization-integrations-api` (5 624) y `payments-onboarding-api` (5 064). Un archivo así no se puede revisar entero en un PR, mezcla acciones que no tienen nada que ver entre sí y cualquier cambio choca con otro. Partirlos está en `PROJECT_STATUS.md` §«Pendiente y planeado», después de «a producción».
+Los tres más grandes son Edge Functions: `onboarding-bre-api` (9 369 líneas), `organization-integrations-api` (5 624) y `payments-onboarding-api` (5 087). Un archivo así no se puede revisar entero en un PR, mezcla acciones que no tienen nada que ver entre sí y cualquier cambio choca con otro. Partirlos está en `PROJECT_STATUS.md` §«Pendiente y planeado», después de «a producción».
 
 ## 6. El resto del sistema, en una línea cada uno
 
