@@ -151,11 +151,11 @@ const KNOWN_SUPABASE_CLIENT_USERS = Object.freeze([
 const OVERSIZED = Object.freeze({
     "supabase/functions/onboarding-bre-api/index.ts": 9369,
     "supabase/functions/organization-integrations-api/index.ts": 5624,
-    "supabase/functions/payments-onboarding-api/index.ts": 5120,
+    "supabase/functions/payments-onboarding-api/index.ts": 5064,
     "supabase/functions/_shared/ai-reporting.ts": 2267,
     "supabase/functions/send-scheduled-reports/index.ts": 1952,
     "supabase/functions/qualification-runtime-api/index.ts": 1875,
-    "supabase/functions/invite-organization-member/index.ts": 1499,
+    "supabase/functions/invite-organization-member/index.ts": 1441,
     "supabase/functions/support-api/index.ts": 1489,
     "scripts/verify-n8n.mjs": 1380,
     "supabase/functions/chatwoot-sync/index.ts": 1344,
