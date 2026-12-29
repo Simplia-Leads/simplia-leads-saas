@@ -3,8 +3,8 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.20 |
-| Fecha | 2026-12-27 |
+| Versión | 1.21 |
+| Fecha | 2026-12-28 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-12-15 (revierte en parte la del 2026-12-01): las tres vistas de Conversaciones son de todos. El asesor ve el **Listado en solo lectura** (sin escribir ni cambiar etiquetas) y puede «Pedir este lead», con aprobación; su «Leads por atender» y su «Historial de leads» siguen siendo solo lo suyo. Un lead sale de la bandeja con **«Resuelto»** (una de cuatro etiquetas), «Enviar al Listado» o «Enviar a otro asesor». Seguimiento sigue siendo de todo el equipo (sin pastillas); «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano` |
 
@@ -17,6 +17,7 @@
 | 1.2 | 2026-12-01 | Acciones con nombre (cita, venta, venta manual, estado de la cita); *claim* de un lead sin asesor; Simplia registra «a nombre de» un miembro (§3 bis) |
 | 1.3 | 2026-12-01 | Vistas por rol: el asesor solo ve lo suyo, recortado en el servidor; «Leads por atender» con estado Sin responder/Activo y tres salidas; «Historial de leads»; «Enviar a un asesor» (§1, §2) |
 | 1.4 | 2026-12-01 | Apagarse pasa por un administrador, que reparte los leads por atender del asesor (§4 bis) |
+| 1.21 | 2026-12-28 | Un correo que ya tiene cuenta: «Invitar» le devuelve el acceso o responde 409, «Actualizar contacto» lo rechaza, al entrar se acepta una invitación atascada y quien perdió el acceso lo ve dicho, nunca un pago (§1 bis, incidente de Metrovalores) |
 | 1.20 | 2026-12-27 | **Simplia actúa como el administrador que elige** (decisión del dueño): «a nombre de» lista solo Propietario, Administrador y Administrador de proyecto, viene elegido el Propietario y el servidor rechaza a un asesor (403); Aprobaciones y la configuración inicial también quedan a su nombre (§3 bis) |
 | 1.19 | 2026-12-26 | «Avisarle por correo»: al enviarle un lead a otra persona, una casilla decide si le llega un correo; nunca cuando el asesor pide un lead él mismo |
 | 1.18 | 2026-12-26 | Importar leads y la venta manual vuelven a ser **solo de los administradores** (decisión del dueño): el asesor los ve con candado en la cabecera del Listado y el servidor le responde 403; ya no manda solicitudes (§5) |
@@ -129,6 +130,26 @@ su lugar lo tome otra persona sin perder de quién fue cada cosa.
   `invite-organization-member` (400 sin grupo, 409 si está ocupado), no solo la pantalla. El grupo viaja en
   `organization_invitations.group_id` y se fija en la membresía justo después de `inviteUserByEmail`, que ya la
   creó vía `handle_new_user`: así no se toca `handle_new_user`, que es el alta de todo registro.
+- **Un correo que ya tiene cuenta** (2026-12-28, incidente de Metrovalores,
+  [`INCIDENTE_MIEMBRO_REINVITADO_SIN_ACCESO_2026-12-28.md`](INCIDENTE_MIEMBRO_REINVITADO_SIN_ACCESO_2026-12-28.md)).
+  `inviteUserByEmail` solo da de alta cuentas **nuevas**: a una que ya existe y no confirmó le reenvía el correo y nada
+  más, porque `handle_new_user` no vuelve a correr. Por eso `invite-organization-member` busca la cuenta
+  (`findExistingAccount`, por `user_profiles.email`) antes de crear nada:
+  - **activa en este negocio** → 409 «Esa persona ya es parte de tu equipo»;
+  - **sin acceso en este negocio** (la quitaron) → `public.accept_member_invitation` le devuelve el acceso con el grupo,
+    el rol y el nombre de la invitación, en una transacción, y deja la invitación aceptada (Actividad: «Invitó otra vez
+    a una persona que ya tenía cuenta»). Si nunca creó su contraseña, el enlace le vuelve a salir; si ya la tenía,
+    entra con la suya y Equipo lo dice;
+  - **de otro negocio** → 409 «Ese correo ya tiene una cuenta de SimpliaLeads que no es de tu negocio».
+
+  **Al entrar**, `get_my_access_state()` llama primero a `claim_my_pending_invitation()`, que acepta una invitación que
+  quedó atascada así: solo del negocio actual de la persona, con su correo ya confirmado, si su membresía está
+  desactivada o no existe y si nadie ocupa el grupo (Actividad: «Recuperó su acceso al entrar con su invitación»).
+  Cuando acepta, la respuesta trae `invitationAccepted` y la app vuelve a leer el acceso una vez, con el rol nuevo.
+  Si la persona sigue sin membresía activa, responde `status: 'no_access'` en vez de un error, y la pantalla dice
+  «Tu acceso a {negocio} está desactivado. Pídele a un administrador… que te lo devuelva en Ajustes → Equipo» (el
+  nombre del negocio solo a quien fue parte de él). Guardas: `tests/features/memberReinviteAccess.test.mjs` (PGlite:
+  la función vieja reproduce el error) y `tests/features/accessBlockScreens.test.mjs`.
 - **«Reenviar invitación»** (2026-12-22): la fila de quien nunca entró dice «Invitación enviada: aún no entra a la app» y
   ofrece el botón. La acción `resend_invitation` de `invite-organization-member` vuelve a llamar `inviteUserByEmail`
   (Supabase reenvía a un usuario sin confirmar y rechaza a uno confirmado) y responde 409 si la persona ya entró. El
@@ -152,7 +173,8 @@ su lugar lo tome otra persona sin perder de quién fue cada cosa.
     resuelve en la misma página. El endpoint de logs de la Management API (`analytics/endpoints/logs.all`) responde
     410: los logs de Auth se leen en el panel de Supabase.
 - **«Actualizar contacto»** (fila de la persona): se escriben el nombre y el correo de quien toma su lugar y se le
-  envía la invitación con el mismo rol. En una transacción (`public.replace_group_member`):
+  envía la invitación con el mismo rol. El correo tiene que ser de alguien **sin cuenta**: uno que ya la tiene se
+  rechaza antes de enviar nada, y el de la persona actual remite a «Cambiar nombre» (para corregir solo el nombre). En una transacción (`public.replace_group_member`):
   - la persona anterior pierde el acceso y **conserva su grupo** (historial);
   - la nueva entra al grupo y recibe lo que la anterior tenía en **«Leads por atender»** (`assigned_by = 'transfer'`)
     y cómo recibía leads (productos, peso, disponibilidad, turno);

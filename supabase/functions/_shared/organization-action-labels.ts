@@ -147,6 +147,9 @@ export const ORGANIZATION_ACTION_LABELS: Record<string, string> = {
     toggle_bot_enabled: "Encendió o apagó el asistente",
     update_response_wait: "Cambió cuánto espera el asistente antes de responder",
     update_service_hours: "Cambió el horario de atención del asistente",
+    // Miembros reinvitados (2026-12-28).
+    accept_pending_invitation: "Recuperó su acceso al entrar con su invitación",
+    reinvite_member: "Invitó otra vez a una persona que ya tenía cuenta",
 };
 
 export const actionLabel = (action: string): string => ORGANIZATION_ACTION_LABELS[action] ?? action;

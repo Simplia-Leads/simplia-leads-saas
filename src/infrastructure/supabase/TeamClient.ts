@@ -152,13 +152,25 @@ export interface InvitationOutcome {
     emailRetainedInStaging: boolean;
 }
 
+/** Lo que vuelve de «Invitar». */
+export interface InviteMemberOutcome extends InvitationOutcome {
+    /**
+     * El correo ya tenía cuenta y tuvo acceso a este negocio: se le devolvió con el grupo, el rol y el nombre de la
+     * invitación (2026-12-28, incidente de Metrovalores).
+     */
+    reactivated: boolean;
+    /** Salió un correo con el enlace. `false` si ya tenía contraseña o si el correo falló (`emailError`). */
+    emailSent: boolean;
+    emailError: string | null;
+}
+
 /** Invita a una persona a un grupo libre. Sin grupo, el servidor rechaza la invitación (2026-12-08). */
 export const inviteTeamMember = async (
     email: string,
     role: string,
     displayName: string,
     groupId: string,
-): Promise<InvitationOutcome> => {
+): Promise<InviteMemberOutcome> => {
     // Sin `redirectTo`, Supabase manda al invitado al Site URL (la raíz de la
     // app). Ahí `detectSessionInUrl` canjea el token, lo deja DENTRO con sesión
     // iniciada... y nunca le pide una contraseña. La siguiente vez que intente
@@ -169,11 +181,21 @@ export const inviteTeamMember = async (
         ? `${window.location.origin}/reset-password`
         : undefined;
 
-    const result = await invokeAuthenticatedFunction<ActionResponse & { emailRetainedInStaging?: boolean }>(FUNCTION_NAME, {
+    const result = await invokeAuthenticatedFunction<ActionResponse & {
+        emailRetainedInStaging?: boolean;
+        reactivated?: boolean;
+        emailSent?: boolean;
+        emailError?: string;
+    }>(FUNCTION_NAME, {
         action: "invite", email, role, redirectTo, displayName, groupId,
     });
     if (!result.ok) throw new Error(result.error || "No se pudo enviar la invitación.");
-    return { emailRetainedInStaging: result.emailRetainedInStaging === true };
+    return {
+        emailRetainedInStaging: result.emailRetainedInStaging === true,
+        reactivated: result.reactivated === true,
+        emailSent: result.emailSent !== false,
+        emailError: typeof result.emailError === "string" ? result.emailError : null,
+    };
 };
 
 const invitationRedirect = () => (typeof window !== "undefined" ? `${window.location.origin}/reset-password` : undefined);
