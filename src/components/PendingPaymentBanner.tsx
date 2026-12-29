@@ -4,7 +4,7 @@ import { CalendarClock } from 'lucide-react';
 import { useAuth } from '@/context/useAuth';
 import { canManageOrganization } from '@/domain/auth/permissions';
 import { paymentsOnboardingClient } from '@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient';
-import { pendingPaymentBanner } from '../model/monthlyPaymentNotices';
+import { pendingPaymentBanner } from '@/features/billing/model/monthlyPaymentNotices';
 
 const TONE_CLASSES = {
     info: 'border-[#DFDDED] bg-[#F5F5F8] text-[#071D4F]',
@@ -16,6 +16,8 @@ const TONE_CLASSES = {
  * Aviso arriba de toda la app cuando hay una mensualidad por pagar: hasta cuándo y con qué. Solo lo ven quienes pagan
  * (propietario y administrador del negocio, `canManageOrganization`); el resto del equipo nunca ve un botón de pago
  * (CLAUDE.md, «Quien no paga… nunca ve un botón de pago»). Comparte la consulta con Facturación.
+ * Vive en `components/` porque compone dos módulos (el texto de `billing` y el cliente de `payments-onboarding`), y un
+ * módulo de `features/` no importa otro.
  */
 export const PendingPaymentBanner = () => {
     const { role } = useAuth();

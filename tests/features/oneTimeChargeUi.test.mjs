@@ -98,6 +98,67 @@ test("una tarjeta apartada por otro pago en revisión dice qué decidir y se pue
     assert.match(server, /kind: "competing_review"/);
 });
 
+test("una aprobación que ganó otro pago se trata como pago doble, nunca como «aprobado» (Codex, PR #167)", () => {
+    const server = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8");
+    // Los dos aprobadores preguntan antes de mandar «pago confirmado» al negocio o a Simplia.
+    for (const helper of ["approveRecurringPayment", "approveOneTimeChargePayment"]) {
+        const body = server.slice(server.indexOf(`const ${helper} = async (`));
+        const settled = body.indexOf("wasSettledByAnotherPayment(");
+        assert.ok(settled > 0 && settled < body.indexOf("sendBillingBestEffort("), helper);
+    }
+    assert.match(server, /requireApprovedHere\(await approveOneTimeChargePayment\(/, "/admin no responde «aprobado» si no lo aprobó");
+    assert.match(server, /requireApprovedHere\(await approveRecurringPayment\(/);
+    assert.match(server, /if \(approval\?\.paidByAnotherPayment\) return await recordPossibleDoublePayment\(/, "tarjeta del miembro");
+    assert.match(server, /if \(approval\.paidByAnotherPayment\) \{[\s\S]*?kind: "double_payment"[\s\S]*?paymentStatus: "already_paid"/, "Botón de Pago de mensualidades");
+    // La regla en la que se apoya: la mensualidad solo se aprueba mientras está sin pagar (la segunda cuota, en la prueba SQL).
+    const recurring = readFileSync(new URL("../../supabase/migrations/20260808120000_tax_id_contract.sql", import.meta.url), "utf8");
+    assert.match(recurring, /already_approved := payment_row\.status = 'approved' or period_row\.payment_status = 'paid';\s*if not already_approved then/);
+
+    // El negocio nunca recibe «intenta de nuevo» cuando el cobro ya estaba pagado.
+    const section = readFileSync(new URL("../../src/features/billing/ui/BillingPeriodsSection.tsx", import.meta.url), "utf8");
+    assert.match(section, /else if \(paymentStatus === 'already_paid'\) toast\.info\(ALREADY_PAID_CARD_MESSAGE\);/);
+    assert.match(notice.memberCardReturnMessage("already_paid").text, /no se aplicó/);
+});
+
+test("el respaldo de un correo rebotado conserva la segunda cuota (Codex, PR #167)", () => {
+    // Sin el cobro, send-billing-reminders lo trataba como aviso de renovación y lo suprimía (`renewal_changed`).
+    const webhook = readFileSync(new URL("../../supabase/functions/billing-email-webhook/index.ts", import.meta.url), "utf8");
+    assert.match(webhook, /one_time_charge_id: cleanText\(\(typed as UnknownRecord\)\.one_time_charge_id\) \|\| null,/);
+    const reminders = readFileSync(new URL("../../supabase/functions/send-billing-reminders/index.ts", import.meta.url), "utf8");
+    assert.match(reminders, /const chargeId = cleanText\(delivery\.one_time_charge_id\);\s*if \(!periodId && chargeId\)/);
+});
+
+test("dos retornos de la misma tarjeta a la vez: ninguno pisa una aprobación (Codex, PR #167)", () => {
+    const server = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+    const section = (name) => {
+        const start = server.indexOf(`const ${name} = async (`);
+        assert.ok(start > 0, name);
+        return server.slice(start, server.indexOf("\nconst ", start + 10));
+    };
+    // Tarjeta del miembro: cada escritura exige el estado leído; si otro retorno lo cambió, no escribe nada.
+    const confirm = section("confirmMemberPayphoneCajita");
+    assert.match(confirm, /const writeIntent = async \(patch: UnknownRecord\) => \{[\s\S]*?\.eq\("id", paymentIntentId\)\.eq\("status", readStatus\)\.select\("id"\);/);
+    const writes = confirm.match(/await writeIntent\(/g) ?? [];
+    const settled = confirm.match(/return await afterConcurrentChange\(\);/g) ?? [];
+    assert.equal(writes.length, 4, "las cuatro escrituras del intento");
+    assert.equal(settled.length, writes.length + 1, "cada escritura y el paso a revisión resuelven el cambio concurrente");
+    assert.doesNotMatch(confirm, /\{ error: \w+ \} = await writeIntent\(/, "nadie ignora si escribió");
+    // Si el otro retorno aprobó, se respeta la aprobación; si no, el navegador reintenta (conserva el retorno).
+    assert.match(confirm, /=== "approved"\) return \{ ok: true, paymentStatus: "approved", \.\.\.targetRef \};\s*throw Object\.assign\(new Error\([^)]*\), \{ status: 409 \}\);/);
+    assert.match(confirm, /expectedStatus: readStatus,\s*\}\);\s*if \("concurrent" in review\) return await afterConcurrentChange\(\);/);
+    const review = section("recordCardPaymentForReview");
+    assert.match(review, /\.eq\("id", params\.paymentIntentId\)\s*\.eq\("status", params\.expectedStatus\)\s*\.select\("id"\);/);
+    assert.match(review, /if \(!changed\) return \{ recorded: false, concurrent: true \};\s*await hold\(\);/);
+    assert.match(review, /if \(!evidence\.changed\) return \{ recorded: false, concurrent: true \};\s*await hold\(\);/);
+    // Botón de Pago de mensualidades: un «no aprobado» tardío nunca rechaza una aprobación ni anota un intento fallido.
+    const legacy = section("confirmRecurringPayphonePayment");
+    const reject = legacy.indexOf('.neq("status", "approved").select("id");');
+    assert.ok(reject > 0 && reject < legacy.indexOf('result: "declined"'), "rechaza solo lo no aprobado, y antes de anotar el intento");
+    assert.match(legacy, /if \(!\(rejectedRows \?\? \[\]\)\.length\) return \{ ok: true, paymentStatus: "approved"/);
+    // Y una segunda aprobación del mismo pago no repite el aviso a Simplia.
+    assert.match(section("approveRecurringPayment"), /if \(result\.alreadyApproved !== true\) await sendInternalPaymentAlert\(/);
+});
+
 test("«Reabrir revisión» acepta la misma tarjeta en la ventana y en la base", () => {
     for (const status of ["canceled", "expired", "created", "awaiting_payment"]) {
         assert.equal(review.isCardOutsideReview({ provider: "payphone", status, external_transaction_id: "77" }), true, status);
