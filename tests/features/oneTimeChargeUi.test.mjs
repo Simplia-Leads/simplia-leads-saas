@@ -73,6 +73,31 @@ test("avisos de monto distinto y de posible pago doble se ven al revisar", () =>
     assert.ok(notes.warnings.some((warning) => /pago doble/i.test(warning)));
 });
 
+test("una tarjeta apartada por otro pago en revisión dice qué decidir y se puede reabrir desde /admin", () => {
+    const notes = review.cardPaymentReviewNotes({
+        provider: "payphone",
+        status: "canceled",
+        external_transaction_id: "4321",
+        metadata: { verified_by: "browser", unverified_card_payment: true, competing_payment_intent_id: "intento-transferencia" },
+    });
+    assert.equal(notes.transactionId, "4321");
+    assert.ok(notes.warnings.some((warning) => /otro pago en revisión \(intento-transferencia\)/.test(warning) && /devuelve esta tarjeta/.test(warning)));
+
+    const dialog = readFileSync(new URL("../../src/features/admin/ui/PaymentReviewDialog.tsx", import.meta.url), "utf8");
+    assert.match(dialog, /const isSetAsideCard = \["canceled", "expired", "created", "awaiting_payment"\]\.includes\(paymentStatus\)/);
+    // Codex, PR #167: una tarjeta sin respuesta de PayPhone también dice qué hacer.
+    const undetermined = review.cardPaymentReviewNotes({ provider: "payphone", status: "awaiting_payment", external_transaction_id: "55", metadata: { undetermined_return: true } });
+    assert.ok(undetermined.warnings.some((warning) => /Nadie recibió la respuesta de PayPhone/.test(warning) && /reabre la revisión/.test(warning)));
+    assert.match(dialog, /\|\| isSetAsideCard;/);
+
+    // Los dos caminos que dejan una tarjeta «en revisión» pasan por el mismo ayudante: ninguno ignora el choque con
+    // otro intento abierto (el de monto distinto lo ignoraba en silencio).
+    const server = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8");
+    assert.match(server, /case "amount_mismatch":\s*case "verifying": \{[\s\S]*?recordCardPaymentForReview\(/);
+    assert.doesNotMatch(server, /writeIntent\(\{\s*status: "pending_review"/);
+    assert.match(server, /kind: "competing_review"/);
+});
+
 test("tras «Enviar a cobrar», un correo que falla no esconde que el cobro quedó creado", () => {
     assert.equal(second.secondInstallmentEmailNotice({ created: true, alreadyIssued: false, emailStatus: "sent", recipientEmail: "facturacion@ejemplo.test" }).ok, true);
     const failed = second.secondInstallmentEmailNotice({ created: true, alreadyIssued: false, emailStatus: "failed" });
@@ -87,6 +112,61 @@ test("el retorno de la Cajita distingue un pago de miembro y vuelve a Facturaci�
     assert.equal(storage.isMemberCajitaEntry({ ppToken: "x", checkoutToken: "y" }), false);
     assert.equal(storage.isMemberCajitaEntry(null), false);
     assert.equal(storage.memberCajitaReturnPath("12", "ref-1"), "/ajustes/facturacion?id=12&clientTransactionId=ref-1");
+});
+
+test("la respuesta de PayPhone se conserva hasta que el servidor registra el pago con tarjeta", () => {
+    const report = { id: "777", statusCode: 3, transactionStatus: "Approved", authorizationCode: "A1" };
+    const entry = { ...storage.memberCajitaEntry("tok"), report };
+    // Se reusa la respuesta de esa misma transacción, sin volver a preguntar a PayPhone.
+    assert.deepEqual(storage.reusableMemberCardReport(entry, "777"), report);
+    assert.equal(storage.reusableMemberCardReport(entry, "778"), null, "otra transacción no reusa la respuesta");
+    // Si el navegador no logró preguntar (código 0) o PayPhone todavía no decidía, al reintentar se vuelve a preguntar.
+    assert.equal(storage.reusableMemberCardReport({ ...entry, report: { ...report, statusCode: 0, transactionStatus: "" } }, "777"), null);
+    assert.equal(storage.reusableMemberCardReport({ ...entry, report: { ...report, statusCode: 1, transactionStatus: "Pending" } }, "777"), null);
+    const declined = { ...report, statusCode: 2, transactionStatus: "Canceled" };
+    assert.deepEqual(storage.reusableMemberCardReport({ ...entry, report: declined }, "777"), declined);
+    // Codex, PR #167: un resultado «undetermined» (nadie supo si PayPhone cobró) deja el retorno guardado para reintentar.
+    assert.equal(storage.keepsCardReturnForRetry("undetermined"), true);
+    for (const status of ["approved", "verifying", "already_paid", "canceled"]) assert.equal(storage.keepsCardReturnForRetry(status), false, status);
+    assert.equal(storage.reusableMemberCardReport(storage.memberCajitaEntry("tok"), "777"), null);
+    assert.equal(storage.isMemberCajitaEntry(entry), true);
+
+    // Al volver a Facturación sin datos en la dirección, se reintenta lo que quedó pendiente en la pestaña.
+    assert.deepEqual(
+        storage.pendingMemberCardReports([
+            [storage.cajitaTxStorageKey("ref-1"), entry],
+            [storage.cajitaTxStorageKey("ref-2"), storage.memberCajitaEntry("tok2")],
+            [storage.cajitaTxStorageKey("ref-3"), { ppToken: "x", checkoutToken: "y" }],
+            ["otra-clave", entry],
+        ]),
+        [{ id: "777", clientTransactionId: "ref-1" }],
+    );
+
+    // Codex, PR #167: antes de preguntarle a PayPhone se guarda el número de transacción sin respuesta. Si la pestaña
+    // se recarga a mitad de la consulta, el retorno aparece como pendiente y el reintento vuelve a preguntar.
+    const unanswered = { ...storage.memberCajitaEntry("tok"), report: storage.unansweredCardReport("901") };
+    assert.deepEqual(storage.pendingMemberCardReports([[storage.cajitaTxStorageKey("ref-9"), unanswered]]), [{ id: "901", clientTransactionId: "ref-9" }]);
+    assert.equal(storage.reusableMemberCardReport(unanswered, "901"), null, "una respuesta sin contestar nunca se reusa");
+});
+
+test("la entrada del pago con tarjeta se borra solo después de que el servidor responde", () => {
+    const source = readFileSync(new URL("../../src/features/payments-onboarding/infrastructure/payphoneCajitaReturn.ts", import.meta.url), "utf8");
+    const block = source.slice(source.indexOf("export const runMemberCajitaConfirm"), source.indexOf("export const pendingMemberCajitaReports"));
+    assert.ok(block.length > 100);
+    const saved = block.indexOf("writeTxEntry(");
+    const askedPayPhone = block.indexOf("await confirmFromBrowser(");
+    const confirmed = block.indexOf("confirmMemberPayphoneCajita(");
+    assert.ok(saved >= 0 && askedPayPhone > saved, "el número de transacción se guarda antes de preguntarle a PayPhone");
+    assert.match(block.slice(saved, askedPayPhone), /unansweredCardReport\(input\.id\)/);
+    const removed = block.indexOf("removeItem(");
+    assert.ok(saved >= 0 && confirmed > saved, "la respuesta se guarda antes de avisar al servidor");
+    assert.ok(removed > confirmed, "la entrada se borra después de que el servidor respondió");
+    assert.match(block, /if \(!keepsCardReturnForRetry\(result\.paymentStatus\)\)/, "y no se borra si el resultado quedó indeterminado");
+
+    const page = readFileSync(new URL("../../src/pages/FacturacionPage.tsx", import.meta.url), "utf8");
+    assert.match(page, /pendingMemberCajitaReports\(\)/, "Facturación reintenta un registro pendiente");
+    assert.match(page, /Reintentar el registro del pago/);
+    assert.match(page, /no vuelvas a pagar/);
 });
 
 test("lo que /admin firma en el step-up es exactamente lo que el servidor verifica", () => {

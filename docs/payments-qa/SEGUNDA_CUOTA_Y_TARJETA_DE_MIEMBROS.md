@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | **En pruebas desde el 2026-12-21** (PR #115); en producción, pendiente de «a producción» |
-| Migración | `supabase/migrations/20261215121000_onboarding_second_installment_charge.sql` |
+| Estado | **En producción desde el 2026-12-28**, por pedido del dueño (la mensualidad de Metrovalores debía poder pagarse con tarjeta), con el arreglo de «entrar como administrador» que sobrevive al viaje a PayPhone. En pruebas desde el 2026-12-21 (PR #115) |
+| Migración | `supabase/migrations/20261215121000_onboarding_second_installment_charge.sql`, `20261228140000_cobro_unico_aprobar_solo_servicio.sql` (la guarda de `service_role` dentro de la aprobación y el emisor congelado en la factura) y `20261228141000_reabrir_pago_con_tarjeta_apartado.sql` («Reabrir revisión» acepta una tarjeta que PayPhone pudo cobrar y quedó fuera de la revisión: apartada por otro pago, o sin respuesta de PayPhone) |
 | Función | `payments-onboarding-api` (acciones nuevas) y `send-billing-reminders` (recordatorios COB-15) |
 | Correo | `COB-15` («Segunda cuota de tu onboarding, por entrega de MVP»), catálogo en `docs/email/` |
 | Relacionado | `PAYPHONE_GOLIVE_ESTADO.md`, `docs/billing/FACTURACION_AL_CLIENTE.md`, `docs/admin/METRICAS_FINANCIERAS_SIMPLIALEADS.md` |
@@ -37,6 +37,7 @@
 - Ese mismo bloque (`MemberPaymentBlock`) paga también las mensualidades de «Pagos e historial».
 - Solo el propietario y el administrador del negocio pagan con la app (`requireBillingManager`); un administrador de Simplia «entrando como administrador» también.
 - Un pago con tarjeta que el servidor no pudo comprobar muestra: «Recibimos tu pago con tarjeta. Lo estamos verificando y te avisamos por correo».
+- **De tarjeta a transferencia:** si el negocio abrió la Cajita, la cerró sin pagar y elige «Pagar por transferencia», esa ventana de tarjeta se cancela y la reemplaza la transferencia (`transferStartPlan`, `_shared/member-card-confirmation.ts`). Antes se reusaba el intento de tarjeta y el comprobante se rechazaba («Este pago es con tarjeta; no admite comprobantes»). Si esa tarjeta se pagó igual, su retorno la rescata (fila «revive» de la tabla de §4). Un pago con tarjeta **en verificación** bloquea la transferencia hasta que Simplia lo revise. Un comprobante solo cuelga de una transferencia, sea mensualidad o cuota.
 
 ## 4. El pago con tarjeta con sesión
 
@@ -58,6 +59,17 @@ Acciones `prepare_member_payphone_cajita` y `confirm_member_payphone_cajita` (ap
 4. En /admin, un pago con tarjeta sin confirmar muestra el **número de transacción** y «Verifica este pago en tu panel de PayPhone antes de aprobar».
 
 Si la Url de respuesta estática del panel de PayPhone (`/checkout/status`) recibe el retorno, `CheckoutLookupPage` lo reenvía a Facturación cuando la entrada guardada en el navegador es de un miembro (`kind: "member"` en `pp_cajita_tx_*`). El webhook de PayPhone ignora estos intentos (`unverifiable`): los confirma el retorno con sesión.
+
+**Por eso el retorno no puede perderse.** Cuando PayPhone vuelve, el cobro a la tarjeta ya se hizo, y solo el aviso del navegador lo registra. `runMemberCajitaConfirm` guarda el número de transacción **antes** de preguntarle a PayPhone (`unansweredCardReport`, una respuesta sin contestar que nunca se reusa), lo reemplaza con la respuesta de PayPhone (`report`: transacción, código, estado y autorización) **antes** de avisar al servidor, y borra la entrada solo cuando el servidor respondió. Así, recargar la pestaña a mitad de la consulta a PayPhone tampoco pierde el cobro. Si el aviso falla (red, sesión vencida), Facturación muestra «No pudimos registrar tu pago con tarjeta… no vuelvas a pagar» con «Reintentar el registro del pago», y al volver a abrir Facturación en esa pestaña lo reintenta sola (`pendingMemberCajitaReports`). Al reintentar se reusa la respuesta guardada solo si fue definitiva (aprobada o rechazada); si el navegador no logró preguntar o PayPhone todavía no decidía, pregunta de nuevo. Repetir es seguro: el servidor decide igual y no repite avisos. Hasta el 2026-12-28 la entrada se borraba antes de avisar, y un fallo de red dejaba un cobro hecho sin registrar (Codex, PR #167).
+
+**Cuando nadie sabe si se cobró** (`undetermined`: ni el navegador ni el servidor recibieron respuesta de PayPhone), el servidor guarda la evidencia en el intento (número de transacción, `undetermined_return`) y avisa a Simplia una sola vez («Pago con tarjeta sin respuesta de PayPhone»), y el navegador **conserva** el retorno (`keepsCardReturnForRetry`): Facturación muestra «Todavía no sabemos si PayPhone cobró tu tarjeta… No vuelvas a pagar» con «Reintentar». Si el Confirm del navegador llegó a PayPhone y solo se perdió la respuesta, la tarjeta ya se cobró y el reintento lo registra; si no llegó, PayPhone reversa sola a los 5 minutos. **Vale igual si el intento ya estaba cerrado** (cancelado por otra ventana de tarjeta, vencido o rechazado): antes ese caso respondía «cerrado» sin guardar nada y el navegador borraba el retorno, aunque PayPhone pudo cobrar (Codex, PR #167). Solo un rechazo de PayPhone al navegador deja un intento cerrado como está. Si nadie vuelve a Facturación, Simplia busca el pago en /admin → Pagos (filtro por estado: «Esperando pago», «Cancelado» o «Expirado»), mira la transacción en el panel de PayPhone y, si se cobró, usa **«Reabrir revisión»** (`admin_reopen_payment_review_state`, migración `20261228141000`): acepta un intento de PayPhone con número de transacción en `canceled`, `expired`, `created` o `awaiting_payment`, y la ventana muestra el aviso «Nadie recibió la respuesta de PayPhone».
+
+**Cuando la tarjeta cobrada choca con otro pago del mismo cobro.** El negocio abre la tarjeta (A), después empieza otro pago (otra ventana de tarjeta o una transferencia, B) y al final A sí se cobra. Solo puede haber un intento abierto por cobro (índices `payment_intents_*open*`), así que A no puede pasar a revisión mientras B ocupe el lugar. `recordCardPaymentForReview` lo resuelve igual en los dos caminos que dejan una tarjeta «en revisión» (`verifying` y `amount_mismatch`), con la regla pura `cardReviewConflictPlan`:
+
+- si B no tiene nada pagado (`created`, `awaiting_payment`, `requires_information`, `rejected`, los mismos que reemplaza una ventana de tarjeta nueva), B se cancela y A pasa a revisión con la cobranza en pausa;
+- si B ya tiene un comprobante en revisión (`proof_uploaded`, `pending_review`), B no se toca. A guarda su evidencia (`competing_payment_intent_id`) y queda cancelada, la cobranza queda en pausa igual y Simplia recibe una sola vez «Pago con tarjeta y comprobante a la vez». Simplia decide B primero. Si lo aprueba, devuelve la tarjeta en PayPhone. Si lo rechaza, abre A en /admin (estado «Cancelado») y usa «Reabrir revisión». Desde `20261228141000`, `admin_reopen_payment_review_state` acepta una tarjeta cancelada con número de transacción (la transacción hace de comprobante), cancela lo que quede sin pagar en ese cobro y no la reabre si la mensualidad ya está pagada.
+
+Hasta el 2026-12-28, A quedaba cancelada sin pausa de la cobranza, el navegador borraba su retorno y Simplia no tenía cómo aprobarla: una tarjeta cobrada no saldaba la deuda (Codex, PR #167). El camino del monto distinto, además, ignoraba el error y dejaba A sin evidencia.
 
 ### El retorno entrando como administrador de Simplia (2026-12-21)
 
@@ -83,19 +95,20 @@ Ahora la vista **se guarda por pestaña** (`sessionStorage['sl-admin-view']`, `s
 
 - Acciones de /admin con capacidad de finanzas (`PAYMENTS_ADMIN_ACTION_CAPABILITIES`) y step-up atado a acción, recurso y carga.
 - Acciones del negocio auditadas en `organization_action_log` (etiquetas en `organizationActionLabels.ts` ↔ `organization-action-labels.ts`).
-- `void_one_time_charge`, `approve_one_time_charge_payment` e `issue_one_time_charge` son `security definer` solo para `service_role`; la tabla tiene RLS y solo la leen propietario, administrador de la cuenta y administradores de plataforma.
+- La factura que crea la aprobación congela el emisor (`seller_snapshot`, camelCase como el pago inicial): cambiar después los datos fiscales de Simplia no cambia una factura ya creada (`docs/billing/FACTURACION_AL_CLIENTE.md`).
+- `void_one_time_charge`, `approve_one_time_charge_payment` e `issue_one_time_charge` son `security definer` solo para `service_role`, y las tres lo comprueban **dentro** (`auth.role() <> 'service_role'` → 42501), además del `grant`: si alguien vuelve a conceder EXECUTE por error, un usuario con sesión igual no marca pagado un cobro. La aprobación no lo comprobaba hasta `20261228140000` (Codex, PR #167); con `auth.role()` nulo (pg_cron o Postgres directo) la llamada sigue, como en sus vecinas. La tabla tiene RLS y solo la leen propietario, administrador de la cuenta y administradores de plataforma.
 - La tabla nace con `on delete cascade` desde la organización (cubierta por `organizationPurgeCoverage`), se copia a pruebas (`clone-plan.mjs`) y es evidencia de cobro: clase D en `RETENCION_DE_DATOS_Y_CAPACIDAD_BD.md`, nunca se purga por edad.
 
 ## 7. Pruebas
 
-- `tests/features/oneTimeChargeSql.test.mjs` (PGlite): emisión idempotente y concurrente, CHECK de tres orígenes, un intento abierto por cobro, aprobación idempotente, anulación, mora a los días 0/1/7/8/20, reactivación solo sin deuda vencida, recordatorios y negocios sin cobros idénticos a la función original.
-- `tests/features/oneTimeChargePure.test.mjs`: cálculo de la cuota y decisiones de la confirmación con tarjeta (incluido revivir un intento cerrado y el posible pago doble).
-- `tests/features/oneTimeChargeUi.test.mjs`: textos y reglas de las pantallas, y que el step-up de /admin coincida con el del servidor.
+- `tests/features/oneTimeChargeSql.test.mjs` (PGlite): emisión idempotente y concurrente, CHECK de tres orígenes, un intento abierto por cobro, aprobación idempotente y solo por el servidor, emisor congelado en la factura, anulación, reabrir una tarjeta apartada (solo después de decidir el comprobante, solo con número de transacción y nunca con la mensualidad pagada), mora a los días 0/1/7/8/20, reactivación solo sin deuda vencida, recordatorios y negocios sin cobros idénticos a la función original.
+- `tests/features/oneTimeChargePure.test.mjs`: cálculo de la cuota y decisiones de la confirmación con tarjeta (incluido revivir un intento cerrado y el posible pago doble), el paso de tarjeta a transferencia (`transferStartPlan`), el choque de una tarjeta cobrada con otro pago abierto (`cardReviewConflictPlan`) y la lectura del emisor congelado en sus dos formas (`sellerFromSnapshot`).
+- `tests/features/oneTimeChargeUi.test.mjs`: textos y reglas de las pantallas, que el step-up de /admin coincida con el del servidor, que la respuesta de PayPhone se conserve hasta que el servidor registra el pago, y que /admin explique y deje reabrir una tarjeta apartada.
 - Se ejecutan desde `paymentsActionsRegistry.test.mjs`, que ya está en `npm run test:features`.
 
 ## 8. Qué NO se hizo y por qué
 
-- **Pagos con tarjeta reales:** no se probó ninguno. Pendiente una prueba con un negocio de prueba y $1 antes de «a producción» (mismo criterio del smoke test de `PAYPHONE_GOLIVE_ESTADO.md`).
+- **Pagos con tarjeta reales:** Simplia no hizo ninguno; el primero en producción lo hace un negocio. La Cajita de producción es la misma del checkout, con el dominio autorizado y un pago real de $1 el 2026-08-19 (`PAYPHONE_GOLIVE_ESTADO.md`). Un pago que el servidor no logra confirmar con PayPhone queda «En verificación» y Simplia lo aprueba en `/admin`. Para apagar la tarjeta: `billing_collection_features.payphone_box_member_enabled = false`, con una migración (Facturación vuelve a ofrecer solo transferencia).
 - **Casos de cobranza de cobros únicos** (días 15 y 30): fuera de alcance.
 - **Recarga tokenizada:** sigue sin existir.
 

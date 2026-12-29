@@ -100,7 +100,7 @@ test("si PayPhone dice que no se cobró se cancela y el negocio puede reintentar
 test("repetir el retorno no cambia nada", () => {
     assert.deepEqual(decide({ intentStatus: "approved" }), { outcome: "already_approved" });
     assert.deepEqual(decide({ intentStatus: "approved", server: { reachable: false }, client: "declined" }), { outcome: "already_approved" });
-    assert.deepEqual(decide({ intentStatus: "canceled", server: { reachable: false }, client: "unknown" }), { outcome: "closed" });
+    assert.deepEqual(decide({ intentStatus: "canceled", server: { reachable: false }, client: "declined" }), { outcome: "closed" });
 });
 
 test("un cobro que PayPhone sí capturó se aprueba aunque el intento haya expirado", () => {
@@ -115,9 +115,13 @@ test("pagó en una ventana cuyo intento ya estaba cerrado: no se pierde el diner
     }
     // Revivido queda en pending_review: el siguiente retorno ya no avisa.
     assert.deepEqual(decide({ intentStatus: "pending_review", server: down }), { outcome: "verifying", notify: false, revive: false });
-    // Sin que el navegador diga «aprobado» no hay nada que rescatar.
-    assert.deepEqual(decide({ intentStatus: "canceled", server: down, client: "unknown" }), { outcome: "closed" });
+    // Si PayPhone le dijo al navegador que no se cobró, no hay nada que rescatar.
     assert.deepEqual(decide({ intentStatus: "canceled", server: down, client: "declined" }), { outcome: "closed" });
+    // Codex, PR #167: si nadie tuvo respuesta, PayPhone pudo cobrar igual. Antes quedaba «cerrado», sin evidencia, y el
+    // navegador borraba el retorno; ahora queda indeterminado (evidencia, aviso a Simplia y reintento).
+    for (const intentStatus of ["canceled", "expired", "rejected"]) {
+        assert.deepEqual(decide({ intentStatus, server: down, client: "unknown" }), { outcome: "undetermined" }, intentStatus);
+    }
 });
 
 test("si el cobro ya estaba pagado, la tarjeta cobrada no se aprueba dos veces: posible pago doble", () => {
@@ -147,4 +151,55 @@ test("una transacción aprobada de otro pago no puede pagar este", () => {
     assert.deepEqual(decide({ server: otro }), { outcome: "canceled", reason: "payphone_declined" });
     // PayPhone puede no devolver la referencia: entonces decide el estado y el monto, como en el checkout.
     assert.equal(card.serverCardCheckFrom({ statusCode: 3, amount: 100 }, "SL-ESTE").approved, true);
+});
+
+test("pasar de tarjeta a transferencia: una ventana de tarjeta sin cobrar se reemplaza; una en verificación bloquea", () => {
+    assert.equal(card.transferStartPlan(null), "create");
+    assert.equal(card.transferStartPlan({ provider: "manual_bank", status: "awaiting_payment" }), "reuse_transfer");
+    assert.equal(card.transferStartPlan({ provider: "manual_bank", status: "rejected" }), "reuse_transfer");
+    // Codex, PR #167: el negocio cerró la Cajita sin pagar y eligió transferencia; antes se reusaba el intento de
+    // tarjeta y el comprobante se rechazaba («Este pago es con tarjeta; no admite comprobantes»).
+    for (const status of ["created", "awaiting_payment", "requires_information", "rejected"]) {
+        assert.equal(card.transferStartPlan({ provider: "payphone", status }), "replace_card", status);
+    }
+    for (const status of ["proof_uploaded", "pending_review"]) {
+        assert.equal(card.transferStartPlan({ provider: "payphone", status }), "card_in_review", status);
+    }
+});
+
+test("una tarjeta cobrada que choca con otro pago abierto: lo sin pagar se reemplaza, un comprobante en revisión no", () => {
+    // Codex, PR #167: el negocio abrió la tarjeta A, empezó otro pago B y al final A sí se cobró. Antes A quedaba
+    // cancelada, sin pausa de la cobranza, y Simplia no tenía cómo aprobarla.
+    assert.deepEqual(card.cardReviewConflictPlan([]), { replace: [], blocking: null });
+    assert.deepEqual(
+        card.cardReviewConflictPlan([
+            { id: "otra-ventana", status: "awaiting_payment" },
+            { id: "transferencia-sin-comprobante", status: "created" },
+            { id: "rechazado", status: "rejected" },
+            { id: "pidieron-info", status: "requires_information" },
+        ]),
+        { replace: ["otra-ventana", "transferencia-sin-comprobante", "rechazado", "pidieron-info"], blocking: null },
+    );
+    for (const status of ["proof_uploaded", "pending_review"]) {
+        const plan = card.cardReviewConflictPlan([{ id: "sin-pagar", status: "awaiting_payment" }, { id: "comprobante", status }]);
+        assert.deepEqual(plan.replace, ["sin-pagar"], status);
+        assert.deepEqual(plan.blocking, { id: "comprobante", status }, status);
+    }
+});
+
+test("el emisor de una factura es el congelado al crearla, en camelCase o snake_case", () => {
+    const seller = jiti("../../supabase/functions/_shared/invoice-seller.ts");
+    const today = { legalName: "Emisor de Hoy", taxId: "1111111111001", taxIdCountry: "EC", address: "Dirección de hoy", email: "hoy@example.test", phone: null };
+    // Pago inicial y segunda cuota: camelCase.
+    assert.deepEqual(
+        seller.sellerFromSnapshot({ legalName: "Emisor de Entonces", taxId: "0999999999001", taxIdCountry: "EC", address: null, email: null, phone: null }, today),
+        { legalName: "Emisor de Entonces", taxId: "0999999999001", taxIdCountry: "EC", address: "Dirección de hoy", email: "hoy@example.test", phone: null },
+    );
+    // Mensualidades: la fila de billing_settings copiada tal cual (snake_case). Antes se ignoraba y salía el de hoy.
+    assert.deepEqual(
+        seller.sellerFromSnapshot({ legal_name: "Emisor de Entonces", tax_id: "0999999999001", tax_id_country: "EC", address: "Dirección de entonces" }, today),
+        { legalName: "Emisor de Entonces", taxId: "0999999999001", taxIdCountry: "EC", address: "Dirección de entonces", email: "hoy@example.test", phone: null },
+    );
+    assert.deepEqual(seller.sellerFromSnapshot({}, today), today, "sin congelado, el de hoy");
+    assert.deepEqual(seller.sellerFromSnapshot(null, today), today);
 });

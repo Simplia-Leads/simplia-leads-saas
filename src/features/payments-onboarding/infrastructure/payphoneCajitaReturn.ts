@@ -6,7 +6,12 @@ import {
     isMemberCajitaEntry,
     memberCajitaEntry,
     memberCajitaReturnPath,
+    keepsCardReturnForRetry,
+    pendingMemberCardReports,
     resolveStoredCajita,
+    reusableMemberCardReport,
+    unansweredCardReport,
+    type MemberCajitaEntry,
     type StoredCajita,
 } from "../model/payphoneCajitaStorage";
 
@@ -145,15 +150,67 @@ const confirmFromBrowser = async (ppToken: string, id: string, clientTransaction
     return { statusCode, transactionStatus, authorizationCode };
 };
 
-/** Retorno de la Cajita de un miembro: confirma contra PayPhone desde el navegador y avisa al servidor. */
+const writeTxEntry = (clientTransactionId: string, entry: MemberCajitaEntry) => {
+    try {
+        sessionStorage.setItem(cajitaTxStorageKey(clientTransactionId), JSON.stringify(entry));
+    } catch {
+        /* sessionStorage no disponible */
+    }
+};
+
+/**
+ * Retorno de la Cajita de un miembro: confirma contra PayPhone desde el navegador y avisa al servidor.
+ *
+ * Cuando PayPhone vuelve, el cobro a la tarjeta ya se hizo y solo este aviso lo registra (el webhook no registra pagos
+ * de miembros). Por eso la respuesta de PayPhone se guarda antes de avisar y la entrada se borra solo cuando el
+ * servidor respondió: si el aviso falla, recargar Facturación o «Reintentar» lo repite con la misma transacción. El
+ * servidor decide igual ante la repetición (`decideMemberCardConfirmation`): no duplica avisos ni aprobaciones.
+ */
 export const runMemberCajitaConfirm = async (input: { id: string; clientTransactionId: string }) => {
     const entry = readTxEntry(input.clientTransactionId);
-    const ppToken = isMemberCajitaEntry(entry) ? entry.ppToken : "";
-    const report = await confirmFromBrowser(ppToken, input.id, input.clientTransactionId);
-    try {
-        sessionStorage.removeItem(cajitaTxStorageKey(input.clientTransactionId));
-    } catch {
-        /* ignore */
+    const member = isMemberCajitaEntry(entry) ? entry : memberCajitaEntry("");
+    let report = reusableMemberCardReport(entry, input.id);
+    if (!report) {
+        // El número de transacción se guarda antes de preguntarle a PayPhone: si la pestaña se recarga a mitad de la
+        // consulta, Facturación encuentra el retorno y lo reintenta, en vez de perder un cobro que quizá ya se hizo.
+        writeTxEntry(input.clientTransactionId, { ...member, report: unansweredCardReport(input.id) });
+        report = { id: input.id, ...(await confirmFromBrowser(member.ppToken, input.id, input.clientTransactionId)) };
     }
-    return paymentsOnboardingClient.confirmMemberPayphoneCajita({ ...input, ...report });
+    writeTxEntry(input.clientTransactionId, { ...member, report });
+    const result = await paymentsOnboardingClient.confirmMemberPayphoneCajita({
+        id: input.id,
+        clientTransactionId: input.clientTransactionId,
+        statusCode: report.statusCode,
+        transactionStatus: report.transactionStatus,
+        authorizationCode: report.authorizationCode,
+    });
+    // «undetermined»: ni el navegador ni el servidor supieron si PayPhone cobró. El retorno se conserva para
+    // reintentar (y como el navegador no tuvo respuesta, el reintento vuelve a preguntarle a PayPhone).
+    if (!keepsCardReturnForRetry(result.paymentStatus)) {
+        try {
+            sessionStorage.removeItem(cajitaTxStorageKey(input.clientTransactionId));
+        } catch {
+            /* ignore */
+        }
+    }
+    return result;
+};
+
+/** Pagos con tarjeta que volvieron de PayPhone en esta pestaña y el servidor todavía no registró. */
+export const pendingMemberCajitaReports = (): Array<{ id: string; clientTransactionId: string }> => {
+    const entries: Array<[string, unknown]> = [];
+    try {
+        for (let index = 0; index < sessionStorage.length; index += 1) {
+            const key = sessionStorage.key(index);
+            if (!key || !key.startsWith(cajitaTxStorageKey(""))) continue;
+            try {
+                entries.push([key, JSON.parse(sessionStorage.getItem(key) ?? "null")]);
+            } catch {
+                /* entrada ilegible: se ignora */
+            }
+        }
+    } catch {
+        return [];
+    }
+    return pendingMemberCardReports(entries);
 };

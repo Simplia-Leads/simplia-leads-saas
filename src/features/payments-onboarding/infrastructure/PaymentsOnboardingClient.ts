@@ -1,3 +1,4 @@
+import { monthlyPaymentPolicyFrom, type MonthlyPaymentPolicy } from "@/domain/billing/monthlyPaymentSchedule";
 import { supabase } from "@/lib/supabase";
 import { invokeAuthenticatedFunction } from "@/infrastructure/supabase/EdgeFunctionClient";
 import type {
@@ -481,7 +482,7 @@ export const paymentsOnboardingClient = {
 
     // ===== Cobro recurrente (negocio autenticado) =====
     async listMyBillingPeriods(): Promise<MyBillingOverview> {
-        const response = await invokeAuthenticatedFunction<ApiBaseResponse & MyBillingOverview>(FUNCTION_NAME, {
+        const response = await invokeAuthenticatedFunction<ApiBaseResponse & Omit<MyBillingOverview, "paymentPolicy"> & { paymentPolicy?: unknown }>(FUNCTION_NAME, {
             action: "list_my_billing_periods",
         });
         const ok = ensureOk(response);
@@ -492,6 +493,8 @@ export const paymentsOnboardingClient = {
             bankAccounts: ok.bankAccounts ?? [],
             subscription: ok.subscription ?? null,
             currentEstimate: ok.currentEstimate ?? null,
+            // Los días del cobro vienen de billing_settings.recurring_dunning; sin ellos, el respaldo del dominio.
+            paymentPolicy: monthlyPaymentPolicyFrom(ok.paymentPolicy),
             paymentMethods: ok.paymentMethods ?? {
                 manualBank: true,
                 payphoneSingle: false,
@@ -691,6 +694,9 @@ export interface BillingCollectionCase {
 
 export interface BillingNotificationSummary {
     id: string;
+    /** Los avisos previos al cierre (valor aproximado) no tienen período: se unen por `cycle_due_at`. */
+    billing_period_id?: string | null;
+    cycle_due_at?: string | null;
     event_code: string;
     template_code: string;
     status: string;
@@ -846,6 +852,8 @@ export interface MyBillingOverview {
         estimated_amount_usd: number;
         qualificationRuleBreakdown?: { legacy: number; bookings: number; effectiveAt: string } | null;
     } | null;
+    /** Días del cobro (avisos previos, mora y suspensión), ya leídos con `monthlyPaymentPolicyFrom`. */
+    paymentPolicy: MonthlyPaymentPolicy;
     paymentMethods: {
         manualBank: boolean;
         payphoneSingle: boolean;

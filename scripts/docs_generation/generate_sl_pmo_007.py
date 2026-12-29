@@ -13,8 +13,8 @@ from docx.shared import Inches, Pt, RGBColor
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / "docs" / "business" / "SL-PMO-007_Implementacion_Modulo_Cobranzas_MVP_v1.1.md"
-OUTPUT = ROOT / "docs" / "business" / "SL-PMO-007_Implementacion_Modulo_Cobranzas_MVP_v1.1.docx"
+SOURCE = ROOT / "docs" / "business" / "SL-PMO-007_Implementacion_Modulo_Cobranzas_MVP_v1.2.md"
+OUTPUT = ROOT / "docs" / "business" / "SL-PMO-007_Implementacion_Modulo_Cobranzas_MVP_v1.2.docx"
 
 NAVY = RGBColor(21, 34, 82)
 BLUE = RGBColor(32, 56, 133)
@@ -181,7 +181,7 @@ def configure(doc: Document) -> None:
 
     header = section.header.paragraphs[0]
     header.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    add_inline(header, "SL-PMO-007  |  Cobranzas recurrentes v1.1", MUTED)
+    add_inline(header, "SL-PMO-007  |  Cobranzas recurrentes v1.2", MUTED)
     for run in header.runs:
         set_font(run, size=8.2, color=MUTED)
 
@@ -230,8 +230,8 @@ def add_cover(doc: Document) -> None:
     meta = doc.add_table(rows=4, cols=2)
     meta.style = "Table Grid"
     rows = [
-        ("Código / versión", "SL-PMO-007 · v1.1"),
-        ("Fecha", "25 de julio de 2026"),
+        ("Código / versión", "SL-PMO-007 · v1.2"),
+        ("Fecha", "28 de diciembre de 2026"),
         ("Estado", "Implementado en repositorio · rollout pendiente"),
         ("Fuente canónica", "Markdown homónimo en docs/business"),
     ]

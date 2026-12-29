@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
-import { MessageSquare, Target } from 'lucide-react';
+import { CalendarClock, MessageSquare, Target } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { resourceUsageStatus, USAGE_ALERT_LABELS, type UsageAlertLevel } from '@/domain/billing/usageAlerts';
+import type { MonthlyPaymentPolicy } from '@/domain/billing/monthlyPaymentSchedule';
 import type { MyBillingOverview } from '@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient';
+import { upcomingPaymentNote } from '../model/monthlyPaymentNotices';
 import { fmtDate, fmtDateTime, money } from './billingFormat';
 
 const PROGRESS_TONE: Record<UsageAlertLevel, string> = {
@@ -53,9 +55,10 @@ const ResourceUsageCard = ({ icon, title, rateLabel, used, included, rateUsd }: 
     );
 };
 
-export const PlanUsageSection = ({ subscription, estimate }: {
+export const PlanUsageSection = ({ subscription, estimate, paymentPolicy }: {
     subscription: MyBillingOverview['subscription'];
     estimate: MyBillingOverview['currentEstimate'];
+    paymentPolicy: MonthlyPaymentPolicy;
 }) => (
     <section className="space-y-4">
         <div>
@@ -128,6 +131,15 @@ export const PlanUsageSection = ({ subscription, estimate }: {
                     <p className="pt-1 text-xs text-muted-foreground">
                         Estimado con corte {fmtDateTime(estimate.cutoff_at)}. El monto definitivo se confirma al cerrar el período el {fmtDate(estimate.next_renewal_at)}.
                     </p>
+                    {(() => {
+                        const note = upcomingPaymentNote(estimate.next_renewal_at, paymentPolicy);
+                        return (
+                            <p className={`flex items-start gap-2 rounded-md px-3 py-2 text-xs ${note.soon ? 'border border-[#DFDDED] bg-[#F5F5F8] font-medium text-[#071D4F]' : 'text-muted-foreground'}`}>
+                                <CalendarClock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                <span>{note.soon ? 'Se acerca tu cobro. ' : ''}{note.text}</span>
+                            </p>
+                        );
+                    })()}
                 </CardContent>
             </Card>
         )}

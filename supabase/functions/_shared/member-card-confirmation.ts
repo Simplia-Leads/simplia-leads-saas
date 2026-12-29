@@ -84,8 +84,13 @@ export const decideMemberCardConfirmation = (input: {
 
     // El servidor no pudo preguntar.
     // El negocio pudo abrir dos ventanas de pago y pagar en la primera: el intento ya cerrado no es motivo para
-    // perder el dinero. Vuelve a «en verificación» y se avisa una vez, con el número de transacción.
-    if (closed) return client === "approved" ? { outcome: "verifying", notify: true, revive: true } : { outcome: "closed" };
+    // perder el dinero. Vuelve a «en verificación» y se avisa una vez, con el número de transacción. Si tampoco el
+    // navegador tuvo respuesta, nadie sabe si PayPhone cobró: queda indeterminado (evidencia, aviso y reintento),
+    // igual que con un intento abierto. Solo un rechazo de PayPhone al navegador lo deja cerrado (Codex, PR #167).
+    if (closed) {
+        if (client === "approved") return { outcome: "verifying", notify: true, revive: true };
+        return client === "declined" ? { outcome: "closed" } : { outcome: "undetermined" };
+    }
     if (alreadyWaiting) return { outcome: "verifying", notify: false, revive: false };
     if (client === "approved") return { outcome: "verifying", notify: true, revive: false };
     if (client === "declined") return { outcome: "canceled", reason: "client_declined" };
@@ -119,4 +124,44 @@ export const clientCardReportFrom = (input: { statusCode?: unknown; transactionS
         return "declined";
     }
     return "unknown";
+};
+
+/**
+ * El negocio elige «Pagar por transferencia» con un pago ya abierto para ese cobro:
+ *   - una transferencia abierta se reusa;
+ *   - una ventana de tarjeta que nunca se cobró se cancela y la reemplaza la transferencia (si no, el comprobante
+ *     quedaría colgado de un pago con tarjeta y se rechazaría; si la tarjeta se pagó igual, su retorno la rescata);
+ *   - un pago con tarjeta en verificación bloquea la transferencia hasta que Simplia lo revise.
+ */
+export type TransferStartPlan = "create" | "reuse_transfer" | "replace_card" | "card_in_review";
+
+export const UNPAID_CARD_INTENT_STATUSES: readonly CardIntentStatus[] = ["created", "awaiting_payment", "requires_information", "rejected"];
+
+export const transferStartPlan = (open: { provider?: unknown; status?: unknown } | null): TransferStartPlan => {
+    if (!open) return "create";
+    if (String(open.provider ?? "") === "manual_bank") return "reuse_transfer";
+    return (UNPAID_CARD_INTENT_STATUSES as readonly string[]).includes(String(open.status ?? "")) ? "replace_card" : "card_in_review";
+};
+
+/**
+ * Un pago con tarjeta que PayPhone pudo haber cobrado no pudo pasar a revisión porque otro intento ocupa ese cobro
+ * (los índices únicos `payment_intents_*open*` permiten uno abierto por cobro). Pasa cuando el negocio abrió la tarjeta,
+ * después empezó otro pago (otra ventana o una transferencia) y al final la primera tarjeta sí se cobró.
+ *   - Los intentos sin nada pagado (los mismos que reemplaza una ventana de tarjeta nueva) se cancelan y la tarjeta
+ *     cobrada pasa a revisión.
+ *   - Un intento con un comprobante en revisión (`proof_uploaded`/`pending_review`) no se toca: lo decide Simplia.
+ *     La tarjeta guarda su evidencia, el cobro queda en pausa y, si Simplia rechaza ese comprobante, reabre la
+ *     tarjeta desde /admin («Reabrir revisión», `admin_reopen_payment_review_state`).
+ */
+export interface CompetingIntent {
+    id: string;
+    status: string;
+}
+
+export const cardReviewConflictPlan = (competitors: readonly CompetingIntent[]) => {
+    const replaceable = UNPAID_CARD_INTENT_STATUSES as readonly string[];
+    return {
+        replace: competitors.filter((intent) => replaceable.includes(intent.status)).map((intent) => intent.id),
+        blocking: competitors.find((intent) => !replaceable.includes(intent.status)) ?? null,
+    };
 };

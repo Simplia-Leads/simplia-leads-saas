@@ -3,14 +3,14 @@
 | Campo | Detalle |
 |---|---|
 | Código | SL-PMO-007 |
-| Versión | 1.1 |
-| Fecha | 25 de julio de 2026 |
-| Estado | Implementado en repositorio; despliegue gradual pendiente |
+| Versión | 1.2 |
+| Fecha | 28 de diciembre de 2026 |
+| Estado | Política v2 en producción (`suspension_v2_enabled`, avisos encendidos, sin ensayo). v1.2: «ya puedes pagar» el día del cierre, avisos con fechas y plazo a la vista |
 | Fuente canónica | Este archivo Markdown |
 | Producto | SimpliaLeads |
 | Zona operativa | `America/Guayaquil` |
 | Perfiles | Cliente propietario/administrador; Simplia Finanzas, Operaciones y `platform_admin` |
-| Rieles | Transferencia operativa; PayPhone mensual preparado pero desactivado; tokenización no autorizada |
+| Rieles | Transferencia y tarjeta de un solo pago (Cajita de PayPhone con sesión, `payphone_box_member_enabled`); botón mensual sin sesión desactivado; tokenización no autorizada |
 
 > Principio rector: comunicar y auditar automáticamente, suspender solo por reglas
 > explícitas y reversibles, y no ejecutar un cobro de tarjeta que no haya superado
@@ -37,20 +37,37 @@ cancelación automática y eliminación de datos quedan fuera.
 ## 2. Política oficial v2
 
 Los tiempos financieros son días calendario en `America/Guayaquil`. El envío programado
-se evalúa a las 08:00 locales.
+se evalúa a las 08:00 locales (`billing-send-reminders`, `0 13 * * *` UTC). El mes cierra
+a las 05:10 UTC (`billing-close-due-periods`): ese día ya se puede pagar el monto final.
 
-| Momento | Transferencia | Tarjeta tokenizada, cuando se habilite |
+Los días salen de `billing_settings.recurring_dunning` (`preventive_days_before`,
+`past_due_after_days`, `suspend_after_days`, `timezone`), nunca del código. La tabla usa los
+valores vivos: 7/3/1, 1 y 8. La app, los correos y el plazo de cada período los calculan
+con la misma función pura (`monthlyPaymentSchedule`, `src/domain/billing/` ↔ `_shared/`).
+
+| Momento | Transferencia y tarjeta de un solo pago (vigente) | Tarjeta tokenizada, cuando se habilite |
 |---|---|---|
-| D-7 | Aviso con valor estimado y fecha de corte (`COB-01`) | Aviso de próximo débito estimado |
-| D-3 | Recordatorio preventivo (`COB-02`) | Recordatorio preventivo |
-| D-1 | Último preventivo actualizado (`COB-03`) | Aviso final previo al débito |
-| D0 | Monto definitivo, banco y comprobante (`COB-04`) | Primer intento |
-| D+1 | Recordatorio; suscripción `past_due` (`COB-05`) | Reintento solo para rechazo blando |
-| D+3 | Segundo recordatorio (`COB-06`) | Segundo reintento blando |
-| D+5 | Aviso final antes de suspensión (`COB-07`) | Último reintento blando |
-| D+8 | Suspensión por cobranza (`COB-08`) | Igual |
+| D-7 | Aviso con valor aproximado, fecha de cierre y desde cuándo se paga (`COB-01`) | Aviso de próximo débito estimado |
+| D-3 | Igual, con los días que faltan (`COB-02`) | Recordatorio preventivo |
+| D-1 | Igual, «tu mes termina mañana» (`COB-03`) | Aviso final previo al débito |
+| Primera corrida después del cierre (D0, o D+1 si el mes cerró después de las 08:00) | «Ya puedes pagar»: monto final, tarjeta o transferencia y último día (`COB-04`), una sola vez | Primer intento |
+| D+1 | Suscripción `past_due`. Sin correo propio: lo cubre `COB-04` | Reintento solo para rechazo blando |
+| D+3 | Recordatorio con el último día (`COB-06`) | Segundo reintento blando |
+| D+5 | Último aviso: último día, fecha y efecto de la suspensión (`COB-07`) | Último reintento blando |
+| D+7 | Último día para pagar | Igual |
+| D+8 | Suspensión por cobranza (`COB-08`): el asistente deja de responder y el equipo no entra, salvo a Facturación y Ayuda | Igual |
 | D+15 | Caso interno de seguimiento | Igual |
 | D+30 | Revisión manual de posible cancelación | Igual |
+
+**Por qué «ya puedes pagar» ocupa el lugar de D+1 (2026-12-28).** El mes de un negocio cierra
+a la hora en que se activó (Metrovalores, a las 14:06), y el barrido de avisos corre a las
+08:00. Con la regla anterior, `COB-04` solo salía si el barrido caía el mismo día del cierre:
+casi nunca. Al día siguiente salía «Tu pago lleva 1 día pendiente» sin que nadie hubiera dicho
+que ya se podía pagar. Ahora, hasta D+2, la primera corrida después del cierre manda `COB-04`
+una sola vez, y ninguna manda `COB-05` si ya salió `COB-04` o `COB-05` en ese ciclo
+(`enqueue_billing_dunning_events`, migración `20261228150000`; espejo puro en
+`recurringDunning.ts`). `COB-05` queda en el catálogo para mostrar y reintentar envíos
+anteriores. La suspensión sigue en D+8.
 
 Reglas invariantes:
 
@@ -64,6 +81,19 @@ Reglas invariantes:
 7. D+30 abre una decisión humana urgente y envía alerta interna; nunca cancela ni borra
    automáticamente.
 8. Cada pago liquida un período completo.
+
+### 2.0 Pagar por adelantado: descartado por ahora (2026-12-28)
+
+El dueño pidió que el cobro «aparezca desde antes». Se eligió **ver antes y pagar al cierre**:
+desde 7 días antes, Facturación muestra el valor aproximado, la fecha de cierre, desde cuándo
+se puede pagar y hasta cuándo («Cómo funciona tu cobro mensual» y la nota del plan), pero el
+pago se habilita el día del cierre, con el monto final.
+
+Pagar antes (un saldo a favor que se descuenta al cerrar) se descartó porque cambia el cierre
+del mes y los comprobantes: el monto final depende del consumo (SQLs extra) hasta el último
+día, un prepago menor o mayor deja saldos que hoy no existen en `organization_billing_periods`
+ni en `tax_documents`, y cada comprobante tendría que conciliar varios pagos. Si se retoma,
+empieza por definir ese saldo y su comprobante, no por la pantalla.
 
 ### 2.1 Clasificación de rechazos de tarjeta
 
@@ -132,13 +162,13 @@ usa MX independiente y no modifica el correo raíz de Google Workspace.
 
 | Código | Evento |
 |---|---|
-| COB-01 | Preventivo D-7 |
-| COB-02 | Preventivo D-3 |
-| COB-03 | Preventivo D-1 |
-| COB-04 | Vencimiento D0 o resultado de intento |
-| COB-05 | Gestión D+1 |
+| COB-01 | Preventivo, primer día de `preventive_days_before` (7) |
+| COB-02 | Preventivo, segundo día (3) |
+| COB-03 | Preventivo, tercer día o más cercano (1) |
+| COB-04 | «Ya puedes pagar»: primera corrida después del cierre, una vez |
+| COB-05 | Gestión D+1. Ya no se programa (lo reemplaza `COB-04`); se conserva para los envíos anteriores |
 | COB-06 | Gestión D+3 |
-| COB-07 | Gestión D+5 |
+| COB-07 | Último aviso D+5 |
 | COB-08 | Suspensión D+8 |
 | COB-09 | Comprobante recibido |
 | COB-10 | Información adicional requerida |
@@ -146,9 +176,13 @@ usa MX independiente y no modifica el correo raíz de Google Workspace.
 | COB-12 | Pago confirmado |
 | COB-13 | Pago confirmado y servicio reactivado |
 
-Las plantillas viven en `supabase/functions/_shared/billing-emails.ts`; reutilizan la
-identidad navy/ámbar de SimpliaLeads. La variante de rechazo duro no promete otro
-intento y solicita cambiar el medio.
+Las plantillas viven en `supabase/functions/_shared/billing-emails.ts`, con la identidad
+Brand V2. **Dicen fechas, nunca «D+8»**: `COB-01`…`COB-08` calculan el cierre, desde cuándo
+se paga, el último día y la suspensión con `monthlyPaymentSchedule` y la política que
+`send-billing-reminders` lee de `recurring_dunning`. Ofrecen la tarjeta solo si
+`payphone_box_member_enabled` está encendido. No piden responder el correo: el comprobante se
+sube en Facturación (ver §5). Prueba: `tests/features/billingDunningEmailCopy.test.mjs`. La
+variante de rechazo duro no promete otro intento y solicita cambiar el medio.
 
 ### 4.2.1 Alertas internas de Simplia
 
@@ -224,6 +258,11 @@ Validaciones:
 - Un correo sin adjunto recibe instrucciones y no abre revisión.
 - Un procesamiento inbound fallido queda `error` y puede reanudarse con el mismo evento.
 
+**La ruta por correo está apagada** (`billing_collection_features.inbound_proof_enabled =
+false`): el `reply-to` tokenizado sigue en los correos, pero nadie lee esas respuestas. Por eso
+ningún correo pide «responder con el comprobante» desde el 2026-12-28; antes lo pedían y el
+archivo se perdía.
+
 Recibir un archivo después de la suspensión no reactiva. La aprobación sí reactiva, pero
 solo si la suspensión fue creada por el motor (`metadata.billing_dunning=true`).
 
@@ -234,16 +273,26 @@ El SLA humano es un día laborable. `requires_information` concede 48 horas y un
 
 ### 6.1 `/facturacion`
 
-La página muestra:
+La página (`/ajustes/facturacion`) muestra:
 
-- banner persistente para próxima renovación, mora o suspensión;
-- monto estimado con corte y monto definitivo de cada período;
-- saldo pendiente consolidado;
-- datos bancarios;
-- carga múltiple de comprobantes;
+- «Cómo funciona tu cobro mensual» (`MonthlyPaymentGuide`): los cinco pasos con las fechas
+  reales del ciclo (avisos con el monto aproximado, cierre, último día, suspensión y
+  reactivación), en lenguaje simple;
+- saldo pendiente consolidado con el plazo («Tienes hasta el 3 de enero…») y «Ir a pagar»;
+- monto aproximado del próximo cobro y, desde 7 días antes, «Se acerca tu cobro» con desde
+  cuándo y hasta cuándo se paga;
+- en cada período pendiente, el plazo y su consecuencia (`periodDeadline`): «Tienes hasta…»,
+  «Hoy es el último día…» o «El servicio está suspendido desde…»;
+- pagar con tarjeta (Cajita de PayPhone) o por transferencia con comprobante;
 - estado de revisión y hold;
-- línea de tiempo de comunicaciones;
-- PayPhone solo cuando el flag mensual esté habilitado.
+- «Avisos de cobro que te enviamos»: cada correo del ciclo con un nombre claro y su estado
+  («Enviado», «Programado», «No hizo falta enviarlo», «No se pudo enviar»), incluidos los
+  avisos previos, que el servidor une al período por `cycle_due_at`.
+
+Arriba de toda la app, el propietario y los administradores ven «Tu mensualidad está
+pendiente: puedes pagarla hasta el {día}…» con «Pagar» (`PendingPaymentBanner`). Quien no paga
+nunca ve botones de pago: en una suspensión ve que el propietario o un administrador debe
+pagar (`resolveBlockScreen`).
 
 `/facturacion` y `/ayuda` permanecen accesibles durante suspensión. Las rutas operativas
 del dashboard continúan protegidas por `ProtectedRoute`.
@@ -413,6 +462,14 @@ Métricas:
 | PayPhone | Tokenización descrita como próxima | Separada por flags y compuertas no cumplidas |
 | Idempotencia | No especificada | Outbox, `SKIP LOCKED`, claves y unicidad financiera |
 | Arquitectura | Documento agnóstico | Mapea tablas, funciones, UI y n8n reales |
+
+| Tema | v1.1 | v1.2 (2026-12-28) |
+|---|---|---|
+| D0/D+1 | `COB-04` solo si el barrido caía el día del cierre; `COB-05` en D+1 | `COB-04` en la primera corrida después del cierre, una vez; ocupa el lugar de `COB-05` |
+| Avisos previos | Días fijos en el código | `preventive_days_before`, con los días en el correo |
+| Correos | «D+8», «responde este correo» | Fechas reales, tarjeta cuando está encendida, comprobante en Facturación |
+| Pantalla | Línea de tiempo con códigos | Nombres claros, plazo y consecuencia, guía del cobro, aviso para quien paga |
+| Pago anticipado | Sin definir | Descartado por ahora (§2.0) |
 
 ## 13. Estado de cierre
 
