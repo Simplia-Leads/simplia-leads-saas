@@ -15,7 +15,7 @@ import { RestrictionsEditor } from '@/shared/ui/onboarding/RestrictionsEditor';
 import { ToneAndEmojiPicker } from '@/shared/ui/onboarding/ToneAndEmojiPicker';
 import { normalizeAddressForm } from '@/domain/bre/addressForm';
 import { templateUsesCustomerName, templateVariableOptions } from '@/domain/bre/templateVariables';
-import { TemplateMessagePreview, TemplateVariableEditor } from '@/shared/ui/forms/TemplateVariableEditor';
+import { TemplateMessagePreview, TemplateVariableEditor } from './TemplateVariableEditor';
 import {
     faqEntryIsComplete,
     parseFaqEntries,

@@ -29,7 +29,7 @@ Las plantillas se dividen en tres grupos:
 
 Cómo se editan los datos (`[nombre]`, `[fecha]`, `{listado_agencias_con_formato}`…) en Asistente de Ventas → Configuración del asistente → Plantillas, desde el 2026-12-28 (pedido del dueño). Antes se editaban letra por letra, y un dato a medias (`[nomb`) dejaba de ser un dato y le llegaba al cliente tal cual.
 
-- **Cada dato es una sola pieza.** Reglas en `src/domain/bre/templateVariables.ts`; el editor (`src/shared/ui/forms/TemplateVariableEditor.tsx`) solo las aplica.
+- **Cada dato es una sola pieza.** Reglas en `src/domain/bre/templateVariables.ts`; el editor (`src/features/sales-assistant/ui/TemplateVariableEditor.tsx`, el único módulo que lo usa) solo las aplica.
   - Se pinta como una pastilla.
   - «Borrar» o «Supr» junto a él lo quitan entero. El editor selecciona el dato y deja que el navegador lo borre, así Ctrl+Z lo devuelve.
   - El cursor no puede quedar dentro de un dato, y una selección que corta uno lo toma entero.

@@ -3,7 +3,7 @@
  * una sola pieza en Asistente de Ventas → Configuración del asistente → Plantillas (pedido del dueño, 2026-12-28).
  *
  * Por qué: se editaban letra por letra, y un dato a medias (`[nomb`) deja de ser un dato y le llega al cliente tal
- * cual. Aquí vive la regla pura; el editor (`src/shared/ui/forms/TemplateVariableEditor.tsx`) solo la aplica.
+ * cual. Aquí vive la regla pura; el editor (`src/features/sales-assistant/ui/TemplateVariableEditor.tsx`) solo la aplica.
  *
  * Qué hace el asistente con un dato que no tiene: el prompt le ordena poner `[nombre]` solo si el cliente escribió su
  * nombre en la conversación y, si no, quitarlo junto con el espacio o la coma que lo acompaña; las plantillas que salen

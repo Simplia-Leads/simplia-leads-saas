@@ -78,7 +78,7 @@ src/
 | `domain/` | `domain/` only, **no packages** (no React, no Supabase) |
 | `application/` | `domain/`, `application/`, **no packages** |
 | `infrastructure/` | `domain/`, `application/`, `infrastructure/`, `lib/`, `services/`, `config.ts` — never a screen or `shared/` |
-| `shared/` | `domain/`, `shared/`, the UI kit, `lib/`, `config.ts` — never `infrastructure/`, `context/`, `hooks/` or `features/`: it gets data and clients **via props** (`OpenAiBotKeyCard saveKey`, `BotCostEstimateCard loadEstimate`, `ChannelSelector inboxes`) |
+| `shared/` | `domain/`, `shared/`, the UI kit, `lib/`, `config.ts` — never `infrastructure/`, `context/`, `hooks/` or `features/`: it gets data and clients **via props** (`OpenAiBotKeyCard saveKey`, `BotCostEstimateCard loadEstimate`, `ChannelSelector inboxes`). It holds what several modules use; a piece that only one module uses lives in that module |
 | `components/ui/` (UI kit) | itself, `lib/utils.ts`, `hooks/use-toast.ts`, `hooks/use-mobile.tsx` |
 | `features/<x>/` | everything below; **never another feature**, `app/` or `pages/` |
 | `lib/`, `hooks/`, `context/`, `services/` | downward only; never `features/`, `pages/`, `app/` |
