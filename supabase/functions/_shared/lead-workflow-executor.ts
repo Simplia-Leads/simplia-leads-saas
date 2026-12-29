@@ -50,6 +50,40 @@ export const leadWorkflowDb = (supabase: SupabaseClient): LeadWorkflowDb => supa
 
 const cleanText = (value: unknown): string => String(value ?? "").trim();
 
+/**
+ * Un lead importado (o una venta manual) no tiene conversación en Chatwoot: su id es NEGATIVO y vive solo en la base
+ * (`createSyntheticLead`, `cw.conversations_current_v2`). Sus acciones no leen ni escriben en Chatwoot: su estado sale
+ * de su fila y la etiqueta y el estado se dejan ahí (Codex, PR #180).
+ */
+export const isImportedLeadId = (conversationId: string): boolean => /^-\d+$/.test(conversationId);
+
+const asRecord = (value: unknown): UnknownRecord => (value && typeof value === "object" && !Array.isArray(value) ? value as UnknownRecord : {});
+
+/** El estado de un lead importado, de su fila: lo mismo que `readLiveConversation` lee de Chatwoot. */
+const readImportedLeadConversation = async (
+    db: LeadWorkflowDb,
+    organizationId: string,
+    conversationId: string,
+): Promise<LiveConversation | null> => {
+    const { data: row, error } = await db.schema("cw").from("conversations_current_v2")
+        .select("labels, status, chatwoot_contact_id, custom_attributes, conversation_custom_attributes, contact_custom_attributes")
+        .eq("organization_id", organizationId)
+        .eq("chatwoot_conversation_id", Number(conversationId))
+        .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!row) return null;
+    const attributes = { ...asRecord(row.custom_attributes), ...asRecord(row.conversation_custom_attributes) };
+    const contactId = Number(row.chatwoot_contact_id);
+    return {
+        labels: (Array.isArray(row.labels) ? row.labels : []).filter((value: unknown): value is string => typeof value === "string"),
+        enHistorial: attributes.en_historial === true || attributes.en_historial === "true",
+        status: cleanText(row.status) || "open",
+        // Su contacto es la fila de `cw.contacts_current_v2` (id negativo): el Historial lo enlaza, nadie llama a Chatwoot.
+        contactId: Number.isFinite(contactId) && contactId !== 0 ? contactId : null,
+        contactAttributes: asRecord(row.contact_custom_attributes),
+    };
+};
+
 export interface LeadActorIds {
     /** Quién pulsó. Nulo cuando lo hace el sistema (un lead del Historial que vuelve a escribir). */
     actorUserId: string | null;
@@ -74,7 +108,9 @@ export const readLeadState = async (
     conversationId: string,
 ): Promise<LeadStateRead | null> => {
     const db = leadWorkflowDb(supabase);
-    const live = await readLiveConversation(access, conversationId);
+    const live = isImportedLeadId(conversationId)
+        ? await readImportedLeadConversation(db, organizationId, conversationId)
+        : await readLiveConversation(access, conversationId);
     if (!live) return null;
     const [{ data: assignment }, { data: entry }] = await Promise.all([
         supabase.from("lead_assignments")
@@ -178,31 +214,36 @@ export const executeLeadPlan = async (input: ExecuteInput): Promise<ExecuteResul
     const { supabase, access, organizationId, conversationId, state, plan, actor } = input;
     const db = leadWorkflowDb(supabase);
     const { live } = state;
+    // Un lead importado no tiene conversación en Chatwoot: lo de este paso queda en su fila (paso 3).
+    const imported = isImportedLeadId(conversationId);
 
     // 1. Chatwoot ------------------------------------------------------------------------------------------
     const target = withExplicitLabel(live.labels, plan.label);
     const labelChanged = target.length !== live.labels.length || target.some((label, index) => label !== live.labels[index]);
-    const labels = labelChanged ? await writeExplicitLabel(access, conversationId, live.labels, plan.label) : [...live.labels];
+    const labels = !labelChanged ? [...live.labels] : imported ? target : await writeExplicitLabel(access, conversationId, live.labels, plan.label);
 
     const conversationPatch: UnknownRecord = { ...plan.attributes };
     if (plan.enHistorial !== live.enHistorial || Object.keys(plan.attributes).length) conversationPatch.en_historial = plan.enHistorial;
     // `en_historial` solo se escribe si cambia; los datos de la cita o la venta, siempre que vengan.
-    if (Object.keys(conversationPatch).length) await writeConversationAttributes(access, conversationId, conversationPatch);
+    if (Object.keys(conversationPatch).length && !imported) await writeConversationAttributes(access, conversationId, conversationPatch);
 
     const contactPatch: UnknownRecord = { ...plan.attributes };
     if (plan.agenteOff && live.contactAttributes.agente === true) contactPatch.agente = false;
-    if (live.contactId && Object.keys(contactPatch).length) {
+    if (live.contactId && Object.keys(contactPatch).length && !imported) {
         await writeContactAttributes(access, live.contactId, live.contactAttributes, contactPatch);
     }
 
     let chatwootResolved = false;
     let chatwootReopened = false;
+    let status: string | null = null;
     if (plan.conversation === "resolve" && live.status !== "resolved") {
-        await setConversationStatus(access, conversationId, "resolved");
+        if (!imported) await setConversationStatus(access, conversationId, "resolved");
         chatwootResolved = true;
+        status = "resolved";
     } else if (plan.conversation === "reopen" && live.status === "resolved") {
-        await setConversationStatus(access, conversationId, "open");
+        if (!imported) await setConversationStatus(access, conversationId, "open");
         chatwootReopened = true;
+        status = "open";
     }
 
     // 2. La base -------------------------------------------------------------------------------------------
@@ -272,33 +313,48 @@ export const executeLeadPlan = async (input: ExecuteInput): Promise<ExecuteResul
         await markAssignmentOrigin(supabase, organizationId, conversationId, input.assignmentOrigin, { assignedUserId });
     }
 
-    // 3. La fila que lee el dashboard, para que la bandeja cambie al instante (el webhook la confirma después).
-    await patchSnapshotRow(db, organizationId, conversationId, { labels, conversation: conversationPatch, contact: contactPatch });
+    // 3. La fila que lee el dashboard, para que la bandeja cambie al instante (el webhook la confirma después). De un
+    // lead importado es la única copia: lleva también el estado, y si no se puede escribir la acción falla.
+    await patchSnapshotRow(db, organizationId, conversationId, {
+        labels,
+        conversation: conversationPatch,
+        contact: contactPatch,
+        ...(imported && status ? { status } : {}),
+    }, { strict: imported });
 
     return { labels, assignedUserId, historyEntryId, chatwootResolved, chatwootReopened };
 };
 
-/** Mejor esfuerzo: si falla, el webhook de Chatwoot deja la fila al día en segundos. */
+/**
+ * Mejor esfuerzo: si falla, el webhook de Chatwoot deja la fila al día en segundos. Con `strict` (un lead importado, que
+ * no tiene webhook) el error sube y la acción falla para reintentarla.
+ */
 const patchSnapshotRow = async (
     db: LeadWorkflowDb,
     organizationId: string,
     conversationId: string,
-    patch: { labels: string[]; conversation: UnknownRecord; contact: UnknownRecord },
+    patch: { labels: string[]; conversation: UnknownRecord; contact: UnknownRecord; status?: string },
+    options: { strict?: boolean } = {},
 ) => {
     try {
-        if (!/^\d+$/.test(conversationId)) return;
+        if (!/^-?\d+$/.test(conversationId)) return;
         const table = db.schema("cw").from("conversations_current_v2");
         const { data: row } = await table
             .select("labels, custom_attributes, contact_custom_attributes, conversation_custom_attributes, meta")
             .eq("organization_id", organizationId)
             .eq("chatwoot_conversation_id", Number(conversationId))
             .maybeSingle();
-        if (!row) return;
-        await db.schema("cw").from("conversations_current_v2")
-            .update(buildSnapshotUpdate(row, patch))
+        if (!row) {
+            if (options.strict) throw new Error("No se encontró la fila del lead importado.");
+            return;
+        }
+        const { error: updateError } = await db.schema("cw").from("conversations_current_v2")
+            .update({ ...buildSnapshotUpdate(row, patch), ...(patch.status ? { status: patch.status } : {}) })
             .eq("organization_id", organizationId)
             .eq("chatwoot_conversation_id", Number(conversationId));
+        if (updateError) throw new Error(updateError.message);
     } catch (error) {
+        if (options.strict) throw error;
         console.error("No se pudo parchar la fila de la conversación (no bloqueante):", error instanceof Error ? error.message : String(error));
     }
 };
