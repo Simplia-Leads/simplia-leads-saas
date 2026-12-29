@@ -6,7 +6,7 @@
 | Migración | `supabase/migrations/20261215121000_onboarding_second_installment_charge.sql`, `20261228140000_cobro_unico_aprobar_solo_servicio.sql` (la guarda de `service_role` dentro de la aprobación y el emisor congelado en la factura) y `20261228141000_reabrir_pago_con_tarjeta_apartado.sql` («Reabrir revisión» acepta una tarjeta que PayPhone pudo cobrar y quedó fuera de la revisión: apartada por otro pago, o sin respuesta de PayPhone) |
 | Función | `payments-onboarding-api` (acciones nuevas) y `send-billing-reminders` (recordatorios COB-15) |
 | Correo | `COB-15` («Segunda cuota de tu onboarding, por entrega de MVP»), catálogo en `docs/email/` |
-| Relacionado | `PAYPHONE_GOLIVE_ESTADO.md`, `docs/billing/FACTURACION_AL_CLIENTE.md`, `docs/admin/METRICAS_FINANCIERAS_SIMPLIALEADS.md` |
+| Relacionado | `PAYPHONE_GOLIVE_ESTADO.md`, `PAGOS_CON_TARJETA_QUE_FALLAN.md` (qué pasa si un pago con tarjeta falla, también en el checkout), `docs/billing/FACTURACION_AL_CLIENTE.md`, `docs/admin/METRICAS_FINANCIERAS_SIMPLIALEADS.md` |
 
 ## 1. Qué resuelve
 
@@ -122,7 +122,7 @@ Ahora la vista **se guarda por pestaña** (`sessionStorage['sl-admin-view']`, `s
 - **Pagos con tarjeta reales:** Simplia no hizo ninguno; el primero en producción lo hace un negocio. La Cajita de producción es la misma del checkout, con el dominio autorizado y un pago real de $1 el 2026-08-19 (`PAYPHONE_GOLIVE_ESTADO.md`). Un pago que el servidor no logra confirmar con PayPhone queda «En verificación» y Simplia lo aprueba en `/admin`. Para apagar la tarjeta: `billing_collection_features.payphone_box_member_enabled = false`, con una migración (Facturación vuelve a ofrecer solo transferencia). Frena los pagos nuevos; una Cajita que ya estaba abierta y se paga se sigue registrando.
 - **Casos de cobranza de cobros únicos** (días 15 y 30): fuera de alcance.
 - **Recarga tokenizada:** sigue sin existir.
-- **El checkout inicial y el webhook de PayPhone ante retornos simultáneos:** `confirmPayphoneCajita` y `reconcilePayphoneTransaction` todavía cancelan el intento sin mirar su estado. No se cambiaron junto con la tarjeta de miembros porque ahí un «no aprobado» tardío del webhook puede ser un reverso real de PayPhone, y lo correcto (avisar a Simplia sin pisar la aprobación ni ignorarla) está por decidir. Pendiente en `PROJECT_STATUS.md`.
+- **El checkout inicial no tiene todavía las protecciones de la tarjeta con sesión:** aprueba con lo que dice el navegador si el servidor no logra comprobar, borra el regreso antes de avisar al servidor, cancela sin aviso un monto distinto o una respuesta que nunca llegó, y `confirmPayphoneCajita` y `reconcilePayphoneTransaction` cancelan el intento sin mirar su estado (un «no aprobado» tardío del webhook puede ser un reverso real de PayPhone, y lo correcto, avisar a Simplia sin pisar la aprobación ni ignorarla, está por decidir). Caso por caso y plan (C1–C7): `PAGOS_CON_TARJETA_QUE_FALLAN.md` §3 y §5. Pendiente en `PROJECT_STATUS.md`.
 
 ## Comprobado en pruebas (2026-12-21)
 
