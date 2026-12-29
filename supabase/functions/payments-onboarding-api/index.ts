@@ -1852,6 +1852,8 @@ const reviewPayment = async (
     if (currentPaymentStatus !== "pending_review") {
         throw new Error("El pago no está pendiente de revisión. El cliente debe enviar un comprobante vigente.");
     }
+    // Una tarjeta se decide en el panel de PayPhone: el negocio no tendría cómo responder (Codex, PR #169).
+    if (status === "requires_information" && isCardPaymentIntent(typedPayment)) throw new Error("Un pago con tarjeta no admite «Pedir info»: míralo en el panel de PayPhone y apruébalo si se cobró, o recházalo si no.");
 
     // Origen cobro único (segunda cuota del onboarding): ruta paralela, igual que la recurrente.
     if (cleanText(typedPayment.one_time_charge_id)) {

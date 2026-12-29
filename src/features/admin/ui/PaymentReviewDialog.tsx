@@ -20,7 +20,13 @@ import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrast
 import type { AdminPaymentDetail, AdminPaymentListItem, PaymentIntentStatus } from "@/features/payments-onboarding/model/types";
 import { PAYMENT_INTENT_STATUS_LABELS, paymentIntentStatusVariant } from "@/features/admin/model/statusLabels";
 import { taxIdLocalName } from "@/domain/billing/taxId";
-import { cardPaymentReviewNotes, isCardOutsideReview, relatedPaymentNote } from "@/features/admin/model/cardPaymentReview";
+import {
+    CARD_NO_INFORMATION_REQUEST,
+    canRequestPaymentInformation,
+    cardPaymentReviewNotes,
+    isCardOutsideReview,
+    relatedPaymentNote,
+} from "@/features/admin/model/cardPaymentReview";
 import { PAYMENT_ORIGIN_LABELS, PAYMENT_PROVIDER_LABELS } from "@/features/admin/model/statusLabels";
 
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
@@ -205,6 +211,8 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
     const isSetAsideCard = isCardOutsideReview(detail?.payment);
     const relatedPayments = detail?.relatedPayments ?? [];
     const canReopenReview = ["requires_information", "rejected"].includes(paymentStatus) || isSetAsideCard;
+    // Una tarjeta se aprueba o se rechaza: el negocio no tendría cómo responder a «Pedir info» (Codex, PR #169).
+    const canRequestInfo = canRequestPaymentInformation(detail?.payment);
 
     // Aprobar/rechazar mueven dinero real (o cierran definitivamente un
     // intento de pago) y pasan por maker/checker — un solo admin ya no
@@ -527,6 +535,9 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                                 : "Este intento no está pendiente de revisión; se conserva como historial y no admite nuevas acciones."}
                         </div>
                     )}
+                    {detail && isReviewable && !canRequestInfo && (
+                        <p className="w-full text-sm text-muted-foreground">{CARD_NO_INFORMATION_REQUEST}</p>
+                    )}
                     <div className="flex w-full flex-wrap items-center justify-between gap-2">
                         <Button variant="outline" disabled={mutation.isPending} onClick={() => onOpenChange(false)}>
                             Cerrar
@@ -554,7 +565,7 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                                     Reabrir revisión
                                 </Button>
                             )}
-                            <Button variant="outline" disabled={!detail || !isReviewable || mutation.isPending || !visibleComment.trim()} onClick={() => mutation.mutate({ action: "info" })}>
+                            <Button variant="outline" disabled={!detail || !isReviewable || !canRequestInfo || mutation.isPending || !visibleComment.trim()} onClick={() => mutation.mutate({ action: "info" })}>
                                 <AlertCircle className="mr-2 h-4 w-4" /> Pedir info
                             </Button>
                             <Button

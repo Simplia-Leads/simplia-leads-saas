@@ -399,3 +399,27 @@ test("el navegador nunca manda el monto de lo que paga", () => {
     assert.ok(block.length > 100);
     assert.doesNotMatch(block, /amount|total|subtotal/i);
 });
+
+test("a una tarjeta no se le pide información: el negocio no tendría cómo responder (Codex, PR #169)", () => {
+    // «Pedir info» sobre una tarjeta mandaba «carga en Facturación lo que te pedimos, por ejemplo el comprobante que te
+    // dio PayPhone». Facturación solo sube comprobantes de transferencia (`startRecurringPayment`, que cancela la
+    // tarjeta en revisión y abre una transferencia), y `uploadRecurringProof` no acepta subirlo a la tarjeta: seguir el
+    // correo cancelaba el pago que se estaba aclarando. Una tarjeta se mira en el panel de PayPhone y se aprueba o se
+    // rechaza.
+    const api = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8");
+    const reviewPayment = api.slice(api.indexOf("const reviewPayment = async ("));
+    const guard = reviewPayment.indexOf('if (status === "requires_information" && isCardPaymentIntent(typedPayment)) throw new Error(');
+    assert.ok(guard > 0, "reviewPayment rechaza «Pedir info» sobre una tarjeta");
+    // Antes de escribir nada y de las tres ramas: cuota, mensualidad y checkout.
+    for (const marker of [".update(", "rejectOneTimeChargePayment(", "approveRecurringPayment(", "typedPayment.checkout_intents"]) {
+        assert.ok(reviewPayment.indexOf(marker) > guard, marker);
+    }
+    // /admin lo explica con el mismo texto del servidor y no ofrece el botón.
+    assert.ok(api.includes(`throw new Error("${review.CARD_NO_INFORMATION_REQUEST}")`));
+    assert.equal(review.canRequestPaymentInformation({ provider: "payphone", status: "pending_review" }), false);
+    assert.equal(review.canRequestPaymentInformation({ provider: "manual_bank", status: "pending_review" }), true);
+    assert.equal(review.canRequestPaymentInformation(null), false);
+    const dialog = readFileSync(new URL("../../src/features/admin/ui/PaymentReviewDialog.tsx", import.meta.url), "utf8");
+    assert.match(dialog, /disabled=\{!detail \|\| !isReviewable \|\| !canRequestInfo \|\|/);
+    assert.match(dialog, /isReviewable && !canRequestInfo && \(\s*<p[^>]*>\{CARD_NO_INFORMATION_REQUEST\}<\/p>/);
+});

@@ -16,6 +16,18 @@ export const PAYPHONE_PANEL_WARNING = 'Verifica este pago en tu panel de PayPhon
 export const PAYPHONE_NOT_CHARGED_HINT = 'Si PayPhone no lo cobró, recházalo: mientras siga en revisión, la cobranza de este cobro queda en pausa.';
 
 /**
+ * Codex, PR #169: una tarjeta no admite «Pedir info». No hay comprobante que corregir, y el negocio no tendría cómo
+ * responder: Facturación solo sube comprobantes de transferencia, y subir uno cancelaba la tarjeta y abría una
+ * transferencia. Se mira en el panel de PayPhone y se aprueba o se rechaza. Copia exacta del error de `reviewPayment`
+ * (payments-onboarding-api), comparada en oneTimeChargeUi.test.mjs.
+ */
+export const CARD_NO_INFORMATION_REQUEST = 'Un pago con tarjeta no admite «Pedir info»: míralo en el panel de PayPhone y apruébalo si se cobró, o recházalo si no.';
+
+/** «Pedir info» solo existe para un comprobante de transferencia. */
+export const canRequestPaymentInformation = (payment: Record<string, unknown> | null | undefined): boolean =>
+    Boolean(payment) && text(payment?.provider) !== 'payphone';
+
+/**
  * Lo que Simplia debe ver al revisar un pago con tarjeta (PayPhone). Un pago aprobado en el navegador del cliente
  * pero que el servidor no pudo comprobar queda «En verificación»: se muestra su número de transacción y se pide
  * mirarlo en el panel de PayPhone antes de aprobar.
