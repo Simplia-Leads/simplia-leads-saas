@@ -9,7 +9,7 @@ nunca se le muestra al cliente.
 | --- | --- |
 | Estado | 🟢 Implementado y desplegado |
 | Fecha | 2026-08-04 |
-| Superficies | Dashboard → **Conversaciones**, **Seguimiento**, **Calidad** |
+| Superficies | Dashboard → **Conversaciones** y **Seguimiento**. En **Calidad** el historial es solo para ver (decisión del dueño, 2026-12-29) |
 | Diferenciación de plan | Solo pagado (ver `docs/business/SL-PMO-011_...md`) |
 | Detalle de n8n | `N8N_WORKFLOW.md §18` |
 
@@ -17,12 +17,12 @@ nunca se le muestra al cliente.
 
 ## 1. Qué hace
 
-Dentro del diálogo de historial de cualquier lead, en las **tres** pestañas que lo muestran:
+Dentro del diálogo de historial de un lead, en **Conversaciones** y **Seguimiento** (en Calidad, ver «Calidad: solo para ver» más abajo):
 
 | Capacidad | Qué hace |
 | --- | --- |
 | **Responder** | Envía un mensaje al cliente por su canal real (WhatsApp, Telegram, sitio web). `Ctrl/Cmd + Enter` envía. |
-| **Cambiar estado** | Reemplaza la etiqueta del lead (comportamiento de siempre: una sola etiqueta, no multi-etiqueta como Chatwoot). Disponible en Conversaciones y Seguimiento; **no** en Calidad, que no tiene flujo de cambio de estado. |
+| **Cambiar estado** | Reemplaza la etiqueta del lead (comportamiento de siempre: una sola etiqueta, no multi-etiqueta como Chatwoot). Disponible en Conversaciones y Seguimiento. |
 | **Seguimiento manual** | Checkbox que activa/desactiva el atributo `agente`: mientras esté marcado, **el bot deja de responderle a ese lead**. |
 | **Enviar plantilla** (2026-12-26) | Con la ventana de 24 h de WhatsApp cerrada, envía una plantilla aprobada por Meta (con costo). Ver §3. |
 
@@ -32,7 +32,15 @@ Dentro del diálogo de historial de cualquier lead, en las **tres** pestañas qu
 | --- | --- | --- |
 | Conversaciones | botón "Ver historial de conversación" en el Listado y en «Leads por atender» | `ConversationsLayer.tsx` |
 | Seguimiento | botón "Ver historial de conversación" en Cola de Trabajo Diaria y Citas Agendadas | `LeadMessageHistoryDialog.tsx` |
-| Calidad | botón "Ver historial de conversación" en la tabla de leads | `ScoringHistoryDialog.tsx` |
+| Calidad | botón "Ver historial de conversación" en la tabla de leads | `ScoringHistoryDialog.tsx`, **solo para ver** |
+
+**Calidad: solo para ver (decisión del dueño, 2026-12-29).** Calidad sirve para mirar lo que hizo el asistente,
+así que su ventana muestra los mensajes, la ficha del lead y la auditoría, y nada más: no se responde, no se
+marca «Seguimiento manual», no se cambia la etiqueta ni se envía una plantilla. Al lead se le escribe en
+Conversaciones → «Leads por atender»; Seguimiento conserva su panel. Consecuencia: **marketing**, que solo ve
+Calidad (ni Conversaciones ni Seguimiento), ya no le escribe a un lead en ninguna parte, y
+`CONVERSATION_TEMPLATE_ROLES` (`campaigns-api`) dejó de incluirlo. Guarda:
+`tests/features/scoringHistoryReadOnly.test.mjs`.
 
 **Botón más visible (2026-11-26):** la celda de la tabla ya era clicable entera, pero el único
 indicio era un texto gris de 10px ("Ver historial"). Ahora es una píldora con icono y el texto
@@ -126,7 +134,7 @@ Does it meet the schedule? --[out0]--> Agent? --[agente = FALSE]--> CHANNEL  (el
                                              \--[agente = TRUE ]--> No Operation, do nothing16
 ```
 
-**Bug: en Calidad se "recargaba la página" y el checkbox quedaba bugeado (2026-11-26).** `toggleAgentHandoff`
+**Bug: en Calidad se "recargaba la página" y el checkbox quedaba bugeado (2026-11-26; desde el 2026-12-29 Calidad ya no tiene el checkbox, pero `hasRenderedOnceRef` y `liveViewingLead` siguen ahí por lo mismo).** `toggleAgentHandoff`
 (`useLeadConversationActions.ts`) llama a `applyLeadWorkflowUpdate` (`useLeadWorkflowUpdate.ts`), que al
 final hace `void Promise.allSettled([refetchContext(), refetchDashboard?.()])` — un refetch global pensado
 para que un cambio de ETIQUETA se refleje en KPIs/embudo en toda la app. El toggle de `agente` no cambia
@@ -390,14 +398,13 @@ igual que antes):
 body (sm+)  →  flex flex-row
   chat      →  ScrollArea flex-1        (mensajes, todo el alto disponible)
   sidebar   →  w-[420px] shrink-0, su propio ScrollArea
-                (tags, "Cambiar", Seguimiento manual, composer, y en Calidad
-                 también LeadAuditTrailPanel)
+                (tags, "Cambiar", Seguimiento manual y composer; en Calidad,
+                 solo la ficha y LeadAuditTrailPanel)
 ```
 
 El propio `DialogContent` creció de `max-w-3xl` (768px) → `max-w-5xl` (1024px) → finalmente
 `h-[92dvh] w-[96vw] max-w-[1600px]`, para aprovechar pantallas anchas de verdad. En Calidad,
-`LeadAuditTrailPanel` (antes entre el hilo y el composer, a lo ancho) pasó a vivir dentro del
-sidebar, arriba del composer.
+`LeadAuditTrailPanel` vive dentro del sidebar, debajo de la ficha del lead (sin composer desde el 2026-12-29).
 
 ---
 
@@ -439,5 +446,5 @@ guardado propio: reutiliza el que ya usaba el flujo humano de Seguimiento.
 
 ### Pendiente de verificación en vivo
 
-El envío real end-to-end desde **Seguimiento** y **Calidad** (sí verificado en Conversaciones) y el
+El envío real end-to-end desde **Seguimiento** (sí verificado en Conversaciones) y el
 corte del bot con `agente` marcado contra un canal productivo.

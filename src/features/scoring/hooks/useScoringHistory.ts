@@ -12,8 +12,7 @@ export const useScoringHistory = () => {
     const [historyMessages, setHistoryMessages] = useState<ConversationMessage[]>([]);
     const [loadingHistory, setLoadingHistory] = useState(false);
 
-    // Separado de openHistory para poder refrescar el hilo tras enviar un
-    // mensaje sin reabrir el diálogo ni volver a mostrar el spinner.
+    // Lee el hilo del lead para la ventana de historial (solo para ver).
     const loadMessages = async (lead: ResolvedConversation) => {
         return loadConversationHistory({
             conversationId: lead.id,
@@ -41,13 +40,12 @@ export const useScoringHistory = () => {
 
     const closeHistory = () => setViewingLead(null);
 
+    // Calidad solo muestra el historial (2026-12-29): nadie más escribe en estos mensajes.
     return {
         viewingLead,
         historyMessages,
-        setHistoryMessages,
         loadingHistory,
         openHistory,
-        loadMessages,
         closeHistory,
     };
 };
