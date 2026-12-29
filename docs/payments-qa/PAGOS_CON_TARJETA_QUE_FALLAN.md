@@ -3,7 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Documento | Pagos con tarjeta que fallan: primer pago, segunda cuota del onboarding y mensualidad |
-| Versión | 1.0 |
+| Versión | 1.1 (C7 y §7.1: la URL de notificación no se ve en el panel de PayPhone) |
 | Fecha | 2026-12-29 |
 | Estado | 🟢 Vigente. La segunda cuota y la mensualidad cubren todos los casos; el primer pago (checkout) tiene huecos con plan en §5, pendiente de la decisión del dueño |
 | Pedido | Dueño, 2026-12-29: «qué planeas en caso de que no se efectúe bien el pago con PayPhone… al suscribirse, la segunda cuota del onboarding y el pago mensual» |
@@ -145,7 +145,7 @@ La idea es llevar el checkout a lo mismo que ya funciona en la tarjeta con sesi�
 | C4 | Un monto distinto se cancela sin aviso (§3.7) | «En verificación» con aviso a Simplia y el monto cobrado |
 | C5 | Pago doble, regresos simultáneos y aviso tardío (§3.8, §3.10, §3.11) | Escrituras con condición de estado, marca «posible pago doble» y aviso para devolver; un «no aprobado» tardío avisa a Simplia sin tocar la aprobación |
 | C6 | La tarjeta rechazada se explica como «Registramos tu intento de pago» (§3.1) | «Tu tarjeta fue rechazada o el pago no se completó. Puedes intentarlo de nuevo o pagar por transferencia» |
-| C7 | El aviso automático de PayPhone (webhook) nunca llegó a producción (§7) | Revisar en el panel de PayPhone Developer la URL de notificación. Como el servidor sí logra confirmar con PayPhone, ese aviso completaría el pago de quien cerró el navegador después de aprobar. Se prueba primero en pruebas |
+| C7 | El aviso automático de PayPhone (webhook) nunca llegó a producción (§7) | Pedirle a PayPhone que confirme que la «Notificación Externa» está activa para la tienda de Producción, con nuestra URL, y si aplica a la Cajita (§7.1): **no se ve ni se edita en el panel de PayPhone Developer**. Como el servidor sí logra confirmar con PayPhone, ese aviso completaría el pago de quien cerró el navegador después de aprobar. Se prueba primero en pruebas |
 
 **Cómo se haría:**
 
@@ -185,4 +185,12 @@ No es urgente: en cuatro meses hubo 5 intentos con tarjeta en el checkout y ning
   - 2026-08-19, 2026-10-27 y 2026-11-26: cancelados sin número de transacción. Fueron ventanas abiertas y no pagadas, sin dinero de por medio.
 - **Pagos con tarjeta de mensualidades o segundas cuotas:** ninguno todavía. Las 2 mensualidades pagadas fueron por transferencia.
 - **Avisos automáticos de PayPhone guardados (`provider_webhook_events`):** ninguno. Esa tabla nunca se purga, así que el aviso no está llegando.
+
+### 7.1 Dónde está la URL de notificación (2026-12-29)
+
+- **No se ve en PayPhone Developer.** «Editar Aplicación» solo tiene la «Url de respuesta» (`https://simplialeads.com/checkout/status`), que es el regreso del cliente después de pagar, no el aviso: está bien y no se cambia.
+- **La «Notificación Externa» se pide con un formulario de PayPhone** (https://docs.payphone.app/notificacion-externa: «Tienda Payphone a Habilitar» y «URL de Webhook», más datos del comercio). PayPhone la revisa («3 a 5 días hábiles»), la activa y avisa por correo; no es automática. El método debe llamarse `NotificacionPago` y PayPhone espera `{"Response":true,"ErrorCode":"000"}`. Su página dice que «solo se notifican transacciones aprobadas».
+- **Según SL-PMO-002 fue aprobada** para `https://imfgvtcqisknzuyzhsur.supabase.co/functions/v1/payments-onboarding-api?action=NotificacionPago`, pero nunca llegó nada, ni de los 2 pagos aprobados del checkout (2026-08-19 y 2026-11-27).
+- **El problema no es nuestro:** la función guarda cada aviso apenas llega, antes de validarlo (`receivePayphoneWebhook` en `handlePayphoneNotification`), y lo reconoce aunque la dirección no traiga `action` (`inferredPayphoneWebhook`). Con la tabla vacía, PayPhone nunca mandó nada a esa URL: no está activa, está en otra tienda o tiene otra URL.
+- **Qué hacer:** buscar el correo de PayPhone que aprobó la Notificación Externa (dice la tienda y la URL registradas) o pedírselo a su soporte: si está activa para la tienda de Producción («Simplia Leads Web»), qué URL tienen y si aplica a la Cajita de Pagos.
 - **Interruptores:** los de §2.
