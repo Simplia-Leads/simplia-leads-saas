@@ -3,6 +3,7 @@
 | Versión | Fecha | Cambio |
 |---|---|---|
 | 1.0 | 2026-12-23 | Primera versión: aviso «Hay una versión nueva» y recarga al cambiar de pantalla (en pruebas) |
+| 1.1 | 2026-12-29 | En producción desde el 2026-12-29, con la publicación de todo lo de pruebas. Falta verlo en vivo: una pestaña abierta durante la próxima publicación debe avisar |
 
 ## 1. El problema
 

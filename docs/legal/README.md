@@ -91,8 +91,8 @@ Legal**: el contrato general (`simplialeads-mvp`), el de FUNDADOR100 (`simpliale
 calificado (`simplialeads-sql-calificado`) y el de la prueba gratuita (`SL-LEGAL-TRIAL`). La pestaña solo aparece
 con la capacidad interna `manage_legal_documents` (`docs/admin/RBAC_INTERNO_SIMPLIALEADS.md`).
 
-- **Dónde está:** `/admin`, pestaña **«Legal»**, entre «Partners» y «Seguridad» (en pruebas,
-  `pruebas.simplialeads.com/admin`). Arriba, un texto explica para qué es la sección; cada tarjeta dice **para qué
+- **Dónde está:** `/admin`, pestaña **«Legal»**, entre «Partners» y «Seguridad» (en los dos entornos:
+  `simplialeads.com/admin` y `pruebas.simplialeads.com/admin`). Arriba, un texto explica para qué es la sección; cada tarjeta dice **para qué
   sirve** el documento, **quién lo acepta y cuándo**, y **dónde lo lee** el cliente (`purpose`, `acceptedWhen` y
   `shownIn` de `EDITABLE_TERMS_DOCUMENTS`, `src/domain/legal/termsEditor.ts`).
 
@@ -175,13 +175,16 @@ clientes.
 - **Nunca retrocede:** el otro entorno rechaza una versión igual o menor que la suya. Por eso, antes de publicar, el
   editor propone la siguiente de la mayor entre los dos (`nextTermsVersionAfter`) y el servidor rechaza una versión que
   el otro ya tenga. Si el otro no responde, se publica igual aquí y el aviso dice que falta copiar.
-- **Hasta «a producción»:** producción no tiene `legal-terms-sync` ni el editor, así que pruebas muestra «Producción
-  todavía no tiene la copia de textos legales» y lo que se publique ahí rige solo en pruebas. Al subir: `db push` (que
-  lleva las versiones de las migraciones del 2026-12-21), desplegar `legal-terms-sync` con `--no-verify-jwt` y
-  `organization-integrations-api`, y `supabase secrets set LEGAL_SYNC_SECRET=<el de pruebas>
-  LEGAL_SYNC_PEER_URL=https://<ref de pruebas>.supabase.co/functions/v1/legal-terms-sync` en producción. Después,
-  cada tarjeta dice si quedaron iguales; si el dueño publicó algo en pruebas mientras tanto, saldrá «Distinto» con
-  «Copiar a producción».
+- **En los dos entornos desde el 2026-12-29:** ese día subieron a producción el editor y `legal-terms-sync` (sin
+  `verify_jwt`), y se pusieron en producción `LEGAL_SYNC_SECRET` (el mismo valor de pruebas, comprobado por su huella
+  SHA-256 sin leerlo) y `LEGAL_SYNC_PEER_URL` (la `legal-terms-sync` de pruebas), con `supabase secrets set --yes`. Un
+  pedido `status` firmado a cada lado respondió bien y los cuatro documentos quedaron «Igual»: `simplialeads-mvp` 1.2,
+  `SL-LEGAL-TRIAL` 1.2, `simplialeads-fundador100` 1.4 y `simplialeads-sql-calificado` 1.0.
+- **Hallazgo (2026-12-29): `publicar` no pedía esos dos secretos.** En el plan de pruebas `LEGAL_SYNC_SECRET` es opcional
+  (`local(false)`) y `LEGAL_SYNC_PEER_URL` tiene valor en el código (que solo vale desde pruebas), así que
+  `requiredSecretsMissing` los saltaba y la publicación terminó sin ellos: la copia quedó apagada sin ningún error.
+  Ahora van en `REQUIRED_IN_PRODUCTION` (`scripts/lib/publish-plan.mjs`, con su prueba en `publishPlan.test.mjs`), y
+  publicar en producción se detiene si falta alguno.
 - **Riesgo aceptado:** desde pruebas se puede cambiar un contrato de producción. Lo frenan el secreto compartido (que
   vive solo en los secretos de las dos funciones y en `.env.pruebas.local`), la capacidad `manage_legal_documents`
   (solo `platform_owner`) y el step-up, los mismos que protegen el editor de producción.

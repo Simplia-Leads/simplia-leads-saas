@@ -6,7 +6,7 @@
 ## Qué hay
 
 - **Ajustes** (`/ajustes/{cuenta|actividad|notificaciones|elegir-plan|facturacion|equipo}`), con gating por rol, estado, plan y view-as. `/facturacion`, `/team`, `/activar-plan` y `/ajustes/bot` redirigen conservando query y hash (`navigationReorganization`).
-- **Cada sección va por módulos** (2026-12-28, en pruebas hasta «a producción»): un tema a la vez, con el módulo en `?modulo=`. Cuenta, Actividad (un tema por módulo, 20 por página), Notificaciones, Facturación (abre en «Pagos» si hay algo que pagar) y Equipo. Detalle en [README.md](./README.md) §«Módulos de cada sección».
+- **Cada sección va por módulos** (2026-12-28; en producción desde el 2026-12-29): un tema a la vez, con el módulo en `?modulo=`. Cuenta, Actividad (un tema por módulo, 20 por página), Notificaciones, Facturación (abre en «Pagos» si hay algo que pagar) y Equipo. Detalle en [README.md](./README.md) §«Módulos de cada sección».
 - **Asistente de Ventas** (`/asistente-de-ventas`, `src/features/sales-assistant/`): módulo propio, con contratos técnicos `bot_*` intactos.
 - **Campañas** viven en `/campanas`, no en Ajustes: son un módulo con historial y auditoría propios. Respetan el horario y el apagado de «Disponibilidad del bot». Manual: [`CAMPANAS_DE_SEGUIMIENTO.md`](../campaigns/CAMPANAS_DE_SEGUIMIENTO.md).
 

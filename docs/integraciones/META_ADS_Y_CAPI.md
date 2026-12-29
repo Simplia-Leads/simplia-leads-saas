@@ -36,7 +36,7 @@ Quién puede: `company_owner` y `company_admin` (la ruta ya está limitada a eso
 
 Hay un **segundo punto de entrada, solo durante la configuración inicial**: las tarjetas «Meta Ads Insights» y «Meta CAPI» del paso «Activa tu dashboard», marcadas **Opcional**. Ahí la configuración se guarda en `public.organization_pending_meta_configs` (staging) porque la cuenta de Chatwoot aún no existe, y se copia a las tablas `cw.*` cuando Simplia activa Chatwoot. En ese paso, CAPI reutiliza el token que se guardó en Ads. La tarjeta de CAPI pide también, como dato opcional, la **cuenta de WhatsApp** (§9): viaja en la misma fila de staging y el conjunto de datos de mensajería se resuelve al activar.
 
-## 1 bis. Estado: desplegado en pruebas, pendiente en producción (2026-12-14)
+## 1 bis. Estado: en los dos entornos (2026-12-29)
 
 **En pruebas** (`fhbprhcqynsqfafceuxk`, `pruebas.simplialeads.com`), desde la rama `staging` (PR #93):
 
@@ -50,7 +50,7 @@ Hay un **segundo punto de entrada, solo durante la configuración inicial**: las
 
 **En pruebas los eventos de CAPI salen como reales** (decisión del dueño, 2026-12-13): `META_TEST_EVENT_CODE` no está cargado en las funciones de pruebas, así que solo sale como prueba lo que se manda desde el panel con su propio código de evento.
 
-**A producción no ha subido nada.**
+**En producción:** la migración `20261214140000` y las funciones de Meta ya estaban vivas cuando se publicó todo lo de pruebas, el 2026-12-29 (`meta-capi`, `meta-capi-bot` y `meta-capi-sweeper` desplegadas el 2026-12-15), y ese día subió la venta desde el servidor (§4ter, `lead-workflow-api`).
 
 ## 2 bis. Una sola credencial para las dos (2026-12-14)
 
@@ -170,7 +170,7 @@ Un negocio ya configurado puede recibir un evento CAPI por **cuatro caminos**. T
 | Camino | Dónde | Estado |
 |---|---|---|
 | Marcar «Cita agendada» desde Conversaciones o Seguimiento | `ConversationsLayer.tsx` y `LeadActionQueue.tsx` → `meta-capi` `send_event` | ✅ En producción |
-| **Cualquier venta**: «Venta exitosa» directa o aprobada, «Registrar venta manual» y la carga masiva por Excel, directa o aprobada | `lead-workflow-api` → `_shared/meta-capi-sale.ts` (§4ter). Ninguna pantalla manda la venta | ✅ En pruebas (2026-12-24); producción con «a producción» |
+| **Cualquier venta**: «Venta exitosa» directa o aprobada, «Registrar venta manual» y la carga masiva por Excel, directa o aprobada | `lead-workflow-api` → `_shared/meta-capi-sale.ts` (§4ter). Ninguna pantalla manda la venta | ✅ En producción desde el 2026-12-29 (en pruebas desde el 2026-12-24) |
 | `meta-capi-sweeper` (cron, §8) | Edge Function, cada 15 min | ✅ En producción — es la red de seguridad para lo que los demás caminos no cubren (etiquetas puestas por el bot, n8n, un agente o la sincronización nocturna, y un envío de venta que falló), **solo en los negocios con `sweeper_enabled`** |
 | n8n (workflows Citas/Reuniones) | Ver §5 | ✅ Nodo `CAPI meta` activo, detrás de `META_CAPI_GATE` |
 

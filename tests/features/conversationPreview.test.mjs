@@ -18,7 +18,10 @@ const { enumerateQualifyingRoutes } = jiti("../../src/domain/bre/qualifyingRoute
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const prodeseg = JSON.parse(read("tests/conversation/fixtures/real/prodeseg.json"));
 const runtime = read("supabase/functions/qualification-runtime-api/index.ts");
-const workflows = ["citas", "reuniones"].map((name) => read(`n8n/workflows/${name}.json`));
+// Solo los nodos vivos: el JSON exportado trae además `activeVersion`, la copia que n8n guarda de la versión publicada, y
+// esa copia puede estar atrasada. Hasta el 2026-12-29 esta prueba pasaba leyendo ahí un texto que el código vivo ya no
+// tenía (la línea de transición antes del parche del trato de tú o de usted).
+const workflows = ["citas", "reuniones"].map((name) => JSON.stringify(JSON.parse(read(`n8n/workflows/${name}.json`)).nodes));
 
 // En el JSON de n8n el código va escapado: comparar contra el texto tal como queda dentro del JSON.
 const inWorkflow = (text) => workflows.every((json) => json.includes(JSON.stringify(text).slice(1, -1)));
@@ -29,8 +32,9 @@ const offer = (moment) => ({ enabled: true, text: null, moment });
 test("los textos fijos de la vista previa son los del asistente real", () => {
     assert(inWorkflow(preview.PREVIEW_HANDOFF_TEXT), "handoffText de QUALIFICATION_DIRECT_REPLY");
     assert(inWorkflow(preview.PREVIEW_RESUME_LINE), "resumeLine de QUALIFICATION_DIRECT_REPLY");
-    assert(inWorkflow("'Perfecto. Para que un asesor de nuestro equipo le contacte' + (r.product ? ' sobre ' + r.product : '') + ', necesito algunos datos.'"));
-    assert(inWorkflow("'Perfecto. Para coordinar su ' + (r.objective === 'appointments' ? 'cita' : 'reunión') + ' con un asesor' + (r.product ? ' sobre ' + r.product : '') + ', necesito algunos datos.'"));
+    // Con el parche del trato de tú o de usted (2026-12-21) la línea pasa por addressForm(): en «usted» es este mismo texto.
+    assert(inWorkflow("addressForm('Perfecto. Para que un asesor de nuestro equipo le contacte') + (r.product ? ' sobre ' + r.product : '') + ', necesito algunos datos.'"));
+    assert(inWorkflow("addressForm('Perfecto. Para coordinar su ' + (r.objective === 'appointments' ? 'cita' : 'reunión') + ' con un asesor') + (r.product ? ' sobre ' + r.product : '') + ', necesito algunos datos.'"));
     assert.equal(preview.previewTransitionLine("meetings", false, "Seguro Vehicular"), "Perfecto. Para coordinar su reunión con un asesor sobre Seguro Vehicular, necesito algunos datos.");
     assert.equal(preview.previewTransitionLine("appointments", true, null), "Perfecto. Para que un asesor de nuestro equipo le contacte, necesito algunos datos.");
     // Un dato suelto se pide con la pregunta de fieldQuestion del runtime.

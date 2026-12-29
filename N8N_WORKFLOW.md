@@ -37,6 +37,8 @@ node scripts/n8n_export_workflows.mjs                    # y luego --check
 
 El despliegue se detiene si lo vivo más el parche no da lo versionado o si tocaría sticky notes, y `--restore=<respaldo> --env=<entorno> --apply` revierte. En pruebas, el parche se escribe igual, contra la forma de producción: el script pasa lo vivo por la inversa de la variante antes de aplicarlo. El parche exporta `patchWorkflow(workflow)`, comprueba que cada texto a reemplazar exista exactamente una vez y usa una función como reemplazo. «Igual» se compara con `scripts/n8n/workflow-shape.mjs` (nodos con todos sus campos y conexiones; las notas, aparte), la misma forma que usa `scripts/publicar.mjs`.
 
+**El JSON versionado trae también `activeVersion`**: la copia que n8n guarda de la versión publicada, con todos sus nodos. Un parche cambia `nodes` en el JSON versionado y deja esa copia como estaba hasta la próxima exportación, así que puede quedar atrasada. **Una prueba que busca un texto del flujo mira `nodes`, nunca el archivo entero:** `conversationPreview.test.mjs` pasó hasta el 2026-12-29 leyendo en esa copia una línea que el código vivo ya no tenía (antes del parche del trato de tú o de usted), y falló apenas se exportó lo publicado.
+
 **Si a un entorno le faltan varios parches** (el caso normal de «a producción»), `node scripts/publicar.mjs --env=<entorno>` busca qué versión de git está viva, encadena en memoria los parches agregados después y, con `--apply`, le pasa la cadena a `n8n_guarded_deploy` con todas sus guardas (`ENTORNO_DE_PRUEBAS.md` §4 política 12 y §14.10). `n8n_guarded_deploy.mjs` tiene efectos al cargarse: nunca se importa.
 
 **Reglas de la API:**
@@ -758,7 +760,7 @@ Pruebas: `emojiAndCachePolicy`, `conversationIdentityLabels`, `agendaSlots`, `qu
 
 ## §61 — Comportamiento de datos y cancelación
 
-**Motor:** `explain_question` (nunca «Otro»), derivación reversible, nombre por partes (`full_name_partial`), `validateLeadValue` con `normalizePhone(value, country)`. Un dato opcional inválido se pide una vez y se salta. Banderas: `lopd`, `transition`, `lopdPending`, `notice`, `objective`, `product`, `handoffReason`. **`lopd: true` sale con el primer dato del lead** (2026-12-15, `_shared/lopd-notice.ts`): en `ask_field` de la etapa de datos, en la captura temprana de cualquier dato y antes de pedir el apellido; n8n no cambió, porque `QUALIFICATION_DIRECT_REPLY` ya la pega. Si todo llega junto, la pega `BOT_PARSE_RESPONSE` con `lopdPending`. **En `action: handoff`** (derivación tras «Pedir datos antes de pasar al equipo» con los datos completos en un solo mensaje) el runtime (`handoffAfterData`) reserva la marca y manda `lopdPending: true` solo si el aviso aún no salió; `QUALIFICATION_DIRECT_REPLY` (rama final, marca `LOPD_EN_DERIVACION_2026_12_15`) lo antepone a `handoffText` con el mismo `lopdText()`. Parche `scripts/n8n_lopd_en_derivacion_2026-12-15.mjs`: un solo nodo, idempotente, en citas y reuniones; desplegado en pruebas; `verify:n8n` (§79 «puede seguir agendando») acepta la rama final con o sin `handoffLopd`. **A producción solo con «a producción»**.
+**Motor:** `explain_question` (nunca «Otro»), derivación reversible, nombre por partes (`full_name_partial`), `validateLeadValue` con `normalizePhone(value, country)`. Un dato opcional inválido se pide una vez y se salta. Banderas: `lopd`, `transition`, `lopdPending`, `notice`, `objective`, `product`, `handoffReason`. **`lopd: true` sale con el primer dato del lead** (2026-12-15, `_shared/lopd-notice.ts`): en `ask_field` de la etapa de datos, en la captura temprana de cualquier dato y antes de pedir el apellido; n8n no cambió, porque `QUALIFICATION_DIRECT_REPLY` ya la pega. Si todo llega junto, la pega `BOT_PARSE_RESPONSE` con `lopdPending`. **En `action: handoff`** (derivación tras «Pedir datos antes de pasar al equipo» con los datos completos en un solo mensaje) el runtime (`handoffAfterData`) reserva la marca y manda `lopdPending: true` solo si el aviso aún no salió; `QUALIFICATION_DIRECT_REPLY` (rama final, marca `LOPD_EN_DERIVACION_2026_12_15`) lo antepone a `handoffText` con el mismo `lopdText()`. Parche `scripts/n8n_lopd_en_derivacion_2026-12-15.mjs`: un solo nodo, idempotente, en citas y reuniones; aplicado en los dos entornos (en producción, el 2026-12-29); `verify:n8n` (§79 «puede seguir agendando») acepta la rama final con o sin `handoffLopd`.
 
 **n8n:**
 
@@ -1277,7 +1279,7 @@ La política:
 - `scripts/chatwoot_catalog_backfill.mjs` crea `gestion_humana`, `fuera_de_horario` y `en_historial`, y reescribe las descripciones en los 7 negocios conectados.
 - `scripts/migrate_single_label_2026-12-08.mjs` deja una etiqueta en las 73 conversaciones. Todas son de negocios de prueba. Se corre **después** de desplegar n8n: con el flujo anterior, el siguiente turno volvería a sumar `interesado`.
 
-**Estado:** versionado en la rama `feat/una-etiqueta-y-bandejas`. Sale junto con las bandejas; hasta ese despliegue, lo vivo sigue con la regla anterior.
+**Estado:** en producción desde el 2026-12-29, junto con las bandejas (en pruebas desde el 2026-12-13).
 
 ---
 
@@ -1312,7 +1314,7 @@ Son 8 nodos en citas y 6 en reuniones, que nunca recibe `location`. Ninguna stic
 
 **Pruebas:** `tests/features/branchHoursN8n.test.mjs` (código real de los nodos), `branchQuestions.test.mjs` y las conversaciones de sedes de `goldens.test.mjs`.
 
-**Estado:** versionado en `feat/motor-sql-v3`. No aplicado en vivo, ni en pruebas ni en producción.
+**Estado:** aplicado en los dos entornos; en producción, el 2026-12-29.
 
 ## §85 — El trato (de tú o de usted) lo elige el negocio · 2026-12-21
 
@@ -1359,4 +1361,4 @@ línea); con las funciones nuevas y el flujo viejo, los textos propios de los no
 «tú», sin dejar un «usted»; paridad de comportamiento app ↔ n8n; reconocimiento de la plantilla de
 dudas en los dos tratos) y la conversación de `goldens.test.mjs` en los dos tratos.
 
-**Estado:** versionado en `feat/trato-tu-usted`. No aplicado en vivo, ni en pruebas ni en producción.
+**Estado:** aplicado en los dos entornos; en producción, el 2026-12-29. Un negocio que no eligió sigue de usted.

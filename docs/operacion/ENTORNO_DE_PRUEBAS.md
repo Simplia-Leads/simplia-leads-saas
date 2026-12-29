@@ -1,23 +1,23 @@
 # Entorno de pruebas de SimpliaLeads
 
-**Versión 2.39 · 2026-12-27.**
+**Versión 2.40 · 2026-12-29.**
 
 **Estado:**
 - **Fase 0 (arreglo de seguridad):** en producción.
 - **Fase 1:** en producción desde el 2026-12-13, con «a producción» del dueño del 2026-12-13 (la exención de los 5 Chatwoot de prueba, §10, desde el 2026-12-13). Detalle y evidencia en el punto 12 de la Fase 1.
 - **n8n compartido (decisión del dueño, 2026-12-10, §1):** en uso. Los 4 flujos de pruebas viven en `n8n-padre`, carpeta «Simplia Leads SaaS Pruebas».
 - **Fase 2 (lo del dueño):** en curso. Hechos: plan Pro y el proyecto de Supabase de pruebas, `fhbprhcqynsqfafceuxk` (punto 1), y la app de PayPhone (punto 6).
-- **Fase 4 (llaves nuevas de Supabase):** hecha en los dos entornos, salvo el paso 9 en producción. Pruebas, desde el 2026-12-13 (decisión del dueño, 2026-12-11: primero en pruebas). **Producción, el 2026-12-24** (pedido directo del dueño): navegador con la `sb_publishable_…`, n8n y worker BRE con las nuevas, las llaves antiguas apagadas y el secreto JWT antiguo revocado en Auth y en Storage (pasos 5 a 8). El paso 9 está en pruebas desde el 2026-12-24 y sube con «a producción» (Fase 4).
+- **Fase 4 (llaves nuevas de Supabase):** hecha en los dos entornos. Pruebas, desde el 2026-12-13 (decisión del dueño, 2026-12-11: primero en pruebas). **Producción, el 2026-12-24** (pedido directo del dueño): navegador con la `sb_publishable_…`, n8n y worker BRE con las nuevas, las llaves antiguas apagadas y el secreto JWT antiguo revocado en Auth y en Storage (pasos 5 a 8). El paso 9 (quitar el respaldo «confirmado por Auth»): en pruebas desde el 2026-12-24 y en producción desde el 2026-12-29 (Fase 4).
 - **Fase 3:** en curso. Pruebas tiene todas las migraciones, sus datos propios, Vault, los secretos, las 38 funciones, Auth y la API (§16); el esquema se comparó con el de producción (§12.1). La app está publicada en `pruebas.simplialeads.com` (§13.4), las 3 credenciales y los 4 flujos de pruebas existen en `n8n-padre`, con citas y reuniones activas y con `binaryMode` (paso 4), y los 4 negocios ya están copiados (paso 5). Desconectados de producción y conectados en pruebas el 2026-12-12 y 13 (paso 6). La conversación real con el asistente pasó el 2026-12-13 (paso 8). El humo (paso 7) pasó completo el 2026-12-13; los pagos con PayPhone no se probaron, por decisión del dueño. **Meta CAPI, el botón «Probar» con y sin anuncio: sin probar**; lo prueba el dueño más adelante, en pruebas, con Prodeseg Test (§11.4). **Borrar los 4 negocios de producción: hecho el 2026-12-14** por el dueño, después de un arreglo urgente a producción, porque una llave `restrict` de `partner_referrals` lo impedía (paso 6).
-- **Fase 5:** en curso desde el 2026-12-13, en pruebas (decisión del dueño del 2026-12-13: «ya empieza a hacerlo como tú pretendas»). La etiqueta única (fase 1 del anexo) está desplegada en pruebas y completa: 4 funciones, el parche de n8n en citas y reuniones, el generador de campañas, el catálogo de los 4 Chatwoot de prueba y la migración de datos (49 conversaciones a una sola etiqueta). La batería de QA ya corre contra pruebas (§14.7) y la pagó la clave de QA del negocio desde el 2026-12-14 (§14.8); la primera corrida conversacional confirmó una sola etiqueta en los 7 escenarios. Las fases 4 a 9 del anexo también están construidas y desplegadas en pruebas (`docs/operacion/BANDEJAS_Y_APROBACIONES.md` §8, «Estado en pruebas»); el humo lo hace el dueño.
-- **Lo nuevo en pruebas desde el 2026-12-25, por subir con «a producción»:**
-  - la venta a Meta desde el servidor en todos sus caminos (`docs/integraciones/META_ADS_Y_CAPI.md` §4ter);
-  - el seguimiento automático encendido en Prodeseg Test, con el flujo `BfQRVzHHHIgcBdvi` activo (`docs/campaigns/CAMPANAS_DE_SEGUIMIENTO.md`);
-  - el recordatorio al asesor por leads sin responder (`docs/operacion/TIEMPOS_DE_RESPUESTA_Y_LEADS_SIN_RESPUESTA.md` §8): la migración
-    `20261225100000`, sus 5 funciones y la app `0a3538ad`, desplegadas el 2026-12-25, y encendido con 1 hora y los orígenes por
-    defecto en Test 100 y Prodeseg Test;
-  - Test 100 y Prodeseg Test configurados de punta a punta el 2026-12-26 (§17): versiones publicadas 5 y 9. Esto es solo de
-    pruebas: esos negocios no existen en producción.
+- **Fase 5:** **en producción desde el 2026-12-29** («a producción» del dueño de ese día); en pruebas desde el 2026-12-13 (decisión del dueño del 2026-12-13: «ya empieza a hacerlo como tú pretendas»). La etiqueta única (fase 1 del anexo) está desplegada en pruebas y completa: 4 funciones, el parche de n8n en citas y reuniones, el generador de campañas, el catálogo de los 4 Chatwoot de prueba y la migración de datos (49 conversaciones a una sola etiqueta). La batería de QA ya corre contra pruebas (§14.7) y la pagó la clave de QA del negocio desde el 2026-12-14 (§14.8); la primera corrida conversacional confirmó una sola etiqueta en los 7 escenarios. Las fases 4 a 9 del anexo subieron con ella (`docs/operacion/BANDEJAS_Y_APROBACIONES.md` §8); el humo lo hace el dueño.
+- **Publicación del 2026-12-29 («a producción» del dueño): producción quedó igual que pruebas.** Subieron 38 migraciones,
+  38 funciones (42 en total, las mismas en los dos y con el mismo `verify_jwt`: 32 sin él y 10 con él), los 7 parches de n8n
+  en citas y reuniones más el generador de campañas, los tres pasos de datos (§4, política 12) y la app. Después:
+  `LEGAL_SYNC_SECRET` y `LEGAL_SYNC_PEER_URL` en producción (los cuatro textos legales quedaron «Igual»), los tipos
+  regenerados desde producción, el flujo de campañas exportado y el envío del seguimiento desde el Historial (migración
+  `20261229170000`). Lo único que sigue siendo solo de pruebas: Test 100 y Prodeseg Test configurados de punta a punta el
+  2026-12-26 (§17; versiones publicadas 5 y 9), con su seguimiento automático y su recordatorio al asesor encendidos.
+  Esos negocios no existen en producción.
 
 **Para qué existe:** hoy todo se despliega directo a producción, y los negocios de prueba viven ahí mismo, junto a los clientes reales. Con este entorno:
 - producción no se toca;
@@ -214,10 +214,12 @@ Documentación oficial de Supabase, consultada el 2026-12-09. El pedido para la 
          migración `20261216110000` pasó al Historial sin espejo (`scripts/sync_history_mirror.mjs`; no manda
          mensajes y solo resuelve la conversación en una venta);
       3. `una-etiqueta`: una sola etiqueta de la política en cada conversación, después de n8n;
-      4. a mano y bloqueantes: la QA del dueño en pruebas, y en producción decidir
-         `billing_settings.followup_enrollment.delivery_enabled` (en pruebas se encendió el 2026-12-23);
-      5. a mano: completar con Graph el `campaign_id` de las atribuciones rellenadas hacia atrás, y después de la
-         subida decidir `lead_history_entries` y `lead_approval_requests` en `TABLE_PLAN` (§15).
+      4. a mano, sin script todavía: completar con Graph el `campaign_id` de las atribuciones rellenadas hacia atrás
+         (`docs/integraciones/META_ADS_Y_CAPI.md` §11). No rompe nada: esas filas no entran al cruce con Meta Ads.
+
+      Los pasos a mano de la subida del 2026-12-29 ya se hicieron en los dos entornos y salieron de la lista: la QA del
+      dueño (dijo «a producción»), el envío del seguimiento desde el Historial (migración `20261229170000`) y las
+      tablas nuevas en `TABLE_PLAN` con la foto del catálogo de producción del 2026-12-29 (§15.5).
 
 ---
 
@@ -645,12 +647,12 @@ Para volver atrás: `PUT …/api-keys/legacy?enabled=true`.
    - la migración `20261224130000_cron_service_headers_sin_respaldo.sql` deja `cron_service_headers()` con la misma firma y sin respaldo: sin `cron_service_key`, cada cron falla con «Falta Vault secret cron_service_key» en `cron.job_run_details`. `schedule_provider_status_cron()` también la exige. La migración aborta, sin cambiar nada, si Vault tiene la URL del proyecto y no `cron_service_key`;
    - las 17 funciones de los cron importan `_shared/service-caller.ts`: se redespliegan todas (`--no-verify-jwt`) y después se corre la sonda.
 
-### Fase 5 — El gran cambio, en pruebas (pendiente)
+### Fase 5 — El gran cambio (hecha: en pruebas desde el 2026-12-13, en producción desde el 2026-12-29)
 
 1. Rebasar `feat/una-etiqueta-y-bandejas` sobre `main` con la Fase 1.
 2. Desplegar la etiqueta única en pruebas (funciones, n8n y scripts de datos con ensayo).
 3. Seguir con el plan maestro en pruebas.
-4. A producción solo con «a producción».
+4. A producción solo con «a producción»: hecho el 2026-12-29.
 
 ---
 
@@ -1680,8 +1682,8 @@ JSON versionado**: si también falla ahí, lo obsoleto es la regla, no el flujo.
 
 - **`tests/features/cloneOrganizationsPlan.test.mjs`** (25 pruebas). Cubre:
   - la lista de negocios y el destino;
-  - toda tabla decidida, contra la foto `tests/features/cloneCatalog.2026-12-09.json`;
-  - **y al revés: ninguna entrada del plan sin tabla en la foto.** Una tabla que todavía no llegó a producción se agrega **a mano** a la foto, en orden alfabético, con una línea en `_comentario` que diga de qué migración viene (así están `organization_one_time_charges`, `qualification_sql_events` y `billing_sql_decisions`). La copia real no depende de la foto: compara contra el catálogo vivo de pruebas;
+  - toda tabla decidida, contra la foto `tests/features/cloneCatalog.2026-12-29.json`;
+  - **y al revés: ninguna entrada del plan sin tabla en la foto.** Una tabla que todavía no llegó a producción se agrega **a mano** a la foto, en orden alfabético, con una línea en `_comentario` que diga de qué migración viene (hoy no hay ninguna: la foto del 2026-12-29 se sacó con producción igual a pruebas). La copia real no depende de la foto: compara contra el catálogo vivo de pruebas;
   - las tablas que nunca se copian;
   - las transformaciones, Storage y el orden de lectura;
   - `integration_project_ids`: sin la credencial de Google de producción, con la ruta de n8n de pruebas, y una ruta desconocida detiene la copia (falla con el plan anterior);
@@ -1696,7 +1698,7 @@ JSON versionado**: si también falla ahí, lo obsoleto es la regla, no el flujo.
   - la secuencia compartida queda al día;
   - una copia repetida falla sin dejar nada.
 - **`tests/features/scriptsEnvironment.test.mjs`** comprueba que Postgres directo exista solo en pruebas y solo con una conexión de su propio proyecto.
-- **La foto de producción es del 2026-12-09.** Para actualizarla, se lee el catálogo de producción con `CATALOG_SQL` de `scripts/pruebas/clone-db.mjs` (solo lectura) y se pasa por `signaturesFromCatalog`. Mientras tanto, la herramienta compara contra el catálogo vivo de pruebas, así que una tabla nueva también la detiene.
+- **La foto de producción es del 2026-12-29**, después de la publicación de ese día. Producción no tiene Postgres directo para scripts, así que se saca así, y solo cuando los dos esquemas coinciden (justo después de una publicación): las firmas con `CATALOG_SQL` de `scripts/pruebas/clone-db.mjs` sobre pruebas, pasadas por `signaturesFromCatalog`, y la lista de tablas comprobada contra producción por PostgREST (solo GET, la raíz OpenAPI de `public`, `cw` y `bre`). Ese día las 229 tablas estaban en los dos; salió `bre.location_references` (la borró `20261222130000`) y entraron 14, decididas en `TABLE_PLAN`: se copian `lead_ad_attributions` y `qualified_sql_objections`; se omiten las de gestión y registro de clientes reales (`lead_history_entries`, `lead_approval_requests`, `followup_enrollments`, `lead_attend_reminders`, `channel_off_notices`, `website_whatsapp_invites`), las de estado que pruebas rehace (`lead_attend_reminder_checks`, `lead_inbox_reads`), la de tokens (`organization_member_email_changes`) y `staging_team_email_recipients`; `chatwoot_test_instances` y `user_identity_history` no tienen negocio y no se deciden. Mientras tanto, la herramienta compara contra el catálogo vivo de pruebas, así que una tabla nueva también la detiene.
 
 ### 15.6 Por qué así
 
@@ -2009,6 +2011,7 @@ Toda conversación real con el asistente se cobra con la clave de QA del negocio
 | 2.37 | 2026-12-27 | §14.3: el generador de campañas compara con lo vivo, conserva las notas y toma la identidad de lo versionado (antes escribía el flujo entero con ids al azar). |
 | 2.38 | 2026-12-27 | §4 política 12: publicar es un comando (`scripts/publicar.mjs`) que calcula lo que falta en cada entorno, con la lista de pasos de datos de esta subida. Soporte técnico de pruebas, igual a lo versionado. La segunda §14.5 pasa a §14.10, y la cadena de parches la arma `publicar.mjs`. |
 | 2.39 | 2026-12-27 | §4 política 12: la primera publicación en pruebas con `publicar.mjs --apply` (2 min 29 s), y la regla de salida de los scripts (`process.exitCode`). |
+| 2.40 | 2026-12-29 | «A producción» del dueño: producción quedó igual que pruebas (38 migraciones, 38 funciones, 7 parches de n8n más el generador de campañas, los datos y la app). Después: el envío del seguimiento desde el Historial, `LEGAL_SYNC_SECRET` y `LEGAL_SYNC_PEER_URL` en producción (`publicar` no los pedía: ahora van en `REQUIRED_IN_PRODUCTION`), la foto del catálogo de producción del 2026-12-29 con 14 tablas nuevas decididas en `TABLE_PLAN`, los tipos y los flujos exportados desde producción, y los pasos a mano de la subida fuera de `RELEASE_STEPS` |
 | 2.28 | 2026-12-24 | Fase 4, paso 9 construido en `fix/fase4-sin-respaldo-antiguo`: `verifyServiceCaller` acepta solo la llave exacta (§9.2) y `cron_service_headers()` falla si no hay `cron_service_key` (migración `20261224130000`, que se niega a aplicarse sin ella). Los textos que describían el respaldo pasan al estado vigente. |
 | 2.27 | 2026-12-23 | §11.3: en pruebas, el correo que un administrador agrega a su equipo sale sin tocar `EMAIL_ALLOWED_RECIPIENTS` (tabla `staging_team_email_recipients`, `_shared/staging-team-recipients.ts`; decisión del dueño). Las personas copiadas de producción, el buzón del negocio y los cobros siguen solo con la lista |
 | 2.26 | 2026-12-14 | Fase 3, paso 6 cerrado: el dueño borró los 4 negocios de producción, después de un arreglo urgente porque una llave `restrict` de `partner_referrals` impedía borrar cualquier negocio referido por un partner. Tercer parche de n8n de la clave de QA: el primer turno de cada conversación lo pagaba el negocio, también con `silenciosa`, porque la marca se leía solo de `messages[0].sender`. La corrida 3 pasó con los 9 escenarios |

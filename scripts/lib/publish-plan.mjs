@@ -190,20 +190,29 @@ export const chainModuleSource = (fileUrls) => {
 // Solo existen en pruebas o tienen un valor de producción en el código: a producción no le faltan.
 const NOT_REQUIRED_IN_PRODUCTION = new Set(["EMAIL_ALLOWED_RECIPIENTS", "META_TEST_EVENT_CODE"]);
 
+// Al revés: el plan de pruebas los da por opcionales (`local(false)`) o con valor en el código, pero en producción nada
+// los reemplaza y sin ellos la copia de los textos legales a pruebas se apaga sin un error (docs/legal/README.md).
+// Faltaron en producción después de la publicación del 2026-12-29, porque esta función no los pedía.
+export const REQUIRED_IN_PRODUCTION = Object.freeze(new Set(["LEGAL_SYNC_SECRET", "LEGAL_SYNC_PEER_URL"]));
+
 /**
  * Los secretos que leen las funciones a desplegar y el entorno no tiene (solo nombres). Cuentan los que el código no
  * trae ni pone la plataforma: `generated` y `local` de FUNCTION_SECRET_PLAN. `planFor(name)` lo clasifica. Uno con
- * `fallback` no falta si el entorno tiene ese otro (el código lo lee en su lugar).
+ * `fallback` no falta si el entorno tiene ese otro (el código lo lee en su lugar). En producción cuentan además los de
+ * REQUIRED_IN_PRODUCTION, sea cual sea su clase en el plan.
  */
 export const requiredSecretsMissing = ({ readsByFunction, secretNames, planFor, environment }) => {
     const missing = new Map();
     for (const [slug, names] of readsByFunction) {
         for (const name of names) {
             const plan = planFor(name);
-            if (!plan || !["generated", "local"].includes(plan.source)) continue;
-            if (plan.source === "local" && !plan.required) continue;
-            if (environment === "produccion" && NOT_REQUIRED_IN_PRODUCTION.has(name)) continue;
-            if (secretNames.has(name) || (plan.fallback && secretNames.has(plan.fallback))) continue;
+            const requiredHere = environment === "produccion" && REQUIRED_IN_PRODUCTION.has(name);
+            if (!requiredHere) {
+                if (!plan || !["generated", "local"].includes(plan.source)) continue;
+                if (plan.source === "local" && !plan.required) continue;
+                if (environment === "produccion" && NOT_REQUIRED_IN_PRODUCTION.has(name)) continue;
+            }
+            if (secretNames.has(name) || (plan?.fallback && secretNames.has(plan.fallback))) continue;
             missing.set(name, [...(missing.get(name) ?? []), slug]);
         }
     }

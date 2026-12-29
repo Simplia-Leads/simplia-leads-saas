@@ -3,7 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.22 |
+| Versión | 1.23 |
 | Fecha | 2026-12-29 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-12-15 (revierte en parte la del 2026-12-01): las tres vistas de Conversaciones son de todos. El asesor ve el **Listado en solo lectura** (sin escribir ni cambiar etiquetas) y puede «Pedir este lead», con aprobación; su «Leads por atender» y su «Historial de leads» siguen siendo solo lo suyo. Un lead sale de la bandeja con **«Resuelto»** (una de cuatro etiquetas), «Enviar al Listado» o «Enviar a otro asesor». Seguimiento sigue siendo de todo el equipo (sin pastillas); «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano` |
@@ -17,6 +17,7 @@
 | 1.2 | 2026-12-01 | Acciones con nombre (cita, venta, venta manual, estado de la cita); *claim* de un lead sin asesor; Simplia registra «a nombre de» un miembro (§3 bis) |
 | 1.3 | 2026-12-01 | Vistas por rol: el asesor solo ve lo suyo, recortado en el servidor; «Leads por atender» con estado Sin responder/Activo y tres salidas; «Historial de leads»; «Enviar a un asesor» (§1, §2) |
 | 1.4 | 2026-12-01 | Apagarse pasa por un administrador, que reparte los leads por atender del asesor (§4 bis) |
+| 1.23 | 2026-12-29 | En producción desde el 2026-12-29: el recordatorio al asesor, nombre, correo y contraseña del equipo (§1 ter) y «Leads por atender» v4/v5 |
 | 1.22 | 2026-12-29 | Quitar el acceso revoca las invitaciones pendientes de esa persona, para que no lo recupere sola al volver a entrar (§1 bis) |
 | 1.21 | 2026-12-28 | Un correo que ya tiene cuenta: «Invitar» le devuelve el acceso o responde 409, «Actualizar contacto» lo rechaza, al entrar se acepta una invitación atascada y quien perdió el acceso lo ve dicho, nunca un pago (§1 bis, incidente de Metrovalores) |
 | 1.20 | 2026-12-27 | **Simplia actúa como el administrador que elige** (decisión del dueño): «a nombre de» lista solo Propietario, Administrador y Administrador de proyecto, viene elegido el Propietario y el servidor rechaza a un asesor (403); Aprobaciones y la configuración inicial también quedan a su nombre (§3 bis) |
@@ -51,7 +52,7 @@ Sin `view` en la URL, el administrador abre el Listado y el asesor su bandeja.
 - **La ventana del lead** tiene dos subpestañas, **Conversación** y **Ficha del lead**. La caja para escribir y
   «Seguimiento manual» solo existen en «Leads por atender». El Listado y el Historial son de solo lectura.
 - **Estado del lead:** **Sin responder** hasta que alguien le responde desde la app, y entonces **Activo**.
-- **Recordatorio al asesor** (**en pruebas, pendiente de «a producción»**): si un lead sigue Sin responder después
+- **Recordatorio al asesor**: si un lead sigue Sin responder después
   de N horas **de su turno**, le llega un correo **solo al asesor asignado**, una vez por asignación, con el botón
   «Abrir conversación». El dueño o un administrador lo enciende en **Ajustes → Notificaciones → Recordatorio al
   asesor** y elige de qué orígenes (derivado por el asistente, cola de seguimiento, enviado por un administrador,
@@ -300,7 +301,7 @@ Migración `20261223120000_member_identity_history.sql`. Guardas: `memberIdentit
 versiones, sincronía de correo, permisos), `memberIdentity.test.mjs` (resolución y paridad) y
 `teamIdentityActions.test.mjs` (guardas de cada acción, token con hash, un GET nunca confirma).
 
-**Al subir a producción** (hoy solo en pruebas, desde el 2026-12-23): (1) `npx supabase db push --remote --yes` con `20261223120000`; (2) desplegar `member-email-change-confirm` con `--no-verify-jwt` (la primera vez no hay `verify_jwt` vivo que leer) y redesplegar `invite-organization-member` y `lead-workflow-api` con su `verify_jwt` vivo; (3) cuando la tabla exista en producción y se refresque la foto `tests/features/cloneCatalog.*.json`, decidir en `TABLE_PLAN` (`scripts/pruebas/clone-plan.mjs`) `public.organization_member_email_changes` (se omite: lleva tokens de un solo uso). `public.user_identity_history` no tiene `organization_id` y cuelga de `auth.users`: no se copia. La copia escribe con `session_replication_role = replica`, así que el disparador no corre y los copiados quedan sin versiones; la pantalla usa entonces el nombre de hoy (`memberNameAt` cae al actual), que es lo mismo que el relleno daría.
+**En producción desde el 2026-12-29** (en pruebas desde el 2026-12-23): migración `20261223120000` y `member-email-change-confirm` sin `verify_jwt` (la abre el enlace del correo, sin sesión). La copia de negocios a pruebas (`TABLE_PLAN`, `scripts/pruebas/clone-plan.mjs`) omite `public.organization_member_email_changes`, porque lleva tokens de un solo uso. `public.user_identity_history` no tiene `organization_id` y cuelga de `auth.users`: no se copia. La copia escribe con `session_replication_role = replica`, así que el disparador no corre y los copiados quedan sin versiones; la pantalla usa entonces el nombre de hoy (`memberNameAt` cae al actual), que es lo mismo que el relleno daría.
 
 ## 2. Dónde se impone, y su límite
 
@@ -501,7 +502,7 @@ toca `available` y solo la fila de quien llama). Peso, turno y productos los dec
 | `src/features/conversations/components/LeadConversationDialog.tsx`, `LeadWorkflowActionsPanel.tsx`, `LeadActionDialogs.tsx`, `OtherAdvisorAppointmentsPanel.tsx` | La ventana con sus subpestañas, las acciones, sus formularios y la consulta de otro asesor |
 | `public.search_human_appointments` (mig. `20261216125000`) | La consulta de citas de otro asesor |
 | `tests/features/conversationsScreens.test.mjs`, `searchHumanAppointmentsSql.test.mjs` | Guardas de las pantallas de la fase 5 |
-| `public.leads_to_attend(uuid)` (mig. `20261201150000`; **v4 en `20261216100000`, construida y sin aplicar**) | «Leads por atender»: la v3 lee lo del motor más las asignaciones abiertas; la v4 lee la etiqueta viva `tiene_dudas`/`gestion_humana` y la asignación, sin lo que ya salió. Al asesor solo lo suyo |
+| `public.leads_to_attend(uuid)` (v4 en `20261216100000`, v5 en `20261226130000`) | «Leads por atender»: lee la etiqueta viva `tiene_dudas`/`gestion_humana` y la asignación, sin lo que ya salió; la v5 suma `unread_count`. Al asesor solo lo suyo |
 | `public.lead_history(uuid, …)` y `public.lead_attend_outcomes` (mig. `20261201150000`; **v2 y `lead_history_entries` en `20261216100000`**) | «Historial de leads»: cómo salió cada lead y quién lo gestionó. La v2 lee `lead_history_entries` (con etiqueta de salida, monto y fecha) más lo que `lead_attend_outcomes` siga recibiendo; las acciones nuevas van por `lead-workflow-api` (`BANDEJAS_Y_APROBACIONES.md` §5) |
 | `public.send_lead_to_history`, `public.assign_lead_to_member`, `public.close_lead_to_history` | Funciones de la pantalla anterior; la app ya no las llama (las acciones van por `lead-workflow-api`). `close_lead_to_history` sigue siendo la salida que deja `chatwoot-proxy` desde Seguimiento |
 | `src/features/conversations/components/LeadsToAttendTable.tsx`, `LeadHistoryTable.tsx` | La bandeja y el historial |

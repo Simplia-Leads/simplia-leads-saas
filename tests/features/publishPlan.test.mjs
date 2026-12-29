@@ -19,6 +19,7 @@ import {
     pendingDataSteps,
     pendingMigrations,
     pendingPatchFiles,
+    REQUIRED_IN_PRODUCTION,
     requiredSecretsMissing,
     probeVerdict,
     runtimeImports,
@@ -201,6 +202,31 @@ test("faltan los secretos que el código no trae ni pone la plataforma", () => {
     plans.GENERADO = { source: "generated", fallback: "RESPALDO" };
     assert.deepEqual(missing("produccion", ["RESPALDO", "LOCAL_OBLIGATORIO"]), []);
     assert.deepEqual(missing("produccion", ["LOCAL_OBLIGATORIO"]).map((item) => item.name), ["GENERADO"]);
+});
+
+test("producción pide la copia de textos legales aunque el plan de pruebas la dé por opcional (2026-12-29)", async () => {
+    // Faltaron en producción después de publicar: LEGAL_SYNC_SECRET es local(false) y LEGAL_SYNC_PEER_URL tiene valor
+    // en el código, que solo vale desde pruebas. Con el código anterior, `missing("produccion")` daba [].
+    const { FUNCTION_SECRET_PLAN } = await import("../../scripts/pruebas/project-setup-plan.mjs");
+    const readsByFunction = new Map([["legal-terms-sync", new Set(["LEGAL_SYNC_SECRET", "LEGAL_SYNC_PEER_URL", "SUPABASE_URL"])]]);
+    const missing = (environment, names = []) => requiredSecretsMissing({
+        readsByFunction, secretNames: new Set(names), planFor: (name) => FUNCTION_SECRET_PLAN[name], environment,
+    }).map((item) => item.name);
+    assert.deepEqual([...REQUIRED_IN_PRODUCTION].sort(), ["LEGAL_SYNC_PEER_URL", "LEGAL_SYNC_SECRET"]);
+    assert.deepEqual(missing("produccion"), ["LEGAL_SYNC_PEER_URL", "LEGAL_SYNC_SECRET"]);
+    assert.deepEqual(missing("produccion", ["LEGAL_SYNC_SECRET"]), ["LEGAL_SYNC_PEER_URL"]);
+    assert.deepEqual(missing("produccion", ["LEGAL_SYNC_SECRET", "LEGAL_SYNC_PEER_URL"]), []);
+    // En pruebas siguen siendo opcionales: sin el secreto la copia se apaga, y la dirección la trae el código.
+    assert.deepEqual(missing("pruebas"), []);
+});
+
+test("las funciones leen de verdad los secretos que producción exige: la guarda no está muerta", async () => {
+    const { ENV_READ_PATTERN } = await import("../../scripts/pruebas/project-setup-plan.mjs");
+    const reads = new Set();
+    for (const file of ["supabase/functions/_shared/legal-terms-sync.ts", "supabase/functions/_shared/environment.ts"]) {
+        for (const match of read(file).matchAll(new RegExp(ENV_READ_PATTERN.source, "g"))) reads.add(match[1]);
+    }
+    for (const name of REQUIRED_IN_PRODUCTION) assert.ok(reads.has(name), `${name}: ninguna función lo lee con ENV_READ_PATTERN`);
 });
 
 test("un secreto con respaldo en el plan lo lee así en todo el código", async () => {
