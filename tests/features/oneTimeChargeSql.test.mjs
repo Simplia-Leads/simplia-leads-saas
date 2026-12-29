@@ -270,6 +270,24 @@ test("una tarjeta confirmada por el servidor se aprueba sin revisión manual; si
     assert.equal((await db.query("select status from public.organization_one_time_charges")).rows[0].status, "paid");
 });
 
+test("si otro pago ya saldó el cobro, aprobar la tarjeta responde «ya aprobado» sin aprobarla (Codex, PR #167)", async () => {
+    // payments-onboarding-api (wasSettledByAnotherPayment) se apoya en esto: ningún camino aprueba un intento cuyo
+    // cobro ya está pagado, así que un intento que sigue sin aprobar tras «ya aprobado» es un posible pago doble.
+    const db = await buildDatabase();
+    const orgId = await makeOrg(db);
+    const charge = (await issue(db, orgId)).charge;
+    // La ventana de tarjeta quedó cerrada por la transferencia, y PayPhone sí la cobró: el servidor la marca verificada.
+    const card = await addIntent(db, charge.id, orgId, { status: "canceled", provider: "payphone", metadata: { verified_by: "server" } });
+    const transfer = await addIntent(db, charge.id, orgId);
+    await db.query("select public.approve_one_time_charge_payment($1)", [transfer]);
+
+    const result = (await db.query("select public.approve_one_time_charge_payment($1, null, null, 'payphone_member_card') as r", [card])).rows[0].r;
+    assert.equal(result.alreadyApproved, true);
+    assert.equal(await intentStatus(db, card), "canceled", "la tarjeta no queda aprobada: el cobro ya lo saldó la transferencia");
+    assert.equal(await intentStatus(db, transfer), "approved");
+    assert.equal((await db.query("select count(*)::int as n from public.payment_reviews where payment_intent_id = $1", [card])).rows[0].n, 0);
+});
+
 test("aprobar el pago de un cobro solo lo hace el servidor, aunque alguien vuelva a conceder EXECUTE", async () => {
     // Codex, PR #167: la función no comprobaba auth.role() en el cuerpo, a diferencia de sus vecinas.
     const db = await buildDatabase();

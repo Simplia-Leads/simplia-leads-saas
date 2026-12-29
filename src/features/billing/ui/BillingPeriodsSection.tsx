@@ -13,6 +13,7 @@ import {
 import { fmtDate, fmtDateTime, money } from './billingFormat';
 import { BankTransferDetails } from './BankTransferDetails';
 import { MemberPaymentBlock } from './MemberPaymentBlock';
+import { ALREADY_PAID_CARD_MESSAGE } from '../model/memberPaymentNotice';
 
 const STATUS_LABELS: Record<string, string> = { pending: 'Pendiente', paid: 'Pagado', waived: 'Sin costo' };
 const STATUS_VARIANTS: Record<string, 'default' | 'secondary' | 'outline'> = { pending: 'default', paid: 'secondary', waived: 'outline' };
@@ -65,6 +66,8 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
             paymentsOnboardingClient.confirmRecurringPayphonePayment(input),
         onSuccess: ({ paymentStatus }) => {
             if (paymentStatus === 'approved') toast.success('Pago PayPhone confirmado y conciliado.');
+            // Otro pago saldó la mensualidad antes: nunca invitar a pagar de nuevo.
+            else if (paymentStatus === 'already_paid') toast.info(ALREADY_PAID_CARD_MESSAGE);
             else toast.error('PayPhone no confirmó el pago. Puedes intentar de nuevo o pagar por transferencia.');
             window.history.replaceState({}, '', '/ajustes/facturacion');
             queryClient.invalidateQueries({ queryKey: ['my-billing-periods'] });
