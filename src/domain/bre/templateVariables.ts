@@ -133,26 +133,45 @@ export interface TemplateEditRepair {
     caret: number;
 }
 
-/** Lo que cambió entre dos textos: lo reemplazado en `previous` (`start`..`end`) y lo escrito en su lugar. */
+/**
+ * Lo que cambió entre dos textos: lo reemplazado en `previous` (`start`..`end`) y lo escrito en su lugar. `exact` dice si
+ * la posición es segura: con el cursor, un cambio que solo borra o solo escribe se ubica sin dudas, aunque haya letras
+ * iguales seguidas («[[a]»). Reemplazar texto no: «[fecha]» sobre «[nombre]» comparte «[» y «]», y no se sabe si se
+ * cambió el dato entero o solo lo de adentro.
+ */
 const locateEdit = (previous: string, next: string, caret?: number | null) => {
-    const removed = previous.length - next.length;
-    // Un borrado puro, con el cursor donde quedó: la posición exacta aunque haya letras iguales seguidas («[[a]»).
-    if (
-        removed > 0
-        && typeof caret === 'number'
-        && caret >= 0
-        && caret <= next.length
-        && previous.slice(0, caret) === next.slice(0, caret)
-        && previous.slice(caret + removed) === next.slice(caret)
-    ) {
-        return { start: caret, end: caret + removed, inserted: '' };
-    }
+    const delta = previous.length - next.length;
     const shortest = Math.min(previous.length, next.length);
     let prefix = 0;
     while (prefix < shortest && previous[prefix] === next[prefix]) prefix += 1;
+    // Lo que sigue al cursor no cambió: el cambio termina ahí.
+    if (typeof caret === 'number' && Number.isInteger(caret) && caret >= 0 && caret <= next.length) {
+        const end = caret + delta;
+        if (end >= 0 && end <= previous.length && previous.slice(end) === next.slice(caret)) {
+            const start = Math.min(prefix, caret, end);
+            const inserted = next.slice(start, caret);
+            return { start, end, inserted, exact: start === end || inserted === '' };
+        }
+    }
     let suffix = 0;
     while (suffix < shortest - prefix && previous[previous.length - 1 - suffix] === next[next.length - 1 - suffix]) suffix += 1;
-    return { start: prefix, end: previous.length - suffix, inserted: next.slice(prefix, next.length - suffix) };
+    return { start: prefix, end: previous.length - suffix, inserted: next.slice(prefix, next.length - suffix), exact: false };
+};
+
+/** Si lo que quedó de cada dato partido está dentro de un dato entero del texto nuevo («[» + «fecha]» = «[fecha]»). */
+const remnantsStayWhole = (
+    next: string,
+    edit: { start: number; end: number; inserted: string },
+    touched: readonly TemplateToken[],
+): boolean => {
+    const shift = edit.start + edit.inserted.length - edit.end;
+    const tokens = findTemplateTokens(next);
+    const covered = (from: number, to: number) => to <= from || tokens.some((token) => token.start <= from && to <= token.end);
+    return touched.every(
+        (token) =>
+            covered(token.start, Math.min(token.end, edit.start))
+            && covered(Math.max(token.start, edit.end) + shift, token.end + shift),
+    );
 };
 
 /**
@@ -160,8 +179,11 @@ const locateEdit = (previous: string, next: string, caret?: number | null) => {
  * borra con una tecla «Unidentified» o dentro de una composición), el dictado o pegar encima de una parte.
  *   · Si el cambio borra parte de un dato, el dato se va entero y lo escrito se conserva: «Hola [nombre» → «Hola ».
  *   · Si algo se escribe dentro de un dato, va al borde más cercano, como el cursor: «[nom bre]» → «[nombre] ».
- * Devuelve el texto y dónde queda el cursor, o null si el cambio no tocó el interior de ningún dato. `caret` es la
- * posición del cursor después del cambio: ubica un borrado cuando hay letras iguales seguidas.
+ *   · Un dato entero en lugar de otro (pegar «[fecha]» sobre «[nombre]», o un botón con el dato seleccionado) se
+ *     guarda tal cual: cuando no se sabe con certeza qué cambió, solo se arregla si algo del dato anterior quedó
+ *     fuera de un dato entero (Codex, PR #174).
+ * Devuelve el texto y dónde queda el cursor, o null si el cambio no partió ningún dato. `caret` es la posición del
+ * cursor después del cambio.
  */
 export const repairTemplateEdit = (
     previous: string,
@@ -174,17 +196,20 @@ export const repairTemplateEdit = (
     const tokens = findTemplateTokens(before);
     if (!tokens.length) return null;
     const edit = locateEdit(before, after, caret);
-    if (edit.end > edit.start) {
-        const cut = tokens.filter(
-            (token) => edit.start < token.end && edit.end > token.start && (edit.start > token.start || edit.end < token.end),
-        );
-        if (!cut.length) return null;
-        const start = Math.min(edit.start, ...cut.map((token) => token.start));
-        const end = Math.max(edit.end, ...cut.map((token) => token.end));
+    const removes = edit.end > edit.start;
+    const touched = tokens.filter((token) =>
+        removes
+            ? edit.start < token.end && edit.end > token.start && (edit.start > token.start || edit.end < token.end)
+            : token.start < edit.start && edit.start < token.end,
+    );
+    if (!touched.length) return null;
+    if (!edit.exact && remnantsStayWhole(after, edit, touched)) return null;
+    if (removes) {
+        const start = Math.min(edit.start, ...touched.map((token) => token.start));
+        const end = Math.max(edit.end, ...touched.map((token) => token.end));
         return { text: before.slice(0, start) + edit.inserted + before.slice(end), caret: start + edit.inserted.length };
     }
-    const inside = tokens.find((token) => token.start < edit.start && edit.start < token.end);
-    if (!inside) return null;
+    const inside = touched[0];
     const at = edit.start - inside.start < inside.end - edit.start ? inside.start : inside.end;
     return { text: before.slice(0, at) + edit.inserted + before.slice(at), caret: at + edit.inserted.length };
 };

@@ -182,3 +182,66 @@ test('un cambio que no toca el interior de un dato se guarda tal cual', () => {
     // Un «[» suelto antes del dato: con el cursor se sabe que se borró ese y no el del dato.
     assert.equal(repairTemplateEdit('[[nombre]', '[nombre]', 0), null);
 });
+
+// Codex, PR #174 (segunda nota): con un dato entero en lugar de otro, el diff más corto deja fuera los «[» y «]» que
+// comparten, y la regla creía que el dato se había partido: «Hola [nombre]» → «Hola [fecha]» quedaba «Hola fecha», y un
+// botón justo antes de un dato dejaba «Hola fecha][[nombre]».
+test('un dato entero en lugar de otro, o junto a otro, se guarda tal cual', () => {
+    assert.equal(repairTemplateEdit('Hola [nombre]', 'Hola [fecha]', 12), null, 'pegar un dato sobre otro');
+    assert.equal(repairTemplateEdit('Hola [nombre]', 'Hola [fecha]'), null, 'sin cursor conocido también');
+    const over = insertTemplateVariable('Hola [nombre]', { start: 5, end: 13 }, '[fecha]');
+    assert.equal(over.text, 'Hola [fecha]');
+    assert.equal(repairTemplateEdit('Hola [nombre]', over.text, over.caret), null, 'botón con el dato seleccionado');
+    const beside = insertTemplateVariable('Hola [nombre]', caret(5), '[fecha]');
+    assert.equal(beside.text, 'Hola [fecha][nombre]');
+    assert.equal(repairTemplateEdit('Hola [nombre]', beside.text, beside.caret), null, 'botón justo antes de un dato');
+    assert.equal(repairTemplateEdit('[ab][b]', '[b]', 0), null, 'borrar el primero de dos datos seguidos');
+    assert.equal(repairTemplateEdit('[ab][b]', '[b]'), null, 'sin cursor conocido también');
+});
+
+const strayBrackets = (text) => {
+    const tokens = findTemplateTokens(text);
+    return [...text].filter((char, index) => '[]{}'.includes(char) && !tokens.some((token) => token.start <= index && index < token.end)).length;
+};
+const applyEdit = (previous, next, position) => repairTemplateEdit(previous, next, position)?.text ?? next;
+const SAMPLES = [
+    'Hola [nombre], tu cita es el [día] a las [hora].',
+    '{listado_agencias_con_formato}\n¿Cuál prefiere, [nombre]?',
+    '[a][b]',
+    '[ab][b]',
+    'x[nombre]y',
+];
+
+test('en cualquier posición: los botones y pegar un dato nunca se tocan, y borrar o escribir nunca deja un dato partido', () => {
+    for (const sample of SAMPLES) {
+        const tokens = findTemplateTokens(sample);
+        assert.equal(strayBrackets(sample), 0, sample);
+        for (let position = 0; position <= sample.length; position += 1) {
+            for (const raw of ['[fecha]', '{zona_deducida}']) {
+                const inserted = insertTemplateVariable(sample, caret(position), raw);
+                assert.equal(repairTemplateEdit(sample, inserted.text, inserted.caret), null, `${sample} · botón ${raw} en ${position}`);
+            }
+            const typed = sample.slice(0, position) + 'z' + sample.slice(position);
+            const afterTyping = applyEdit(sample, typed, position + 1);
+            assert.equal(strayBrackets(afterTyping), 0, `${sample} · escribir en ${position}`);
+            assert.equal(findTemplateTokens(afterTyping).length, tokens.length, `${sample} · escribir en ${position}`);
+        }
+        for (const token of tokens) {
+            const selected = insertTemplateVariable(sample, { start: token.start, end: token.end }, '[fecha]');
+            assert.equal(repairTemplateEdit(sample, selected.text, selected.caret), null, `${sample} · botón sobre ${token.raw}`);
+            const pasted = sample.slice(0, token.start) + '[fecha]' + sample.slice(token.end);
+            assert.equal(repairTemplateEdit(sample, pasted, token.start + 7), null, `${sample} · pegar sobre ${token.raw}`);
+            assert.equal(repairTemplateEdit(sample, pasted), null, `${sample} · pegar sobre ${token.raw}, sin cursor`);
+        }
+        for (let position = 0; position < sample.length; position += 1) {
+            const deleted = sample.slice(0, position) + sample.slice(position + 1);
+            for (const [label, result] of [
+                ['con el cursor', applyEdit(sample, deleted, position)],
+                ['sin cursor', applyEdit(sample, deleted)],
+            ]) {
+                assert.equal(strayBrackets(result), 0, `${sample} · borrar ${position} ${label}: ${result}`);
+                assert.ok(findTemplateTokens(result).length >= tokens.length - 1, `${sample} · borrar ${position} ${label}: ${result}`);
+            }
+        }
+    }
+});
