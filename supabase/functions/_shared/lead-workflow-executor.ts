@@ -146,6 +146,11 @@ export const readLeadState = async (
         live.labels = labels;
         live.enHistorial = true;
         if (status) live.status = status;
+    } else if (!historyEntry && isImportedLeadId(conversationId) && live.enHistorial) {
+        // Al revés: sin entrada abierta (la reimportación lo sacó del Historial) su fila no puede seguir marcada, o sus
+        // acciones se rechazarían como si siguiera ahí (Codex, PR #180). La entrada del Historial manda.
+        await patchSnapshotRow(db, organizationId, conversationId, { labels: live.labels, conversation: { en_historial: false }, contact: {} }, { strict: true });
+        live.enHistorial = false;
     }
     const assignmentOwner = (assignment?.assigned_user_id as string | null | undefined) ?? null;
     return {
