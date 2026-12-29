@@ -3,6 +3,7 @@
  *   - «Tu mensualidad ya se puede pagar» (COB-04) sale en la primera corrida después del cierre y ocupa el lugar de
  *     «1 día pendiente» (COB-05), que antes era el primer correo del cobro;
  *   - los días de aviso previo salen de billing_settings.recurring_dunning;
+ *   - «Servicio suspendido» (COB-08) sale solo con la suspensión real, nunca por la fecha (Codex, PR #169);
  *   - count_whatsapp_messages cuenta cuando lo llama pg_cron (auth.role() nulo), que es como cierra el mes.
  */
 import assert from "node:assert/strict";
@@ -14,6 +15,8 @@ import { PGlite } from "@electric-sql/pglite";
 const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), "utf8");
 const DUNNING_MIGRATION = read("../../supabase/migrations/20260725160000_recurring_dunning_v2.sql");
 const MIGRATION = read("../../supabase/migrations/20261228150000_cobro_mensual_claro.sql");
+// «Servicio suspendido» (COB-08) solo con la suspensión real (Codex, PR #169): redefine enqueue_billing_dunning_events.
+const SUSPENDED_NOTICE_MIGRATION = read("../../supabase/migrations/20261229090000_aviso_de_suspension_solo_si_se_suspendio.sql");
 
 const extractFunction = (sql, signaturePrefix) => {
     const start = sql.indexOf(signaturePrefix);
@@ -75,7 +78,7 @@ const POLICY = {
     collection_days_after: [1, 3, 5],
 };
 
-const buildDatabase = async ({ policy = POLICY, notifications = true } = {}) => {
+const buildDatabase = async ({ policy = POLICY, notifications = true, suspendedNoticeFix = true } = {}) => {
     const db = new PGlite();
     await db.exec(SCAFFOLD);
     await db.exec(extractFunction(DUNNING_MIGRATION, "create or replace function public.billing_has_active_hold("));
@@ -84,9 +87,13 @@ const buildDatabase = async ({ policy = POLICY, notifications = true } = {}) => 
         JSON.stringify({ notifications_enabled: notifications }),
     ]);
     await db.exec(MIGRATION);
+    if (suspendedNoticeFix) await db.exec(SUSPENDED_NOTICE_MIGRATION);
     await db.query("select set_config('test.role', 'service_role', false)");
     return db;
 };
+
+/** Lo que hace suspend_overdue_subscriptions a las 00:25 cuando corre: la suscripción queda suspendida. */
+const suspend = (db) => db.query("update public.organization_subscriptions set status = 'suspended'");
 
 // Metrovalores: el mes terminó el 27 de diciembre a las 14:06 de Ecuador (19:06 UTC).
 const PERIOD_END = "2026-12-27T19:06:26Z";
@@ -137,9 +144,33 @@ test("después: nada el día 2, recordatorios los días 3 y 5 y la suspensión e
         ["2027-01-05", ["COB-04", "COB-06", "COB-07", "COB-08"]],
     ];
     for (const [day, expected] of calendar) {
+        // El día 8, a las 00:25, el barrido de suspensión ya corrió cuando sale el de avisos (08:00).
+        if (day === "2027-01-04") await suspend(db);
         await run(db, morning(day));
         assert.deepEqual(await templates(db), expected, day);
     }
+});
+
+test("«Servicio suspendido» solo sale si el servicio está suspendido de verdad (Codex, PR #169)", async () => {
+    // Antes salía el día 8 por la fecha, aunque la suspensión no hubiera corrido (o usara los días de la política
+    // anterior): el correo decía «Tu servicio está suspendido» a un negocio con el servicio activo.
+    const before = await buildDatabase({ suspendedNoticeFix: false });
+    await makeOrg(before);
+    await run(before, morning("2027-01-04"));
+    assert.deepEqual(await templates(before), ["COB-08"], "así fallaba: COB-08 sin suspensión");
+
+    const db = await buildDatabase();
+    await makeOrg(db);
+    for (const day of ["2026-12-28", "2026-12-30", "2027-01-01"]) await run(db, morning(day));
+    assert.deepEqual(await templates(db), ["COB-04", "COB-06", "COB-07"]);
+    for (const day of ["2027-01-04", "2027-01-05"]) {
+        await run(db, morning(day));
+        assert.deepEqual(await templates(db), ["COB-04", "COB-06", "COB-07"], `${day}: sin suspensión, nada más`);
+    }
+    await suspend(db);
+    await run(db, morning("2027-01-06"));
+    await run(db, morning("2027-01-07"));
+    assert.deepEqual(await templates(db), ["COB-04", "COB-06", "COB-07", "COB-08"], "en cuanto se suspende, una sola vez");
 });
 
 test("un cobro que ya recibió «1 día pendiente» (antes del cambio) no recibe además «ya puedes pagar»", async () => {
