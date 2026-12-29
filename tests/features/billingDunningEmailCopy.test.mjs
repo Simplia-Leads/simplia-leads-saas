@@ -138,6 +138,38 @@ test("«Tu servicio está activo nuevamente» solo si el pago de verdad lo react
     assert.equal((sources[1].match(/paymentConfirmationTemplate\(/g) ?? []).length, 1, "conciliar desde /admin");
 });
 
+test("rechazar un pago con tarjeta en revisión avisa de la tarjeta, no de un comprobante (Codex, PR #171)", () => {
+    // Un pago con tarjeta que el servidor no pudo confirmar queda «En verificación». Si PayPhone no lo cobró, Simplia
+    // lo rechaza para que la deuda vuelva a la cobranza, y el negocio recibía «No pudimos validar tu comprobante…
+    // cargar el comprobante correcto»: nunca envió un comprobante.
+    const comment = "PayPhone no cobró tu tarjeta.";
+    const rejected = renderBillingTransactionalEmail({ templateCode: "COB-11", cardPayment: true, organizationName: "Empresa Aurora", visibleComment: comment, appBaseUrl: "https://example.invalid" });
+    const rejectedText = plain(rejected.html);
+    assert.equal(rejected.subject, "No pudimos aprobar tu pago con tarjeta");
+    assert.doesNotMatch(`${rejected.subject} ${rejectedText}`, /comprobante/i);
+    assert.match(rejectedText, /revisamos tu pago con tarjeta y no pudimos aprobarlo/);
+    assert.match(rejectedText, new RegExp(comment));
+    assert.match(rejectedText, /puedes pagarlo en Facturación, con tarjeta o por transferencia/);
+    assert.match(rejectedText, /24 horas/);
+
+    const information = renderBillingTransactionalEmail({ templateCode: "COB-10", cardPayment: true, organizationName: "Empresa Aurora", visibleComment: "Envíanos el comprobante de PayPhone.", appBaseUrl: "https://example.invalid" });
+    assert.equal(information.subject, "Necesitamos información de tu pago con tarjeta");
+    assert.match(plain(information.html), /validar tu pago con tarjeta/);
+    assert.match(plain(information.html), /48 horas/);
+    for (const { subject, html } of [rejected, information]) {
+        assert.doesNotMatch(`${subject} ${plain(html)}`, /\brespond(er|e)\b/i, "pide responder un buzón que no se lee");
+    }
+
+    // Una transferencia rechazada sigue hablando de su comprobante.
+    assert.equal(renderBillingTransactionalEmail({ templateCode: "COB-11" }).subject, "No pudimos validar tu comprobante");
+
+    // Los tres lugares que mandan COB-10/COB-11 (rechazar una mensualidad, rechazar una cuota y reenviar el aviso
+    // desde /admin) le dicen al correo si el pago fue con tarjeta.
+    const api = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8");
+    assert.equal((api.match(/cardPayment: isCardPaymentIntent\(/g) ?? []).length, 3, "mensualidad, cuota y reenvío");
+    assert.match(api, /cardPayment: params\.cardPayment/);
+});
+
 if (failures) {
     console.error(`${failures} prueba(s) fallaron`);
     process.exit(1);

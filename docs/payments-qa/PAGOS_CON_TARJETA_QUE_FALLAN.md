@@ -16,7 +16,8 @@
 - **Segunda cuota y mensualidad** (el negocio paga con su sesión, desde Facturación) cubren todos los casos de §3:
   - nada se aprueba sin comprobarlo con PayPhone;
   - un pago hecho nunca se pierde;
-  - ante cualquier duda queda «En verificación», el negocio lo ve dicho y Simplia recibe un aviso con el número de transacción.
+  - ante cualquier duda queda «En verificación», el negocio lo ve dicho y Simplia recibe un aviso con el número de transacción;
+  - si PayPhone no lo cobró, Simplia lo **rechaza** y la deuda vuelve a la cobranza: mientras siga en revisión, la cobranza de ese cobro queda en pausa (§6).
 - **Primer pago (checkout, al suscribirse)** funciona, pero le faltan seis protecciones que la tarjeta con sesión ya tiene. La más seria: si nuestro servidor no logra comprobar el pago con PayPhone, lo aprueba con lo que dice el navegador. Plan en §5.
 - **Producción, 2026-12-29** (§7): 5 intentos con tarjeta en el checkout (2 aprobados y 3 ventanas abiertas sin pagar), ninguno con dinero perdido. Todavía no hay ningún pago con tarjeta de una mensualidad o cuota, y **nunca llegó un aviso automático (webhook) de PayPhone**.
 
@@ -25,7 +26,7 @@
 | Pago | Dónde | Quién paga | Cómo se registra el pago | Si nuestro servidor no logra comprobarlo con PayPhone |
 |---|---|---|---|---|
 | **Primer pago** (suscripción o fin de la prueba) | `/checkout`, sin sesión | Quien se registra | El navegador vuelve de PayPhone, confirma y avisa al servidor (`confirm_payphone_cajita`) | **Se aprueba con lo que dice el navegador** (concesión de SL-PMO-003 §5.3) |
-| **Segunda cuota del onboarding** | Ajustes → Facturación → «Cobros por pagar» | Propietario o administrador del negocio (o Simplia entrando como administrador) | Igual, con la sesión del negocio (`confirm_member_payphone_cajita`) | Queda **«En verificación»** y Simplia lo aprueba en `/admin` |
+| **Segunda cuota del onboarding** | Ajustes → Facturación → «Cobros por pagar» | Propietario o administrador del negocio (o Simplia entrando como administrador) | Igual, con la sesión del negocio (`confirm_member_payphone_cajita`) | Queda **«En verificación»**: Simplia lo aprueba en `/admin` si PayPhone lo cobró, o lo rechaza si no |
 | **Mensualidad** | Ajustes → Facturación → «Pagos e historial» | Igual | Igual | Igual |
 
 Interruptores en producción (2026-12-29):
@@ -79,7 +80,7 @@ No se sabe si PayPhone cobró. Si la confirmación del navegador llegó y solo s
 
 | | Qué pasa |
 |---|---|
-| Con sesión | **«En verificación».** El negocio lee «Recibimos tu pago con tarjeta. Lo estamos verificando y te avisamos por correo». Simplia recibe «Pago con tarjeta en verificación» con el número de transacción, lo comprueba en el panel de PayPhone y aprueba en `/admin`. |
+| Con sesión | **«En verificación».** El negocio lee «Recibimos tu pago con tarjeta. Lo estamos verificando y te avisamos por correo». Simplia recibe «Pago con tarjeta en verificación» con el número de transacción y lo comprueba en el panel de PayPhone: si se cobró, lo aprueba en `/admin`; si no, lo **rechaza**, porque mientras siga en revisión la cobranza de ese cobro queda en pausa (§6). |
 | Checkout | **Hueco C2:** se aprueba con lo que dice el navegador. La cuenta se crea (o la prueba pasa a pagada) y Simplia recibe «Pago confirmado» con «Fuente: payphone_cajita_client», sin decir en palabras que hay que comprobarlo. Un navegador manipulado podría activar una cuenta sin pagar. En la práctica el servidor sí logró comprobar el pago real de agosto (§7), así que este camino debería ser raro. |
 
 ### 3.7 PayPhone cobró otro monto
@@ -88,14 +89,14 @@ Solo pasa si alguien manipula la ventana de pago.
 
 | | Qué pasa |
 |---|---|
-| Con sesión | **Nunca se aprueba.** Queda «En verificación» y Simplia recibe «Pago con tarjeta con monto distinto», con el monto cobrado, para devolverlo o cobrar la diferencia. |
+| Con sesión | **Nunca se aprueba solo.** Queda «En verificación» y Simplia recibe «Pago con tarjeta con monto distinto», con el monto cobrado. Lo más simple: devolverlo en el panel de PayPhone y rechazarlo, para que el negocio pague el monto correcto (§6). |
 | Checkout | **Hueco C4:** se cancela sin aviso. El dinero cobrado queda en PayPhone y nadie se entera de que hay que devolverlo. |
 
 ### 3.8 Pagó dos veces (dos pestañas, o tarjeta y transferencia)
 
 | | Qué pasa |
 |---|---|
-| Con sesión | **Nunca se aprueba dos veces.** El segundo pago queda marcado y Simplia recibe «Posible pago doble» para devolverlo. El negocio lee «Este cobro ya estaba pagado, así que este pago con tarjeta no se aplicó. Si PayPhone te lo cobró, Simplia te lo devuelve». |
+| Con sesión | **Nunca se aprueba dos veces.** El segundo pago queda marcado y Simplia recibe «Posible pago doble» para devolverlo. El negocio lee «Este cobro ya estaba pagado, así que este pago con tarjeta no se aplicó. Si PayPhone te lo cobró, Simplia te lo devuelve». Si ese pago quedó «En revisión», Simplia lo rechaza para cerrarlo: no se puede aprobar. |
 | Checkout | **Hueco C5:** si era el fin de una prueba, el segundo pago da un error («La prueba ya fue convertida con otro pago») sin aviso a Simplia. Si era una suscripción nueva, el segundo pago también queda aprobado: dos pagos aprobados y dos avisos «Pago confirmado», sin marca de pago doble. |
 
 ### 3.9 Simplia anuló el cobro con la ventana de PayPhone abierta (solo segunda cuota)
@@ -128,6 +129,7 @@ El interruptor frena solo los pagos **nuevos**. Una ventana que ya estaba abiert
 
 - **Mensualidad «En verificación»:** la cobranza queda en pausa, así que no se suspende mientras Simplia revisa. Si el servicio ya estaba suspendido, **sigue suspendido** hasta aprobar: una pausa no reactiva. Al aprobar, se reactiva solo **si no queda otra deuda** (otra mensualidad pendiente o una cuota vencida), y solo entonces sale «Tu servicio está activo nuevamente» (COB-13); si queda algo, el correo de pago confirmado (COB-12) dice que el servicio sigue suspendido. Facturación y el aviso de arriba nombran lo que falta (PR #168, SL-PMO-007 §5).
 - **Segunda cuota «En verificación»:** la cuota pasa a «en revisión» y no suspende por ella. Si ya había suspendido, sigue así hasta aprobar, con la misma regla: se reactiva solo si no queda otra deuda.
+- **Simplia rechaza un pago con tarjeta «En verificación»** (PayPhone no lo cobró, o cobró otro monto y se devolvió): la deuda vuelve a la cobranza. La cuota vuelve a «pendiente» y la mensualidad pierde su pausa, con 24 horas antes de que vuelvan los recordatorios; después sigue el plazo de siempre. El negocio recibe «No pudimos aprobar tu pago con tarjeta» con el motivo (la variante de tarjeta de COB-11), y Facturación y el aviso de arriba le dicen «No pudimos aprobar tu pago con tarjeta: vuelve a pagar antes del…», con tarjeta o por transferencia. Nunca le piden «corregir el comprobante»: la pausa del rechazo lleva `card_payment` y el servidor la entrega como `cardPayment` (PR #171).
 - **Tarjeta rechazada, ventana cerrada o reverso:** nada se pausa. El plazo sigue corriendo con sus avisos de siempre (COB-04 a COB-08).
 - **Primer pago:** todavía no hay servicio pagado. La cuenta se crea, o la prueba pasa a pagada, solo al aprobar el pago; mientras tanto la prueba sigue su reloj.
 
@@ -163,13 +165,16 @@ No es urgente: en cuatro meses hubo 5 intentos con tarjeta en el checkout y ning
    - «Pago con tarjeta y comprobante a la vez»;
    - «Pago con tarjeta sin respuesta de PayPhone».
 
-   Todos traen el número de transacción. Del checkout solo llega «Pago confirmado» (C2).
-2. **`/admin` → Pagos:** el filtro por estado encuentra el pago («En revisión», «Esperando pago», «Cancelado», «Expirado»). La ventana de un pago muestra «Otros pagos de este cobro».
+   Todos traen el número de transacción y dicen qué hacer en cada caso. Del checkout solo llega «Pago confirmado» (C2).
+2. **`/admin` → Pagos:** el filtro por estado encuentra el pago («En revisión», «Esperando pago», «Cancelado», «Expirado»). La ventana de un pago muestra «Otros pagos de este cobro» y, en una tarjeta sin confirmar, «Verifica este pago en tu panel de PayPhone antes de aprobar» y «Si PayPhone no lo cobró, recházalo: mientras siga en revisión, la cobranza de este cobro queda en pausa».
 3. **Panel de PayPhone Business** (`appstore.payphonetodoesposible.com` → Gestión de Saldo → Estado de cuenta): ver si la transacción se cobró. Ojo: PayPhone Developers → «Probadores» solo tiene pruebas (`PAYPHONE_GOLIVE_ESTADO.md` §3).
 4. **Decidir:**
-   - **cobrada y correcta:** «Aprobar», o «Reabrir revisión» si el pago quedó cancelado;
-   - **cobrada de más o dos veces:** devolver desde el panel de PayPhone;
-   - **no cobrada:** no hacer nada, el negocio vuelve a pagar.
+   - **Cobrada y correcta:** «Aprobar». Si el pago quedó «Cancelado» o «Esperando pago» (apartado por un comprobante, o sin respuesta de PayPhone), primero «Reabrir revisión».
+   - **No cobrada y «En revisión»:** **«Rechazar»**, con un comentario para el negocio (por ejemplo, «PayPhone no cobró tu tarjeta»). No basta con no hacer nada: un pago en revisión deja la cobranza de su cobro en pausa (`holdTargetForReview`: la cuota queda «en revisión» y la mensualidad con una pausa), así que la deuda se quedaría congelada, sin recordatorios ni suspensión. Al rechazarlo, la deuda vuelve a la cobranza con 24 horas de margen y el negocio recibe «No pudimos aprobar tu pago con tarjeta» (§4).
+   - **No cobrada y en otro estado** («Esperando pago», «Cancelado», «Expirado»): nada que hacer. Esos estados nunca pausan la cobranza, y el negocio puede volver a pagar.
+   - **Cobrada por otro monto:** lo más simple es devolverla completa en el panel de PayPhone y rechazarla, para que el negocio pague el monto correcto. Si cobró de más, también se puede devolver solo la diferencia y aprobar.
+   - **Cobrada dos veces, o de un cobro anulado:** devolverla en el panel de PayPhone. Si sigue «En revisión», rechazarla para cerrarla: no se puede aprobar.
+   - «Rechazar» pide el comentario para el negocio, el motivo, la reautenticación y la aprobación de otra persona, igual que aprobar. «Pedir información» casi nunca aplica a una tarjeta, porque no hay comprobante que corregir; si se usa, el correo y Facturación también hablan de la tarjeta.
 
 ## 7. Evidencia (producción, 2026-12-29, solo lectura)
 

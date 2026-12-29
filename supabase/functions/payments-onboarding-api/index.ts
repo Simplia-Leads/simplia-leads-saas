@@ -656,6 +656,7 @@ const sendBillingBestEffort = async (params: {
     visibleComment?: string;
     oneTimeCharge?: boolean;
     stillSuspended?: boolean;
+    cardPayment?: boolean;
     idempotencyKey: string;
 }) => {
     try {
@@ -667,6 +668,7 @@ const sendBillingBestEffort = async (params: {
             visibleComment: params.visibleComment,
             oneTimeCharge: params.oneTimeCharge ?? Boolean(params.oneTimeChargeId),
             stillSuspended: params.stillSuspended,
+            cardPayment: params.cardPayment,
             appBaseUrl: resolveAppBaseUrl(),
         });
         return await sendAuditedBillingEmail({
@@ -688,6 +690,19 @@ const sendBillingBestEffort = async (params: {
         console.error("payments-onboarding-api billing email warning:", errorMessage(error));
         return null;
     }
+};
+
+/** Un pago con tarjeta (la Cajita de PayPhone), no una transferencia con comprobante. */
+const isCardPaymentIntent = (payment: UnknownRecord) => cleanText(payment.provider) === "payphone";
+
+/**
+ * La pausa activa de una mensualidad, como la ve el negocio: sin la metadata interna, con la marca de que vino de
+ * revisar un pago con tarjeta (rechazado, se vuelve a pagar; no hay comprobante que corregir). Codex, PR #171.
+ */
+const memberHoldView = (hold: UnknownRecord | undefined) => {
+    if (!hold) return null;
+    const { metadata, ...rest } = hold;
+    return { ...rest, cardPayment: (metadata as UnknownRecord | null)?.card_payment === true };
 };
 
 /**
@@ -2165,7 +2180,8 @@ const reviewPayment = async (
             starts_at: new Date().toISOString(),
             expires_at: new Date(Date.now() + graceHours * 60 * 60 * 1000).toISOString(),
             created_by: reviewerUserId,
-            metadata: { payment_intent_id: paymentIntentId, visible_comment: visibleComment },
+            // Facturación dice «vuelve a pagar» si era una tarjeta, no «corrige el comprobante» (memberHoldView).
+            metadata: { payment_intent_id: paymentIntentId, visible_comment: visibleComment, card_payment: isCardPaymentIntent(typedPayment) },
         });
 
         const billingContact = await resolveBillingContact(supabase, organizationId);
@@ -2181,6 +2197,7 @@ const reviewPayment = async (
             organizationName: billingContact.organizationName,
             amountUsd: recurringPeriod.total_amount_usd,
             visibleComment,
+            cardPayment: isCardPaymentIntent(typedPayment),
             idempotencyKey: `billing/payment/${paymentIntentId}/${status}`,
         });
         return { ok: true, registrationUrl: "", statusUrl: "", paymentIntentId, status };
@@ -2337,6 +2354,7 @@ const resendPaymentNotification = async (
         organizationName: billingContact.organizationName,
         amountUsd: resendCharge ? resendCharge.total_usd : period?.total_amount_usd,
         visibleComment: cleanText((review as UnknownRecord | null)?.visible_comment),
+        cardPayment: isCardPaymentIntent(typed),
         idempotencyKey: `billing/payment/${paymentIntentId}/${status}`,
     });
     if (!delivery) throw new Error("No se pudo procesar el correo de cobranza.");
@@ -2976,7 +2994,7 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
             .order("scheduled_for", { ascending: true }),
         ids.length
             ? supabase.from("billing_dunning_holds")
-                .select("id,billing_period_id,hold_type,status,reason,starts_at,expires_at")
+                .select("id,billing_period_id,hold_type,status,reason,starts_at,expires_at,metadata")
                 .in("billing_period_id", ids)
                 .eq("status", "active")
             : Promise.resolve({ data: [] as UnknownRecord[] }),
@@ -3104,9 +3122,9 @@ const listMyBillingPeriods = async (supabase: SupabaseClient, member: { organiza
                 (pi) => cleanText(pi.billing_period_id) === cleanText(p.id) && openStatuses.includes(cleanText(pi.status)),
             ) ?? null,
             notifications: ((deliveries ?? []) as UnknownRecord[]).filter((delivery) => deliveryBelongsTo(delivery, p)),
-            activeHold: ((holds ?? []) as UnknownRecord[]).find(
+            activeHold: memberHoldView(((holds ?? []) as UnknownRecord[]).find(
                 (hold) => cleanText(hold.billing_period_id) === cleanText(p.id),
-            ) ?? null,
+            )),
         })),
         bankAccount: bankAccounts[0] ?? settings.get("payment_bank_account_public") ?? null,
         bankAccounts,
@@ -4403,7 +4421,7 @@ const approveOneTimeChargePayment = async (
             p_payment_intent_id: paymentIntentId,
             p_reviewer_user_id: opts.reviewerUserId ?? null,
             p_internal_comment: opts.internalComment || null,
-            p_source: opts.source || (cleanText(typedPayment.provider) === "payphone" ? "payphone_member_card" : "one_time_manual"),
+            p_source: opts.source || (isCardPaymentIntent(typedPayment) ? "payphone_member_card" : "one_time_manual"),
         } as never,
     );
     if (approvalError) throw new Error(approvalError.message);
@@ -4504,6 +4522,7 @@ const rejectOneTimeChargePayment = async (
         organizationName: billingContact.organizationName,
         amountUsd: charge.total_usd,
         visibleComment: comments.visibleComment,
+        cardPayment: isCardPaymentIntent(typedPayment),
         idempotencyKey: `billing/payment/${paymentIntentId}/${status}`,
     });
     return { ok: true, registrationUrl: "", statusUrl: "", paymentIntentId, status };
@@ -4622,20 +4641,22 @@ const cardAlert = async (params: {
     if (!recipients.length) return;
     const appBaseUrl = publicOrigin();
     const copy = {
+        // Codex, PR #171: un pago en revisión deja la cobranza de su cobro en pausa hasta decidirlo. Si PayPhone no lo
+        // cobró, hay que rechazarlo; «no hacer nada» la dejaba congelada.
         verifying: {
             subject: "Pago con tarjeta en verificación",
             title: "Verifica este pago en tu panel de PayPhone",
-            lead: "El negocio pagó con tarjeta, pero el servidor no pudo confirmarlo con PayPhone. El pago NO está aprobado.",
+            lead: "El negocio pagó con tarjeta, pero el servidor no pudo confirmarlo con PayPhone. El pago NO está aprobado y la cobranza de ese cobro está en pausa. Búscalo en tu panel de PayPhone: si se cobró, apruébalo en /admin → Pagos; si no se cobró, recházalo ahí, con un comentario para el negocio, o la cobranza seguirá en pausa.",
         },
         amount_mismatch: {
             subject: "Pago con tarjeta con monto distinto",
             title: "El monto que cobró PayPhone no coincide",
-            lead: "PayPhone confirmó un pago por un monto distinto al calculado. No se aprobó automáticamente.",
+            lead: "PayPhone confirmó un pago por un monto distinto al calculado. No se aprobó automáticamente y la cobranza de ese cobro está en pausa. Lo más simple: devuélvelo en tu panel de PayPhone y recházalo en /admin → Pagos, para que el negocio pague el monto correcto.",
         },
         double_payment: {
             subject: "Posible pago doble",
             title: "Posible pago doble: devuelve la tarjeta",
-            lead: "El negocio pagó con tarjeta algo que ya estaba pagado. No se aprobó una segunda vez.",
+            lead: "El negocio pagó con tarjeta algo que ya estaba pagado. No se aprobó una segunda vez. Si PayPhone lo cobró, devuélvelo en su panel; si en /admin → Pagos sigue «En revisión», recházalo para cerrarlo.",
         },
         voided_charge: {
             subject: "Pago con tarjeta de un cobro anulado",

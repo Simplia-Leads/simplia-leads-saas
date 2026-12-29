@@ -303,6 +303,12 @@ export const renderBillingTransactionalEmail = (input: {
     oneTimeCharge?: boolean;
     /** COB-12 de un negocio que sigue suspendido por otra deuda (`paymentConfirmationTemplate`). */
     stillSuspended?: boolean;
+    /**
+     * COB-10/COB-11 de un pago con tarjeta (PayPhone) que Simplia revisó: el negocio no envió ningún comprobante, así
+     * que el correo habla de la tarjeta. El motivo concreto (no se cobró, monto distinto, pago doble devuelto) va en el
+     * comentario visible (Codex, PR #171).
+     */
+    cardPayment?: boolean;
     appBaseUrl?: string;
 }): BillingEmailRenderResult => {
     const name = input.organizationName ? ` <strong>${escapeHtml(input.organizationName)}</strong>` : "";
@@ -315,17 +321,29 @@ export const renderBillingTransactionalEmail = (input: {
             title: "Comprobante recibido",
             paragraphs: [`Hola${name}, recibimos tu comprobante y pausamos la cobranza mientras lo revisamos.`, "La recepción no equivale todavía a pago aprobado."],
         },
-        "COB-10": {
-            subject: "Necesitamos información de tu comprobante",
-            title: "Información adicional requerida",
-            // Nunca «responder»: `inbound_proof_enabled = false` y nadie lee el reply-to (2026-12-29).
-            paragraphs: [`Hola${name}, necesitamos información adicional para validar tu pago.`, comment, "Tienes 48 horas para cargar en Facturación un nuevo comprobante con lo que falta."],
-        },
-        "COB-11": {
-            subject: "No pudimos validar tu comprobante",
-            title: "Comprobante rechazado",
-            paragraphs: [`Hola${name}, no pudimos confirmar el comprobante enviado.`, comment, "Tienes 24 horas para cargar en Facturación el comprobante correcto antes de retomar la etapa de cobranza correspondiente."],
-        },
+        // Nunca «responder»: `inbound_proof_enabled = false` y nadie lee el reply-to (2026-12-29).
+        "COB-10": input.cardPayment
+            ? {
+                subject: "Necesitamos información de tu pago con tarjeta",
+                title: "Información adicional requerida",
+                paragraphs: [`Hola${name}, necesitamos información adicional para validar tu pago con tarjeta.`, comment, "Tienes 48 horas para cargar en Facturación lo que te pedimos, por ejemplo el comprobante que te dio PayPhone."],
+            }
+            : {
+                subject: "Necesitamos información de tu comprobante",
+                title: "Información adicional requerida",
+                paragraphs: [`Hola${name}, necesitamos información adicional para validar tu pago.`, comment, "Tienes 48 horas para cargar en Facturación un nuevo comprobante con lo que falta."],
+            },
+        "COB-11": input.cardPayment
+            ? {
+                subject: "No pudimos aprobar tu pago con tarjeta",
+                title: "Pago con tarjeta no aprobado",
+                paragraphs: [`Hola${name}, revisamos tu pago con tarjeta y no pudimos aprobarlo.`, comment, "Si ese valor sigue pendiente, puedes pagarlo en Facturación, con tarjeta o por transferencia. Tienes 24 horas antes de que se retome la cobranza."],
+            }
+            : {
+                subject: "No pudimos validar tu comprobante",
+                title: "Comprobante rechazado",
+                paragraphs: [`Hola${name}, no pudimos confirmar el comprobante enviado.`, comment, "Tienes 24 horas para cargar en Facturación el comprobante correcto antes de retomar la etapa de cobranza correspondiente."],
+            },
         "COB-12": {
             subject: "Tu pago fue confirmado",
             title: "Pago confirmado",
