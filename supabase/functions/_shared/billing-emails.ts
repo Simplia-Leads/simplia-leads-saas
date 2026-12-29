@@ -151,7 +151,9 @@ const templateCopy = (templateCode: string, amount: string, dates: CopyDates, pa
                 subject: "Servicio suspendido por pago pendiente",
                 title: "Suscripción suspendida",
                 lead: `Tu servicio está suspendido desde el <strong>${dates.suspension}</strong> por un saldo pendiente de <strong>${amount}</strong>: tu asistente no responde a tus clientes y tu equipo no puede entrar a la app.`,
-                note: "Facturación y Ayuda siguen disponibles. Apenas se confirme el pago, todo vuelve a funcionar.",
+                // «De todo lo pendiente»: con otra deuda (otra mensualidad o la cuota del onboarding vencida), pagar solo
+                // esta no reactiva (suspend_overdue_subscriptions; Codex, PR #168).
+                note: "Facturación y Ayuda siguen disponibles. Apenas se confirme el pago de todo lo pendiente, todo vuelve a funcionar.",
             };
         default:
             return {
@@ -274,6 +276,24 @@ export const renderUsageAlertEmail = (input: {
     };
 };
 
+/**
+ * Qué correo confirma un pago aprobado. COB-13 («Tu servicio está activo nuevamente») solo si el negocio estaba
+ * suspendido por cobranza Y `suspend_overdue_subscriptions` de verdad lo reactivó: con otra deuda (otra mensualidad
+ * pendiente o un cobro único vencido) sigue suspendido, y entonces va COB-12 diciendo que el servicio sigue suspendido
+ * (Codex, PR #168). `statusAfter` es `organization_subscriptions.status` leído después de reconciliar; si no se pudo
+ * leer, nunca se promete la reactivación.
+ */
+export const paymentConfirmationTemplate = (wasDunningSuspended: boolean, statusAfter: string | null | undefined): {
+    templateCode: "COB-12" | "COB-13";
+    eventCode: "payment_confirmed" | "payment_reactivated";
+    stillSuspended: boolean;
+} => {
+    if (wasDunningSuspended && statusAfter === "active") {
+        return { templateCode: "COB-13", eventCode: "payment_reactivated", stillSuspended: false };
+    }
+    return { templateCode: "COB-12", eventCode: "payment_confirmed", stillSuspended: wasDunningSuspended && statusAfter === "suspended" };
+};
+
 export const renderBillingTransactionalEmail = (input: {
     templateCode: "COB-09" | "COB-10" | "COB-11" | "COB-12" | "COB-13";
     organizationName?: string;
@@ -281,6 +301,8 @@ export const renderBillingTransactionalEmail = (input: {
     visibleComment?: string;
     /** El pago es de la segunda cuota del onboarding, no de una mensualidad: cambia el «período» por «cuota». */
     oneTimeCharge?: boolean;
+    /** COB-12 de un negocio que sigue suspendido por otra deuda (`paymentConfirmationTemplate`). */
+    stillSuspended?: boolean;
     appBaseUrl?: string;
 }): BillingEmailRenderResult => {
     const name = input.organizationName ? ` <strong>${escapeHtml(input.organizationName)}</strong>` : "";
@@ -296,17 +318,24 @@ export const renderBillingTransactionalEmail = (input: {
         "COB-10": {
             subject: "Necesitamos información de tu comprobante",
             title: "Información adicional requerida",
-            paragraphs: [`Hola${name}, necesitamos información adicional para validar tu pago.`, comment, "Tienes 48 horas para responder o cargar un nuevo archivo."],
+            // Nunca «responder»: `inbound_proof_enabled = false` y nadie lee el reply-to (2026-12-29).
+            paragraphs: [`Hola${name}, necesitamos información adicional para validar tu pago.`, comment, "Tienes 48 horas para cargar en Facturación un nuevo comprobante con lo que falta."],
         },
         "COB-11": {
             subject: "No pudimos validar tu comprobante",
             title: "Comprobante rechazado",
-            paragraphs: [`Hola${name}, no pudimos confirmar el comprobante enviado.`, comment, "Tienes 24 horas para corregirlo antes de retomar la etapa de cobranza correspondiente."],
+            paragraphs: [`Hola${name}, no pudimos confirmar el comprobante enviado.`, comment, "Tienes 24 horas para cargar en Facturación el comprobante correcto antes de retomar la etapa de cobranza correspondiente."],
         },
         "COB-12": {
             subject: "Tu pago fue confirmado",
             title: "Pago confirmado",
-            paragraphs: [`Hola${name}, confirmamos tu pago${input.amountUsd === undefined ? "" : ` por <strong>${money(input.amountUsd)}</strong>`}.`, input.oneTimeCharge ? "No quedan acciones pendientes para esta cuota." : "No quedan acciones pendientes para este período."],
+            paragraphs: [
+                `Hola${name}, confirmamos tu pago${input.amountUsd === undefined ? "" : ` por <strong>${money(input.amountUsd)}</strong>`}.`,
+                input.oneTimeCharge ? "No quedan acciones pendientes para esta cuota." : "No quedan acciones pendientes para este período.",
+                input.stillSuspended
+                    ? "Tu servicio sigue suspendido porque todavía tienes otro pago pendiente. Revísalo en Facturación: cuando se confirme todo lo pendiente, el servicio se reactiva."
+                    : "",
+            ],
         },
         "COB-13": {
             subject: "Tu pago fue confirmado y el servicio está activo",

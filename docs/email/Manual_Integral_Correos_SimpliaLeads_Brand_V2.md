@@ -45,8 +45,8 @@ Fondo `#F5F5F8`, superficie `#FFFFFF`, navy `#071D4F`, violeta `#773AFB/#8F64F4`
 | COB-09 | billing | customer | Comprobante recurrente recibido | Recibimos tu comprobante | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | COB-10 | billing | customer | Información requerida | Necesitamos información de tu comprobante | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | COB-11 | billing | customer | Comprobante rechazado | No pudimos validar tu comprobante | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
-| COB-12 | billing | customer | Pago confirmado | Tu pago fue confirmado | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
-| COB-13 | billing | customer | Reactivación | Tu pago fue confirmado y el servicio está activo | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
+| COB-12 | billing | customer | Pago confirmado (también el de un negocio suspendido que sigue suspendido por otra deuda) | Tu pago fue confirmado | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
+| COB-13 | billing | customer | Reactivación: solo si el pago de verdad reactivó el servicio (paymentConfirmationTemplate) | Tu pago fue confirmado y el servicio está activo | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | COB-14 | billing | customer | Documento generado | Comprobante de cobro {{invoiceNumber}} disponible | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | COB-15 | billing | customer | Segunda cuota del onboarding (emisión y mora) | Segunda cuota de tu onboarding, por entrega de MVP | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
 | CON-01 | consumption | customer | 90% SQL | Estás cerca de tu cupo de SQLs calificados | active | supabase/functions/_shared/billing-emails.ts; supabase/functions/send-billing-reminders/index.ts |
@@ -1331,7 +1331,7 @@ Si el {{suspensionDate}} el pago no está confirmado, se suspende el servicio: t
 
 **Motivo.** Tu servicio está suspendido desde el {{suspensionDate}} por un saldo pendiente de {{amount}}: tu asistente no responde a tus clientes y tu equipo no puede entrar a la app.
 
-Facturación y Ayuda siguen disponibles. Apenas se confirme el pago, todo vuelve a funcionar.
+Facturación y Ayuda siguen disponibles. Apenas se confirme el pago de todo lo pendiente, todo vuelve a funcionar.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
@@ -1345,7 +1345,7 @@ Facturación y Ayuda siguen disponibles. Apenas se confirme el pago, todo vuelve
 
 **Contenido completo.** Tu servicio está suspendido desde el {{suspensionDate}} por un saldo pendiente de {{amount}}: tu asistente no responde a tus clientes y tu equipo no puede entrar a la app.
 
-Facturación y Ayuda siguen disponibles. Apenas se confirme el pago, todo vuelve a funcionar.
+Facturación y Ayuda siguen disponibles. Apenas se confirme el pago de todo lo pendiente, todo vuelve a funcionar.
 
 **Variables.** `organizationName`, `amount`, `cycleEnd`, `payableFrom`, `lastPayDate`, `suspensionDate`, `bankAccount/openPeriods`, `cardEnabled`
 
@@ -1401,7 +1401,7 @@ Facturación y Ayuda siguen disponibles. Apenas se confirme el pago, todo vuelve
 
 **Disparador.** Cadencia/outbox de facturación → send-billing-reminders o evento transaccional.
 
-**Motivo.** Responde o carga un nuevo archivo dentro de 48 horas.
+**Motivo.** Carga en Facturación un nuevo comprobante con lo que falta, dentro de 48 horas.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
@@ -1413,7 +1413,7 @@ Facturación y Ayuda siguen disponibles. Apenas se confirme el pago, todo vuelve
 
 **Título.** Información adicional requerida
 
-**Contenido completo.** Responde o carga un nuevo archivo dentro de 48 horas.
+**Contenido completo.** Carga en Facturación un nuevo comprobante con lo que falta, dentro de 48 horas.
 
 **Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
 
@@ -1435,7 +1435,7 @@ Facturación y Ayuda siguen disponibles. Apenas se confirme el pago, todo vuelve
 
 **Disparador.** Cadencia/outbox de facturación → send-billing-reminders o evento transaccional.
 
-**Motivo.** Corrige el comprobante dentro de 24 horas antes de retomar la cobranza.
+**Motivo.** Carga en Facturación el comprobante correcto dentro de 24 horas, antes de retomar la cobranza.
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
@@ -1447,7 +1447,7 @@ Facturación y Ayuda siguen disponibles. Apenas se confirme el pago, todo vuelve
 
 **Título.** Comprobante rechazado
 
-**Contenido completo.** Corrige el comprobante dentro de 24 horas antes de retomar la cobranza.
+**Contenido completo.** Carga en Facturación el comprobante correcto dentro de 24 horas, antes de retomar la cobranza.
 
 **Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
 
@@ -1465,11 +1465,13 @@ Facturación y Ayuda siguen disponibles. Apenas se confirme el pago, todo vuelve
 
 ### COB-12 — Pago confirmado
 
-**Proceso y momento.** Cobranza recurrente. Pago confirmado.
+**Proceso y momento.** Cobranza recurrente. Pago confirmado (también el de un negocio suspendido que sigue suspendido por otra deuda).
 
 **Disparador.** Cadencia/outbox de facturación → send-billing-reminders o evento transaccional.
 
 **Motivo.** No quedan acciones pendientes para el período.
+
+Si el negocio sigue suspendido por otro pago pendiente: «Tu servicio sigue suspendido porque todavía tienes otro pago pendiente. Revísalo en Facturación: cuando se confirme todo lo pendiente, el servicio se reactiva.»
 
 **Audiencia y destinatario.** customer; billing_email; fallback al company_owner activo. Fallback: Propietario activo; si no existe, el envío se suprime y queda auditado.
 
@@ -1482,6 +1484,8 @@ Facturación y Ayuda siguen disponibles. Apenas se confirme el pago, todo vuelve
 **Título.** Pago confirmado
 
 **Contenido completo.** No quedan acciones pendientes para el período.
+
+Si el negocio sigue suspendido por otro pago pendiente: «Tu servicio sigue suspendido porque todavía tienes otro pago pendiente. Revísalo en Facturación: cuando se confirme todo lo pendiente, el servicio se reactiva.»
 
 **Variables.** `organizationName`, `amount`, `dueDate`, `bankAccount/openPeriods`
 
@@ -1499,7 +1503,7 @@ Facturación y Ayuda siguen disponibles. Apenas se confirme el pago, todo vuelve
 
 ### COB-13 — Tu servicio está activo nuevamente
 
-**Proceso y momento.** Cobranza recurrente. Reactivación.
+**Proceso y momento.** Cobranza recurrente. Reactivación: solo si el pago de verdad reactivó el servicio (paymentConfirmationTemplate).
 
 **Disparador.** Cadencia/outbox de facturación → send-billing-reminders o evento transaccional.
 

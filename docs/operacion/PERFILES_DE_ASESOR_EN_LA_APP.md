@@ -3,8 +3,8 @@
 | Campo | Valor |
 |---|---|
 | Documento | Selector de asesor y auditoría de acciones sobre leads |
-| Versión | 1.21 |
-| Fecha | 2026-12-28 |
+| Versión | 1.22 |
+| Fecha | 2026-12-29 |
 | Estado | 🟢 Vigente |
 | Decisión del dueño | 2026-12-15 (revierte en parte la del 2026-12-01): las tres vistas de Conversaciones son de todos. El asesor ve el **Listado en solo lectura** (sin escribir ni cambiar etiquetas) y puede «Pedir este lead», con aprobación; su «Leads por atender» y su «Historial de leads» siguen siendo solo lo suyo. Un lead sale de la bandeja con **«Resuelto»** (una de cuatro etiquetas), «Enviar al Listado» o «Enviar a otro asesor». Seguimiento sigue siendo de todo el equipo (sin pastillas); «Responsable» es opcional y queda a nombre de quien registra; «Cambiar estado» no ofrece `cita_agendada` ni `seguimiento_humano` |
 
@@ -17,6 +17,7 @@
 | 1.2 | 2026-12-01 | Acciones con nombre (cita, venta, venta manual, estado de la cita); *claim* de un lead sin asesor; Simplia registra «a nombre de» un miembro (§3 bis) |
 | 1.3 | 2026-12-01 | Vistas por rol: el asesor solo ve lo suyo, recortado en el servidor; «Leads por atender» con estado Sin responder/Activo y tres salidas; «Historial de leads»; «Enviar a un asesor» (§1, §2) |
 | 1.4 | 2026-12-01 | Apagarse pasa por un administrador, que reparte los leads por atender del asesor (§4 bis) |
+| 1.22 | 2026-12-29 | Quitar el acceso revoca las invitaciones pendientes de esa persona, para que no lo recupere sola al volver a entrar (§1 bis) |
 | 1.21 | 2026-12-28 | Un correo que ya tiene cuenta: «Invitar» le devuelve el acceso o responde 409, «Actualizar contacto» lo rechaza, al entrar se acepta una invitación atascada y quien perdió el acceso lo ve dicho, nunca un pago (§1 bis, incidente de Metrovalores) |
 | 1.20 | 2026-12-27 | **Simplia actúa como el administrador que elige** (decisión del dueño): «a nombre de» lista solo Propietario, Administrador y Administrador de proyecto, viene elegido el Propietario y el servidor rechaza a un asesor (403); Aprobaciones y la configuración inicial también quedan a su nombre (§3 bis) |
 | 1.19 | 2026-12-26 | «Avisarle por correo»: al enviarle un lead a otra persona, una casilla decide si le llega un correo; nunca cuando el asesor pide un lead él mismo |
@@ -150,6 +151,13 @@ su lugar lo tome otra persona sin perder de quién fue cada cosa.
   «Tu acceso a {negocio} está desactivado. Pídele a un administrador… que te lo devuelva en Ajustes → Equipo» (el
   nombre del negocio solo a quien fue parte de él). Guardas: `tests/features/memberReinviteAccess.test.mjs` (PGlite:
   la función vieja reproduce el error) y `tests/features/accessBlockScreens.test.mjs`.
+
+  **Quitar el acceso revoca sus invitaciones pendientes** (2026-12-29): cuando una membresía pasa a `disabled` (quitar el
+  acceso o «Actualizar contacto»), el disparador `revoke_invitations_on_member_disable` revoca en ese momento las
+  invitaciones pendientes de esa persona en ese negocio. Sin eso, una invitación vieja (hay duplicadas históricas que
+  Equipo no muestra) le devolvía sola el acceso al volver a entrar. Volver a invitarla sigue funcionando: esa invitación
+  es posterior. Las de antes de la migración `20261228145000` no se tocan (comparar fechas revocaría una reinvitación
+  legítima); detalle en §5 bis del incidente.
 - **«Reenviar invitación»** (2026-12-22): la fila de quien nunca entró dice «Invitación enviada: aún no entra a la app» y
   ofrece el botón. La acción `resend_invitation` de `invite-organization-member` vuelve a llamar `inviteUserByEmail`
   (Supabase reenvía a un usuario sin confirmar y rechaza a uno confirmado) y responde 409 si la persona ya entró. El

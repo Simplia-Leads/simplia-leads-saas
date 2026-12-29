@@ -4,8 +4,8 @@
 |---|---|
 | Código | SL-PMO-007 |
 | Versión | 1.2 |
-| Fecha | 28 de diciembre de 2026 |
-| Estado | Política v2 en producción (`suspension_v2_enabled`, avisos encendidos, sin ensayo). v1.2: «ya puedes pagar» el día del cierre, avisos con fechas y plazo a la vista |
+| Fecha | 29 de diciembre de 2026 |
+| Estado | Política v2 en producción (`suspension_v2_enabled`, avisos encendidos, sin ensayo). v1.2: «ya puedes pagar» el día del cierre, avisos con fechas, plazo a la vista y textos de cada pausa según el estado real del servicio |
 | Fuente canónica | Este archivo Markdown |
 | Producto | SimpliaLeads |
 | Zona operativa | `America/Guayaquil` |
@@ -245,6 +245,10 @@ approve | requires_information | reject
 COB-12/13 | COB-10 (48 h) | COB-11 (24 h)
 ```
 
+COB-10 y COB-11 piden **cargar en Facturación** un comprobante nuevo, nunca responder el correo:
+`inbound_proof_enabled = false` y nadie lee el `reply-to`, así que una respuesta se perdía y la
+pausa vencía igual (corregido el 2026-12-29).
+
 Validaciones:
 
 - Hasta 5 archivos.
@@ -264,7 +268,22 @@ ningún correo pide «responder con el comprobante» desde el 2026-12-28; antes 
 archivo se perdía.
 
 Recibir un archivo después de la suspensión no reactiva. La aprobación sí reactiva, pero
-solo si la suspensión fue creada por el motor (`metadata.billing_dunning=true`).
+solo si la suspensión fue creada por el motor (`metadata.billing_dunning=true`) y **no queda
+otra deuda**: `suspend_overdue_subscriptions` reactiva solo si no hay ninguna mensualidad
+pendiente (aunque todavía no venza) ni un cobro único (`organization_one_time_charges`,
+pendiente o en revisión) con `past_due_after_days` de vencido. Por eso el correo de la
+aprobación lo decide `paymentConfirmationTemplate` (`_shared/billing-emails.ts`) con el
+estado leído **después** de reconciliar, en los tres sitios que aprueban (mensualidad, cuota
+y conciliación desde `/admin`): «Tu servicio está activo nuevamente» (`COB-13`) solo si de
+verdad se reactivó; si sigue suspendido, `COB-12` agrega «Tu servicio sigue suspendido porque
+todavía tienes otro pago pendiente…». `COB-08` dice «Apenas se confirme el pago de todo lo
+pendiente, todo vuelve a funcionar».
+
+**Pendiente de decisión:** que una mensualidad que todavía no vence impida reactivar a quien ya
+pagó todo lo vencido es una consecuencia de la regla, no una decisión. Solo pasa si se paga lo
+atrasado después del cierre del mes siguiente. Las pantallas y los correos lo dicen tal cual
+(«paga también la otra mensualidad pendiente»). Cambiarlo toca el motor de suspensión de todos
+los negocios.
 
 El SLA humano es un día laborable. `requires_information` concede 48 horas y un rechazo
 24 horas para corregir. Al vencer se retoma la etapa real; el calendario no vuelve a D0.
@@ -280,19 +299,39 @@ La página (`/ajustes/facturacion`) muestra:
   reactivación), en lenguaje simple;
 - saldo pendiente consolidado con el plazo («Tienes hasta el 3 de enero…») y «Ir a pagar»;
 - monto aproximado del próximo cobro y, desde 7 días antes, «Se acerca tu cobro» con desde
-  cuándo y hasta cuándo se paga;
+  cuándo y hasta cuándo se paga. Solo con la suscripción `active` o `past_due`, las únicas a
+  las que `close_due_billing_periods` les cierra el mes;
 - en cada período pendiente, el plazo y su consecuencia (`periodDeadline`): «Tienes hasta…»,
   «Hoy es el último día…» o «El servicio está suspendido desde…»;
 - pagar con tarjeta (Cajita de PayPhone) o por transferencia con comprobante;
-- estado de revisión y hold;
+- estado de revisión y hold, en el mismo recuadro del plazo (`heldPaymentMessage`). Cada pausa
+  dice lo suyo: «Estamos revisando tu pago» (`proof_pending`), «Necesitamos más información…
+  envíala antes del {día} a las {hora}» (`requires_information`), «Tu comprobante fue rechazado:
+  corrígelo antes del…» (`rejected_correction`) o «La cobranza está pausada» con su motivo
+  (`manual_admin`). Una pausa congela la suspensión pero **no reactiva** un servicio ya
+  suspendido (`suspend_overdue_subscriptions` solo sube de estado), así que con la suscripción
+  `suspended` el texto dice «El servicio sigue suspendido hasta que se confirme el pago», nunca
+  «sigue activo». Con la suscripción suspendida por otro cobro vencido, el período no ofrece un
+  plazo que ya no aplica. **Pagar una mensualidad solo promete reactivar si es lo único que
+  falta** (§5): con otra mensualidad pendiente o un cobro vencido de «Cobros por pagar», el
+  recuadro dice «Para reactivarlo hay que pagar esta mensualidad y también…» con lo que falta
+  (`periodDeadline` recibe todas las mensualidades y los cobros únicos). **Una suscripción
+  `canceled` no se reactiva al pagar**
+  (`suspend_overdue_subscriptions` no la toca): lo pendiente se sigue debiendo y se puede pagar,
+  pero el texto dice «pagarla no reactiva el servicio» y remite a Ayuda → Soporte;
 - «Avisos de cobro que te enviamos»: cada correo del ciclo con un nombre claro y su estado
   («Enviado», «Programado», «No hizo falta enviarlo», «No se pudo enviar»), incluidos los
   avisos previos, que el servidor une al período por `cycle_due_at`.
 
 Arriba de toda la app, el propietario y los administradores ven «Tu mensualidad está
-pendiente: puedes pagarla hasta el {día}…» con «Pagar» (`PendingPaymentBanner`). Quien no paga
-nunca ve botones de pago: en una suspensión ve que el propietario o un administrador debe
-pagar (`resolveBlockScreen`).
+pendiente: puedes pagarla hasta el {día}…» con «Pagar» (`PendingPaymentBanner`). Con una pausa
+muestran el texto de esa pausa y su botón («Ver el pago», «Enviar», «Corregir»), con el estado
+de la suscripción que trae el servidor junto con los períodos (también al entrar como
+administrador, donde el de `AuthContext` es el del administrador). Con el servicio
+suspendido, el aviso nombra todo lo que hay que pagar para reactivarlo («…paga en Facturación
+la mensualidad y también el cobro vencido de «Cobros por pagar»»). Quien no paga nunca ve
+botones de pago: en una suspensión ve que el propietario o un administrador debe pagar
+(`resolveBlockScreen`).
 
 `/facturacion` y `/ayuda` permanecen accesibles durante suspensión. Las rutas operativas
 del dashboard continúan protegidas por `ProtectedRoute`.

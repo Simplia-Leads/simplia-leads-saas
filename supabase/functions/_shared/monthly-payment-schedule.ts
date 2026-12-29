@@ -180,5 +180,5 @@ export const monthlyPaymentSteps = (
     `El ${formatScheduleDate(schedule.cycleEndDate)} termina tu mes. El ${formatScheduleDate(schedule.payableFromDate)} calculamos el monto final y ya puedes pagarlo, con tarjeta o por transferencia.`,
     `Tienes hasta el ${formatScheduleDate(schedule.lastDayToPayDate)} para pagar. Si pagas por transferencia, sube el comprobante en Facturación: mientras lo revisamos, el servicio no se suspende.`,
     `Si el ${formatScheduleDate(schedule.suspensionDate)} el pago no está confirmado, se suspende el servicio: tu asistente deja de responder a tus clientes y tu equipo (asesores, marketing…) no puede entrar a la app hasta que se confirme. Facturación y Ayuda siguen abiertas para pagar.`,
-    "Apenas se confirma el pago, todo vuelve a funcionar.",
+    "Apenas se confirma el pago de todo lo pendiente, todo vuelve a funcionar.",
 ];

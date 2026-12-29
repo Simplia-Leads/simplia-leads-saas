@@ -9,6 +9,7 @@ import {
     paymentsOnboardingClient,
     type MyBillingOverview,
     type MyBillingPeriod,
+    type MyOneTimeCharge,
 } from '@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient';
 import type { MonthlyPaymentPolicy } from '@/domain/billing/monthlyPaymentSchedule';
 import { billingNoticeTimeline, periodDeadline, type BillingNoticeTone, type DeadlineMessage } from '../model/monthlyPaymentNotices';
@@ -31,17 +32,20 @@ const DEADLINE_CLASSES: Record<DeadlineMessage['tone'], string> = {
     danger: 'border-red-200 bg-red-50 text-red-900',
 };
 
-const nextActionLabel = (period: MyBillingPeriod, subscriptionStatus?: string) => {
+const nextActionLabel = (period: MyBillingPeriod) => {
     if (period.payment_status !== 'pending') return 'Sin acciones pendientes.';
+    // El plazo de cada pausa lo dice el recuadro de `periodDeadline`, con fecha y hora exactas (nunca un plazo relativo).
     if (period.activeHold?.hold_type === 'proof_pending') return 'Próxima acción: Simplia revisará tu pago.';
-    if (period.activeHold?.hold_type === 'requires_information') return 'Próxima acción: responde la información solicitada dentro de 48 horas.';
-    if (period.activeHold?.hold_type === 'rejected_correction') return 'Próxima acción: corrige el comprobante dentro de 24 horas.';
-    if (subscriptionStatus === 'suspended') return 'Próxima acción: envía el pago; reactivaremos al confirmarlo.';
+    if (period.activeHold?.hold_type === 'requires_information') return 'Próxima acción: envía la información que te pedimos por correo.';
+    if (period.activeHold?.hold_type === 'rejected_correction') return 'Próxima acción: carga el comprobante corregido.';
+    // Si pagarla reactiva el servicio (o qué más falta pagar) lo dice el recuadro de `periodDeadline`.
     return 'Próxima acción: paga con tarjeta, o transfiere y adjunta el comprobante.';
 };
 
-export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, paymentMethods, paymentPolicy, isLoading, error }: {
+export const BillingPeriodsSection = ({ periods, charges, bank, subscriptionStatus, paymentMethods, paymentPolicy, isLoading, error }: {
     periods: MyBillingPeriod[];
+    /** Los cobros únicos del negocio: una cuota vencida también impide reactivar al pagar una mensualidad. */
+    charges: MyOneTimeCharge[];
     bank: Record<string, unknown> | null;
     subscriptionStatus?: string;
     paymentMethods: MyBillingOverview['paymentMethods'];
@@ -119,7 +123,7 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
                     </div>
                 )}
                 {periods.map((period) => {
-                    const deadline = periodDeadline(period, paymentPolicy);
+                    const deadline = periodDeadline(period, paymentPolicy, new Date(), subscriptionStatus, { periods, charges });
                     const timeline = billingNoticeTimeline(period.notifications);
                     return (
                     <Card key={period.id}>
@@ -147,7 +151,7 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
                                     <span>WhatsApp: {period.whatsapp_messages_count}/{period.included_whatsapp_messages} ({period.extra_whatsapp_messages} adicionales, {money.format(Number(period.whatsapp_extras_amount_usd))})</span>
                                     {period.paid_at && <span>Pagado el {fmtDate(period.paid_at)}</span>}
                                 </div>
-                                <p className="mt-1 text-xs font-medium text-foreground">{nextActionLabel(period, subscriptionStatus)}</p>
+                                <p className="mt-1 text-xs font-medium text-foreground">{nextActionLabel(period)}</p>
                             </div>
 
                             {deadline && (
@@ -155,15 +159,8 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
                                     <CalendarClock className="mt-0.5 h-4 w-4 shrink-0" />
                                     <div>
                                         <p className="font-semibold">{deadline.title}</p>
-                                        <p className="mt-0.5 text-xs">{deadline.detail}</p>
+                                        {deadline.detail && <p className="mt-0.5 text-xs">{deadline.detail}</p>}
                                     </div>
-                                </div>
-                            )}
-
-                            {period.activeHold && (
-                                <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                                    Cobranza pausada: {period.activeHold.reason}
-                                    {period.activeHold.expires_at ? ` · hasta ${fmtDateTime(period.activeHold.expires_at)}` : ' · mientras revisamos tu comprobante'}
                                 </div>
                             )}
 
