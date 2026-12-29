@@ -3,14 +3,14 @@
 | Campo | Detalle |
 |---|---|
 | Código | SL-PMO-007 |
-| Versión | 1.1 |
-| Fecha | 25 de julio de 2026 |
-| Estado | Implementado en repositorio; despliegue gradual pendiente |
+| Versión | 1.2 |
+| Fecha | 29 de diciembre de 2026 |
+| Estado | Política v2 en producción (`suspension_v2_enabled`, avisos encendidos, sin ensayo). v1.2: «ya puedes pagar» el día del cierre, avisos con fechas, plazo a la vista, textos de cada pausa según el estado real del servicio, un pago con tarjeta no cobrado se rechaza con avisos que hablan de la tarjeta (a una tarjeta no se le pide información), y «suspendido» (pantalla y `COB-08`) solo con la suspensión hecha |
 | Fuente canónica | Este archivo Markdown |
 | Producto | SimpliaLeads |
 | Zona operativa | `America/Guayaquil` |
 | Perfiles | Cliente propietario/administrador; Simplia Finanzas, Operaciones y `platform_admin` |
-| Rieles | Transferencia operativa; PayPhone mensual preparado pero desactivado; tokenización no autorizada |
+| Rieles | Transferencia y tarjeta de un solo pago (Cajita de PayPhone con sesión, `payphone_box_member_enabled`); botón mensual sin sesión desactivado; tokenización no autorizada |
 
 > Principio rector: comunicar y auditar automáticamente, suspender solo por reglas
 > explícitas y reversibles, y no ejecutar un cobro de tarjeta que no haya superado
@@ -37,20 +37,55 @@ cancelación automática y eliminación de datos quedan fuera.
 ## 2. Política oficial v2
 
 Los tiempos financieros son días calendario en `America/Guayaquil`. El envío programado
-se evalúa a las 08:00 locales.
+se evalúa a las 08:00 locales (`billing-send-reminders`, `0 13 * * *` UTC). El mes cierra
+a las 05:10 UTC (`billing-close-due-periods`): ese día ya se puede pagar el monto final.
 
-| Momento | Transferencia | Tarjeta tokenizada, cuando se habilite |
+Los días salen de `billing_settings.recurring_dunning` (`preventive_days_before`,
+`past_due_after_days`, `suspend_after_days`, `timezone`), nunca del código. La tabla usa los
+valores vivos: 7/3/1, 1 y 8. La app, los correos y el plazo de cada período los calculan
+con la misma función pura (`monthlyPaymentSchedule`, `src/domain/billing/` ↔ `_shared/`).
+
+| Momento | Transferencia y tarjeta de un solo pago (vigente) | Tarjeta tokenizada, cuando se habilite |
 |---|---|---|
-| D-7 | Aviso con valor estimado y fecha de corte (`COB-01`) | Aviso de próximo débito estimado |
-| D-3 | Recordatorio preventivo (`COB-02`) | Recordatorio preventivo |
-| D-1 | Último preventivo actualizado (`COB-03`) | Aviso final previo al débito |
-| D0 | Monto definitivo, banco y comprobante (`COB-04`) | Primer intento |
-| D+1 | Recordatorio; suscripción `past_due` (`COB-05`) | Reintento solo para rechazo blando |
-| D+3 | Segundo recordatorio (`COB-06`) | Segundo reintento blando |
-| D+5 | Aviso final antes de suspensión (`COB-07`) | Último reintento blando |
-| D+8 | Suspensión por cobranza (`COB-08`) | Igual |
+| D-7 | Aviso con valor aproximado, fecha de cierre y desde cuándo se paga (`COB-01`) | Aviso de próximo débito estimado |
+| D-3 | Igual, con los días que faltan (`COB-02`) | Recordatorio preventivo |
+| D-1 | Igual, «tu mes termina mañana» (`COB-03`) | Aviso final previo al débito |
+| Primera corrida después del cierre (D0, o D+1 si el mes cerró después de las 08:00) | «Ya puedes pagar»: monto final, tarjeta o transferencia y último día (`COB-04`), una sola vez | Primer intento |
+| D+1 | Suscripción `past_due`. Sin correo propio: lo cubre `COB-04` | Reintento solo para rechazo blando |
+| D+3 | Recordatorio con el último día (`COB-06`) | Segundo reintento blando |
+| D+5 | Último aviso: último día, fecha y efecto de la suspensión (`COB-07`) | Último reintento blando |
+| D+7 | Último día para pagar | Igual |
+| D+8 | Suspensión por cobranza (barrido de las 00:25): el asistente deja de responder y el equipo no entra, salvo a Facturación y Ayuda. Ya suspendido, sale «Servicio suspendido» (`COB-08`) | Igual |
 | D+15 | Caso interno de seguimiento | Igual |
 | D+30 | Revisión manual de posible cancelación | Igual |
+
+**Por qué «ya puedes pagar» ocupa el lugar de D+1 (2026-12-28).** El mes de un negocio cierra
+a la hora en que se activó (Metrovalores, a las 14:06), y el barrido de avisos corre a las
+08:00. Con la regla anterior, `COB-04` solo salía si el barrido caía el mismo día del cierre:
+casi nunca. Al día siguiente salía «Tu pago lleva 1 día pendiente» sin que nadie hubiera dicho
+que ya se podía pagar. Ahora, hasta D+2, la primera corrida después del cierre manda `COB-04`
+una sola vez, y ninguna manda `COB-05` si ya salió `COB-04` o `COB-05` en ese ciclo
+(`enqueue_billing_dunning_events`, migración `20261228150000`; espejo puro en
+`recurringDunning.ts`). `COB-05` queda en el catálogo para mostrar y reintentar envíos
+anteriores. La suspensión sigue en D+8.
+
+**«Suspendido» solo con el estado real (2026-12-29, Codex en el PR #169).** La fecha de
+suspensión no suspende nada: lo hace `suspend_overdue_subscriptions`, un barrido diario a las
+00:25 que mira solo el período impago más antiguo y no lo toca si tiene una pausa. Facturación,
+el aviso de arriba de la app y «Servicio suspendido» (`COB-08`) decían «suspendido» por la
+fecha: entre las 00:00 y las 00:25 de D+8 a todo negocio atrasado, a una mensualidad más nueva
+con la más antigua en revisión, y si el barrido no corría. Ahora dicen «suspendido» solo si la
+suscripción está `suspended` (`periodDeadline`/`pendingPaymentBanner` miran el estado que trae
+el servidor; `enqueue_billing_dunning_events`, migración `20261229090000`, manda `COB-08` solo
+con la suspensión hecha y, mientras tanto, nada). Con la fecha vencida y el servicio activo,
+la pantalla dice «El plazo para pagar terminó el {día}. Paga cuanto antes: el servicio se puede
+suspender en cualquier momento».
+
+**Límite conocido, sin cambio:** con `suspension_v2_enabled` apagado, la suspensión usa los días
+de `recurring_dunning.legacy_policy` (5 y 15), pero Facturación y los correos siguen mostrando
+los de la política v2. Nadie lee «suspendido» sin estarlo, pero el plazo mostrado sería más
+corto que el real. En producción está encendido desde octubre; si se apaga, hay que enseñarle
+ese interruptor a `monthlyPaymentPolicyFrom`.
 
 Reglas invariantes:
 
@@ -64,6 +99,19 @@ Reglas invariantes:
 7. D+30 abre una decisión humana urgente y envía alerta interna; nunca cancela ni borra
    automáticamente.
 8. Cada pago liquida un período completo.
+
+### 2.0 Pagar por adelantado: descartado por ahora (2026-12-28)
+
+El dueño pidió que el cobro «aparezca desde antes». Se eligió **ver antes y pagar al cierre**:
+desde 7 días antes, Facturación muestra el valor aproximado, la fecha de cierre, desde cuándo
+se puede pagar y hasta cuándo («Cómo funciona tu cobro mensual» y la nota del plan), pero el
+pago se habilita el día del cierre, con el monto final.
+
+Pagar antes (un saldo a favor que se descuenta al cerrar) se descartó porque cambia el cierre
+del mes y los comprobantes: el monto final depende del consumo (SQLs extra) hasta el último
+día, un prepago menor o mayor deja saldos que hoy no existen en `organization_billing_periods`
+ni en `tax_documents`, y cada comprobante tendría que conciliar varios pagos. Si se retoma,
+empieza por definir ese saldo y su comprobante, no por la pantalla.
 
 ### 2.1 Clasificación de rechazos de tarjeta
 
@@ -132,23 +180,27 @@ usa MX independiente y no modifica el correo raíz de Google Workspace.
 
 | Código | Evento |
 |---|---|
-| COB-01 | Preventivo D-7 |
-| COB-02 | Preventivo D-3 |
-| COB-03 | Preventivo D-1 |
-| COB-04 | Vencimiento D0 o resultado de intento |
-| COB-05 | Gestión D+1 |
+| COB-01 | Preventivo, primer día de `preventive_days_before` (7) |
+| COB-02 | Preventivo, segundo día (3) |
+| COB-03 | Preventivo, tercer día o más cercano (1) |
+| COB-04 | «Ya puedes pagar»: primera corrida después del cierre, una vez |
+| COB-05 | Gestión D+1. Ya no se programa (lo reemplaza `COB-04`); se conserva para los envíos anteriores |
 | COB-06 | Gestión D+3 |
-| COB-07 | Gestión D+5 |
-| COB-08 | Suspensión D+8 |
+| COB-07 | Último aviso D+5 |
+| COB-08 | Suspensión, ya hecha (desde D+8; nunca solo por la fecha) |
 | COB-09 | Comprobante recibido |
 | COB-10 | Información adicional requerida |
-| COB-11 | Comprobante rechazado |
+| COB-11 | Comprobante rechazado, o pago con tarjeta no aprobado (variante de tarjeta) |
 | COB-12 | Pago confirmado |
 | COB-13 | Pago confirmado y servicio reactivado |
 
-Las plantillas viven en `supabase/functions/_shared/billing-emails.ts`; reutilizan la
-identidad navy/ámbar de SimpliaLeads. La variante de rechazo duro no promete otro
-intento y solicita cambiar el medio.
+Las plantillas viven en `supabase/functions/_shared/billing-emails.ts`, con la identidad
+Brand V2. **Dicen fechas, nunca «D+8»**: `COB-01`…`COB-08` calculan el cierre, desde cuándo
+se paga, el último día y la suspensión con `monthlyPaymentSchedule` y la política que
+`send-billing-reminders` lee de `recurring_dunning`. Ofrecen la tarjeta solo si
+`payphone_box_member_enabled` está encendido. No piden responder el correo: el comprobante se
+sube en Facturación (ver §5). Prueba: `tests/features/billingDunningEmailCopy.test.mjs`. La
+variante de rechazo duro no promete otro intento y solicita cambiar el medio.
 
 ### 4.2.1 Alertas internas de Simplia
 
@@ -211,6 +263,21 @@ approve | requires_information | reject
 COB-12/13 | COB-10 (48 h) | COB-11 (24 h)
 ```
 
+COB-10 y COB-11 piden **cargar en Facturación** un comprobante nuevo, nunca responder el correo:
+`inbound_proof_enabled = false` y nadie lee el `reply-to`, así que una respuesta se perdía y la
+pausa vencía igual (corregido el 2026-12-29).
+
+Un pago con tarjeta también pasa por `pending_review` cuando el servidor no logra comprobarlo con
+PayPhone («En verificación»), y deja la cobranza en pausa igual que un comprobante. **Si PayPhone no
+lo cobró, Simplia lo rechaza**: sin decidirlo, la pausa no se suelta y la deuda queda congelada
+(Codex, PR #171). Su rechazo manda COB-11 en la variante de tarjeta («No pudimos aprobar tu pago con
+tarjeta… puedes pagarlo en Facturación, con tarjeta o por transferencia», `cardPayment`), y la pausa
+de 24 horas lleva `card_payment`, así que Facturación dice «vuelve a pagar», nunca «corrige el
+comprobante». **A una tarjeta no se le pide información** (Codex, PR #169): el negocio no tendría
+cómo responder, porque Facturación solo carga comprobantes de transferencia y cargar uno cancelaba
+la tarjeta. `reviewPayment` lo rechaza y `/admin` no ofrece «Pedir info» para ella, así que COB-10
+siempre habla de un comprobante. Cada caso: `docs/payments-qa/PAGOS_CON_TARJETA_QUE_FALLAN.md` §6.
+
 Validaciones:
 
 - Hasta 5 archivos.
@@ -224,8 +291,28 @@ Validaciones:
 - Un correo sin adjunto recibe instrucciones y no abre revisión.
 - Un procesamiento inbound fallido queda `error` y puede reanudarse con el mismo evento.
 
+**La ruta por correo está apagada** (`billing_collection_features.inbound_proof_enabled =
+false`): el `reply-to` tokenizado sigue en los correos, pero nadie lee esas respuestas. Por eso
+ningún correo pide «responder con el comprobante» desde el 2026-12-28; antes lo pedían y el
+archivo se perdía.
+
 Recibir un archivo después de la suspensión no reactiva. La aprobación sí reactiva, pero
-solo si la suspensión fue creada por el motor (`metadata.billing_dunning=true`).
+solo si la suspensión fue creada por el motor (`metadata.billing_dunning=true`) y **no queda
+otra deuda**: `suspend_overdue_subscriptions` reactiva solo si no hay ninguna mensualidad
+pendiente (aunque todavía no venza) ni un cobro único (`organization_one_time_charges`,
+pendiente o en revisión) con `past_due_after_days` de vencido. Por eso el correo de la
+aprobación lo decide `paymentConfirmationTemplate` (`_shared/billing-emails.ts`) con el
+estado leído **después** de reconciliar, en los tres sitios que aprueban (mensualidad, cuota
+y conciliación desde `/admin`): «Tu servicio está activo nuevamente» (`COB-13`) solo si de
+verdad se reactivó; si sigue suspendido, `COB-12` agrega «Tu servicio sigue suspendido porque
+todavía tienes otro pago pendiente…». `COB-08` dice «Apenas se confirme el pago de todo lo
+pendiente, todo vuelve a funcionar».
+
+**Pendiente de decisión:** que una mensualidad que todavía no vence impida reactivar a quien ya
+pagó todo lo vencido es una consecuencia de la regla, no una decisión. Solo pasa si se paga lo
+atrasado después del cierre del mes siguiente. Las pantallas y los correos lo dicen tal cual
+(«paga también la otra mensualidad pendiente»). Cambiarlo toca el motor de suspensión de todos
+los negocios.
 
 El SLA humano es un día laborable. `requires_information` concede 48 horas y un rechazo
 24 horas para corregir. Al vencer se retoma la etapa real; el calendario no vuelve a D0.
@@ -234,16 +321,47 @@ El SLA humano es un día laborable. `requires_information` concede 48 horas y un
 
 ### 6.1 `/facturacion`
 
-La página muestra:
+La página (`/ajustes/facturacion`) muestra:
 
-- banner persistente para próxima renovación, mora o suspensión;
-- monto estimado con corte y monto definitivo de cada período;
-- saldo pendiente consolidado;
-- datos bancarios;
-- carga múltiple de comprobantes;
-- estado de revisión y hold;
-- línea de tiempo de comunicaciones;
-- PayPhone solo cuando el flag mensual esté habilitado.
+- «Cómo funciona tu cobro mensual» (`MonthlyPaymentGuide`): los cinco pasos con las fechas
+  reales del ciclo (avisos con el monto aproximado, cierre, último día, suspensión y
+  reactivación), en lenguaje simple;
+- saldo pendiente consolidado con el plazo («Tienes hasta el 3 de enero…») y «Ir a pagar»;
+- monto aproximado del próximo cobro y, desde 7 días antes, «Se acerca tu cobro» con desde
+  cuándo y hasta cuándo se paga. Solo con la suscripción `active` o `past_due`, las únicas a
+  las que `close_due_billing_periods` les cierra el mes;
+- en cada período pendiente, el plazo y su consecuencia (`periodDeadline`): «Tienes hasta…»,
+  «Hoy es el último día…» o «El servicio está suspendido desde…»;
+- pagar con tarjeta (Cajita de PayPhone) o por transferencia con comprobante;
+- estado de revisión y hold, en el mismo recuadro del plazo (`heldPaymentMessage`). Cada pausa
+  dice lo suyo: «Estamos revisando tu pago» (`proof_pending`), «Necesitamos más información…
+  envíala antes del {día} a las {hora}» (`requires_information`), «Tu comprobante fue rechazado:
+  corrígelo antes del…» (`rejected_correction`; si era un pago con tarjeta, «No pudimos aprobar tu
+  pago con tarjeta: vuelve a pagar antes del…», con el botón «Pagar») o «La cobranza está pausada» con su motivo
+  (`manual_admin`). Una pausa congela la suspensión pero **no reactiva** un servicio ya
+  suspendido (`suspend_overdue_subscriptions` solo sube de estado), así que con la suscripción
+  `suspended` el texto dice «El servicio sigue suspendido hasta que se confirme el pago», nunca
+  «sigue activo». Con la suscripción suspendida por otro cobro vencido, el período no ofrece un
+  plazo que ya no aplica. **Pagar una mensualidad solo promete reactivar si es lo único que
+  falta** (§5): con otra mensualidad pendiente o un cobro vencido de «Cobros por pagar», el
+  recuadro dice «Para reactivarlo hay que pagar esta mensualidad y también…» con lo que falta
+  (`periodDeadline` recibe todas las mensualidades y los cobros únicos). **Una suscripción
+  `canceled` no se reactiva al pagar**
+  (`suspend_overdue_subscriptions` no la toca): lo pendiente se sigue debiendo y se puede pagar,
+  pero el texto dice «pagarla no reactiva el servicio» y remite a Ayuda → Soporte;
+- «Avisos de cobro que te enviamos»: cada correo del ciclo con un nombre claro y su estado
+  («Enviado», «Programado», «No hizo falta enviarlo», «No se pudo enviar»), incluidos los
+  avisos previos, que el servidor une al período por `cycle_due_at`.
+
+Arriba de toda la app, el propietario y los administradores ven «Tu mensualidad está
+pendiente: puedes pagarla hasta el {día}…» con «Pagar» (`PendingPaymentBanner`). Con una pausa
+muestran el texto de esa pausa y su botón («Ver el pago», «Enviar», «Corregir»), con el estado
+de la suscripción que trae el servidor junto con los períodos (también al entrar como
+administrador, donde el de `AuthContext` es el del administrador). Con el servicio
+suspendido, el aviso nombra todo lo que hay que pagar para reactivarlo («…paga en Facturación
+la mensualidad y también el cobro vencido de «Cobros por pagar»»). Quien no paga nunca ve
+botones de pago: en una suspensión ve que el propietario o un administrador debe pagar
+(`resolveBlockScreen`).
 
 `/facturacion` y `/ayuda` permanecen accesibles durante suspensión. Las rutas operativas
 del dashboard continúan protegidas por `ProtectedRoute`.
@@ -413,6 +531,14 @@ Métricas:
 | PayPhone | Tokenización descrita como próxima | Separada por flags y compuertas no cumplidas |
 | Idempotencia | No especificada | Outbox, `SKIP LOCKED`, claves y unicidad financiera |
 | Arquitectura | Documento agnóstico | Mapea tablas, funciones, UI y n8n reales |
+
+| Tema | v1.1 | v1.2 (2026-12-28) |
+|---|---|---|
+| D0/D+1 | `COB-04` solo si el barrido caía el día del cierre; `COB-05` en D+1 | `COB-04` en la primera corrida después del cierre, una vez; ocupa el lugar de `COB-05` |
+| Avisos previos | Días fijos en el código | `preventive_days_before`, con los días en el correo |
+| Correos | «D+8», «responde este correo» | Fechas reales, tarjeta cuando está encendida, comprobante en Facturación |
+| Pantalla | Línea de tiempo con códigos | Nombres claros, plazo y consecuencia, guía del cobro, aviso para quien paga |
+| Pago anticipado | Sin definir | Descartado por ahora (§2.0) |
 
 ## 13. Estado de cierre
 

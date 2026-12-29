@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "../_shared/database.types.ts";
 import { deriveAssignableProducts } from "../_shared/assignable-products.ts";
@@ -17,6 +16,10 @@ import {
     newEmailChangeToken,
     renderEmailChangeRequestEmail,
 } from "../_shared/member-email-change.ts";
+import { cleanText } from "./common.ts";
+import type { UnknownRecord } from "./common.ts";
+import { getAuthProfile, requireOrgAdmin } from "./caller.ts";
+import { groupNameProblem, isUniqueViolation, checkGroupIsFree, findExistingAccount, ACCOUNT_IN_ANOTHER_BUSINESS } from "./team-checks.ts";
 
 const WEEK_DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
 type WeekDay = (typeof WEEK_DAYS)[number];
@@ -48,18 +51,13 @@ const corsHeaders = {
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-admin-view-account, x-admin-view-organization",
 };
 
-type SupabaseClient = ReturnType<typeof createClient<Database>>;
-type UnknownRecord = Record<string, any>;
 
-const ADMIN_ROLES = ["company_owner", "company_admin"];
 // `as const` + InvitableRole: el guard de más abajo pasa a estrechar el tipo,
 // así el rol que llega a la base ya no es un string cualquiera.
 const INVITABLE_ROLES = ["company_admin", "project_admin", "marketing", "operator", "viewer"] as const;
 type InvitableRole = (typeof INVITABLE_ROLES)[number];
 const isInvitableRole = (value: string): value is InvitableRole =>
     (INVITABLE_ROLES as readonly string[]).includes(value);
-
-const cleanText = (value: unknown) => String(value ?? "").trim();
 
 const errorMessage = (error: unknown) => {
     if (error instanceof Error) return error.message;
@@ -76,135 +74,6 @@ const jsonResponse = (payload: Record<string, unknown>, init?: ResponseInit) =>
         ...init,
         headers: { ...corsHeaders, "Content-Type": "application/json", ...(init?.headers || {}) },
     });
-
-interface AuthProfile {
-    userId: string;
-    organizationId: string | null;
-    role: string | null;
-    isPlatformAdmin: boolean;
-}
-
-// "Ver dashboard" (/admin → Suscripciones): platform_admin no tiene
-// organización propia, así que cuando manda x-admin-view-organization (solo
-// esa vista lo hace) se le resuelve la organización objetivo para poder
-// listar/invitar equipo de ese negocio.
-const getAuthProfile = async (
-    supabase: SupabaseClient,
-    authHeader: string | null,
-    adminViewOrganizationId: string | null,
-): Promise<AuthProfile | null> => {
-    const jwt = cleanText(authHeader).replace(/^Bearer\s+/i, "");
-    if (!jwt) return null;
-
-    const { data: userData, error: userError } = await supabase.auth.getUser(jwt);
-    if (userError || !userData.user) return null;
-
-    const { data: profile, error: profileError } = await supabase
-        .from("user_profiles")
-        .select("role, current_organization_id")
-        .eq("id", userData.user.id)
-        .maybeSingle();
-    if (profileError) return null;
-
-    const profileRole = cleanText((profile as UnknownRecord | null)?.role) || null;
-    const isPlatformAdmin = profileRole === "platform_admin";
-    const organizationId = (isPlatformAdmin && adminViewOrganizationId)
-        ? adminViewOrganizationId
-        : cleanText((profile as UnknownRecord | null)?.current_organization_id) || null;
-
-    let membershipRole: string | null = null;
-    if (organizationId && !(isPlatformAdmin && adminViewOrganizationId)) {
-        const { data: membership } = await supabase
-            .from("organization_members")
-            .select("role")
-            .eq("organization_id", organizationId)
-            .eq("user_id", userData.user.id)
-            .maybeSingle();
-        membershipRole = cleanText((membership as UnknownRecord | null)?.role) || null;
-    }
-
-    return {
-        userId: userData.user.id,
-        organizationId,
-        role: membershipRole || profileRole,
-        isPlatformAdmin,
-    };
-};
-
-const requireOrgAdmin = (profile: AuthProfile | null): profile is AuthProfile & { organizationId: string } => {
-    if (!profile || !profile.organizationId) return false;
-    if (profile.isPlatformAdmin) return true;
-    return ADMIN_ROLES.includes(profile.role || "");
-};
-
-// Grupos del equipo (2026-12-08): misma regla que src/domain/team/memberGroups.ts.
-const GROUP_NAME_MAX_LENGTH = 80;
-
-const groupNameProblem = (name: string): string | null => {
-    if (!name) return "Escribe el nombre del grupo.";
-    if (name.length > GROUP_NAME_MAX_LENGTH) return `El nombre no puede pasar de ${GROUP_NAME_MAX_LENGTH} caracteres.`;
-    return null;
-};
-
-const isUniqueViolation = (error: { code?: string } | null | undefined) => error?.code === "23505";
-
-type GroupCheck = { ok: true; name: string } | { ok: false; status: number; error: string };
-
-/**
- * El grupo es del negocio y está libre: sin persona activa y sin invitación pendiente (hoy cabe una sola persona por
- * grupo). `exceptUserId` es quien ya está en él (al reactivarlo o reemplazarlo); `exceptEmail`, a quien se vuelve a
- * invitar al mismo grupo.
- */
-const checkGroupIsFree = async (
-    supabase: SupabaseClient,
-    organizationId: string,
-    groupId: string,
-    options: { exceptUserId?: string; exceptEmail?: string } = {},
-): Promise<GroupCheck> => {
-    const { data: group, error } = await supabase
-        .from("organization_member_groups")
-        .select("id, name")
-        .eq("organization_id", organizationId)
-        .eq("id", groupId)
-        .maybeSingle();
-    if (error) throw new Error(error.message);
-    if (!group) return { ok: false, status: 404, error: "Ese grupo no existe en tu negocio." };
-    const name = String((group as UnknownRecord).name);
-
-    const { data: occupants, error: occupantsError } = await supabase
-        .from("organization_members")
-        .select("user_id")
-        .eq("organization_id", organizationId)
-        .eq("group_id", groupId)
-        .eq("status", "active");
-    if (occupantsError) throw new Error(occupantsError.message);
-    if (((occupants as UnknownRecord[] | null) || []).some((row) => String(row.user_id) !== options.exceptUserId)) {
-        return {
-            ok: false,
-            status: 409,
-            error: `El grupo «${name}» ya tiene a una persona. Para cambiarla usa «Actualizar contacto», o elige otro grupo.`,
-        };
-    }
-
-    const { data: pending, error: pendingError } = await supabase
-        .from("organization_invitations")
-        .select("email")
-        .eq("organization_id", organizationId)
-        .eq("group_id", groupId)
-        .eq("status", "pending");
-    if (pendingError) throw new Error(pendingError.message);
-    const waiting = ((pending as UnknownRecord[] | null) || [])
-        .map((row) => cleanText(row.email).toLowerCase())
-        .find((email) => email !== (options.exceptEmail || ""));
-    if (waiting) {
-        return {
-            ok: false,
-            status: 409,
-            error: `El grupo «${name}» ya espera a ${waiting}. Revoca esa invitación o elige otro grupo.`,
-        };
-    }
-    return { ok: true, name };
-};
 
 serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -456,7 +325,20 @@ serve(async (req) => {
                     error: "Elige el grupo de esta persona. Si no hay ninguno libre, crea uno primero.",
                 }, { status: 400 });
             }
-            const groupCheck = await checkGroupIsFree(supabase, profile.organizationId, groupId, { exceptEmail: email });
+            // Una cuenta que ya existe: si ya está en el equipo o es de otro negocio, se rechaza antes de crear nada; si
+            // tuvo acceso a este negocio, se le devuelve más abajo (`accept_member_invitation`).
+            const existing = await findExistingAccount(supabase, profile.organizationId, email);
+            if (existing?.membershipStatus === "active") {
+                return jsonResponse({ ok: false, error: "Esa persona ya es parte de tu equipo." }, { status: 409 });
+            }
+            if (existing && !existing.membershipStatus) {
+                return jsonResponse({ ok: false, error: ACCOUNT_IN_ANOTHER_BUSINESS }, { status: 409 });
+            }
+
+            const groupCheck = await checkGroupIsFree(supabase, profile.organizationId, groupId, {
+                exceptEmail: email,
+                exceptUserId: existing?.userId,
+            });
             if (!groupCheck.ok) return jsonResponse({ ok: false, error: groupCheck.error }, { status: groupCheck.status });
 
             const { data: orgData } = await supabase
@@ -497,6 +379,35 @@ serve(async (req) => {
             }
             if (recordError) throw new Error(recordError.message);
 
+            if (existing) {
+                // Tuvo acceso a este negocio y se lo quitaron: se le devuelve con el grupo, el rol y el nombre de esta
+                // invitación, en una sola transacción (la misma función que usa el inicio de sesión), y la invitación
+                // queda aceptada. El registro de Actividad lo deja esa función («reinvite_member»).
+                const { data: accepted, error: acceptError } = await supabase.rpc("accept_member_invitation", {
+                    p_organization_id: profile.organizationId,
+                    p_user_id: existing.userId,
+                    p_actor_user_id: profile.userId,
+                });
+                if (acceptError) throw new Error(acceptError.message);
+                if ((accepted as UnknownRecord | null)?.claimed !== true) {
+                    await supabase
+                        .from("organization_invitations")
+                        .delete()
+                        .eq("organization_id", profile.organizationId)
+                        .eq("email", email)
+                        .eq("status", "pending");
+                    const reason = cleanText((accepted as UnknownRecord | null)?.reason);
+                    return jsonResponse({
+                        ok: false,
+                        error: reason === "group_taken"
+                            ? "Ese grupo ya tiene a una persona. Elige otro grupo."
+                            : "No se pudo devolverle el acceso a esa persona. Intenta de nuevo.",
+                    }, { status: 409 });
+                }
+                // Ya creó su contraseña: entra con la de siempre, sin otro correo.
+                if (existing.hasSignedIn) return jsonResponse({ ok: true, reactivated: true, emailSent: false });
+            }
+
             // En pruebas, el correo que el administrador escribió queda permitido antes de enviar: Auth manda la
             // invitación dentro de esta misma llamada (staging-team-recipients.ts). En producción no hace nada.
             const emailRetainedInStaging = await trustStagingTeamEmail({
@@ -505,6 +416,8 @@ serve(async (req) => {
                 addedBy: profile.userId,
                 source: "invite",
             });
+
+            // Una cuenta nueva se crea aquí; a una que existe y nunca creó su contraseña, el enlace le vuelve a salir.
             const { data: invited, error: inviteError } = await supabase.auth.admin.inviteUserByEmail(email, {
                 data: {
                     invited_organization_id: profile.organizationId,
@@ -517,6 +430,10 @@ serve(async (req) => {
                 },
                 redirectTo: cleanText(body.redirectTo) || undefined,
             });
+            if (inviteError && existing) {
+                // Ya tiene su acceso: solo faltó el correo, que se puede reenviar desde Equipo.
+                return jsonResponse({ ok: true, reactivated: true, emailSent: false, emailError: inviteError.message });
+            }
             if (inviteError) {
                 // El correo no salió: se retira la invitación recién creada para
                 // no dejar una fila fantasma que nadie podrá aceptar nunca.
@@ -532,7 +449,7 @@ serve(async (req) => {
             // `inviteUserByEmail` ya creó la membresía (handle_new_user corre en el mismo INSERT de auth.users): se le
             // pone el grupo aquí, para no tocar handle_new_user, que es el alta de todo registro.
             const invitedUserId = cleanText(invited?.user?.id);
-            if (invitedUserId) {
+            if (invitedUserId && !existing) {
                 const { error: groupError } = await supabase
                     .from("organization_members")
                     .update({ group_id: groupId })
@@ -544,7 +461,12 @@ serve(async (req) => {
             }
 
             // En pruebas, Auth da la invitación por enviada aunque la guarda retenga el correo: la pantalla lo avisa.
-            return jsonResponse({ ok: true, emailRetainedInStaging });
+            return jsonResponse({
+                ok: true,
+                reactivated: Boolean(existing),
+                emailSent: true,
+                emailRetainedInStaging,
+            });
         }
 
         if (action === "revoke_invitation") {
@@ -1325,7 +1247,27 @@ serve(async (req) => {
                 const { data: oldProfile } = await supabase
                     .from("user_profiles").select("email, display_name").eq("id", oldUserId).maybeSingle();
                 const oldEmail = cleanText((oldProfile as UnknownRecord | null)?.email).toLowerCase();
-                if (oldEmail === email) return rejectWith("Ese es el correo de la persona actual. Escribe el de la persona nueva.");
+                if (oldEmail === email) {
+                    return rejectWith(
+                        "Ese es el correo de la persona actual. Si solo quieres corregir su nombre, usa «Cambiar nombre».",
+                    );
+                }
+                // Una cuenta que ya existe no se puede invitar (ver `findExistingAccount`): se rechaza antes de tocar nada.
+                const existing = await findExistingAccount(supabase, profile.organizationId, email);
+                if (existing?.membershipStatus === "active") {
+                    return rejectWith(
+                        "Esa persona ya es parte de tu equipo. Escribe el correo de alguien que aún no tenga cuenta.",
+                        409,
+                    );
+                }
+                if (existing?.membershipStatus) {
+                    return rejectWith(
+                        "Esa persona ya tuvo acceso a tu equipo. Para devolvérselo, quita el acceso a la persona actual "
+                            + "y usa «Devolver acceso» con ella en este grupo.",
+                        409,
+                    );
+                }
+                if (existing) return rejectWith(ACCOUNT_IN_ANOTHER_BUSINESS, 409);
 
                 const check = await checkGroupIsFree(supabase, profile.organizationId, groupId, {
                     exceptUserId: oldUserId,

@@ -1,7 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { CheckCircle2, CreditCard, FileText, Loader2, Mail } from 'lucide-react';
+import { CalendarClock, CheckCircle2, CreditCard, FileText, Loader2, Mail } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -9,44 +9,52 @@ import {
     paymentsOnboardingClient,
     type MyBillingOverview,
     type MyBillingPeriod,
+    type MyOneTimeCharge,
 } from '@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient';
+import type { MonthlyPaymentPolicy } from '@/domain/billing/monthlyPaymentSchedule';
+import { billingNoticeTimeline, periodDeadline, type BillingNoticeTone, type DeadlineMessage } from '../model/monthlyPaymentNotices';
 import { fmtDate, fmtDateTime, money } from './billingFormat';
 import { BankTransferDetails } from './BankTransferDetails';
 import { MemberPaymentBlock } from './MemberPaymentBlock';
+import { ALREADY_PAID_CARD_MESSAGE, blocksNewCardPayment } from '../model/memberPaymentNotice';
 
 const STATUS_LABELS: Record<string, string> = { pending: 'Pendiente', paid: 'Pagado', waived: 'Sin costo' };
 const STATUS_VARIANTS: Record<string, 'default' | 'secondary' | 'outline'> = { pending: 'default', paid: 'secondary', waived: 'outline' };
-const NOTIFICATION_LABELS: Record<string, string> = {
-    COB01: 'Aviso D-7',
-    COB02: 'Aviso D-3',
-    COB03: 'Aviso D-1',
-    COB04: 'Vencimiento',
-    COB05: 'Recordatorio D+1',
-    COB06: 'Recordatorio D+3',
-    COB07: 'Aviso final D+5',
-    COB08: 'Suspensión D+8',
-    COB09: 'Comprobante recibido',
-    COB10: 'Información requerida',
-    COB11: 'Comprobante rechazado',
-    COB12: 'Pago confirmado',
-    COB13: 'Pago y reactivación',
-    COB14: 'Comprobante de cobro disponible',
+const NOTICE_TONE_CLASSES: Record<BillingNoticeTone, string> = {
+    sent: 'text-emerald-700',
+    scheduled: 'text-muted-foreground',
+    failed: 'text-destructive',
+    skipped: 'text-muted-foreground',
+};
+const DEADLINE_CLASSES: Record<DeadlineMessage['tone'], string> = {
+    info: 'border-[#DFDDED] bg-[#F5F5F8] text-[#071D4F]',
+    warning: 'border-amber-200 bg-amber-50 text-amber-900',
+    danger: 'border-red-200 bg-red-50 text-red-900',
 };
 
-const nextActionLabel = (period: MyBillingPeriod, subscriptionStatus?: string) => {
+const nextActionLabel = (period: MyBillingPeriod) => {
     if (period.payment_status !== 'pending') return 'Sin acciones pendientes.';
+    // El plazo de cada pausa lo dice el recuadro de `periodDeadline`, con fecha y hora exactas (nunca un plazo relativo).
     if (period.activeHold?.hold_type === 'proof_pending') return 'Próxima acción: Simplia revisará tu pago.';
-    if (period.activeHold?.hold_type === 'requires_information') return 'Próxima acción: responde la información solicitada dentro de 48 horas.';
-    if (period.activeHold?.hold_type === 'rejected_correction') return 'Próxima acción: corrige el comprobante dentro de 24 horas.';
-    if (subscriptionStatus === 'suspended') return 'Próxima acción: envía el pago; reactivaremos al confirmarlo.';
+    // Se responde cargando un comprobante aquí, nunca contestando el correo: nadie lee esa casilla.
+    if (period.activeHold?.hold_type === 'requires_information') return 'Próxima acción: carga un nuevo comprobante con lo que te pedimos por correo.';
+    if (period.activeHold?.hold_type === 'rejected_correction') {
+        return period.activeHold?.cardPayment
+            ? 'Próxima acción: vuelve a pagar, con tarjeta o por transferencia.'
+            : 'Próxima acción: carga el comprobante corregido.';
+    }
+    // Si pagarla reactiva el servicio (o qué más falta pagar) lo dice el recuadro de `periodDeadline`.
     return 'Próxima acción: paga con tarjeta, o transfiere y adjunta el comprobante.';
 };
 
-export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, paymentMethods, isLoading, error }: {
+export const BillingPeriodsSection = ({ periods, charges, bank, subscriptionStatus, paymentMethods, paymentPolicy, isLoading, error }: {
     periods: MyBillingPeriod[];
+    /** Los cobros únicos del negocio: una cuota vencida también impide reactivar al pagar una mensualidad. */
+    charges: MyOneTimeCharge[];
     bank: Record<string, unknown> | null;
     subscriptionStatus?: string;
     paymentMethods: MyBillingOverview['paymentMethods'];
+    paymentPolicy: MonthlyPaymentPolicy;
     isLoading: boolean;
     error: Error | null;
 }) => {
@@ -65,6 +73,8 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
             paymentsOnboardingClient.confirmRecurringPayphonePayment(input),
         onSuccess: ({ paymentStatus }) => {
             if (paymentStatus === 'approved') toast.success('Pago PayPhone confirmado y conciliado.');
+            // Otro pago saldó la mensualidad antes: nunca invitar a pagar de nuevo.
+            else if (paymentStatus === 'already_paid') toast.info(ALREADY_PAID_CARD_MESSAGE);
             else toast.error('PayPhone no confirmó el pago. Puedes intentar de nuevo o pagar por transferencia.');
             window.history.replaceState({}, '', '/ajustes/facturacion');
             queryClient.invalidateQueries({ queryKey: ['my-billing-periods'] });
@@ -78,25 +88,31 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
     // El botón de redirección de PayPhone queda solo donde la Cajita con sesión no está encendida.
     const redirectCardEnabled = paymentMethods.payphoneSingle && !paymentMethods.payphoneBox;
 
+    // Su retorno, en cambio, se confirma siempre: un pago iniciado antes de encender la Cajita vuelve con
+    // `payphone_return=1` y no tiene otro camino (Codex, PR #167). La Cajita de miembros vuelve sin ese parámetro y la
+    // confirma FacturacionPage. Una sola vez por carga, aunque el efecto corra dos veces.
+    const redirectReturnHandled = useRef(false);
     useEffect(() => {
-        if (!redirectCardEnabled || confirmPayphoneMutation.isPending) return;
+        if (redirectReturnHandled.current) return;
         const params = new URLSearchParams(window.location.search);
         if (params.get('payphone_return') !== '1') return;
         const id = params.get('id') ?? params.get('transactionId') ?? '';
         const clientTransactionId = params.get('clientTransactionId') ?? params.get('clientTxId') ?? '';
-        if (id && clientTransactionId) {
-            confirmPayphoneMutation.mutate({ id, clientTransactionId });
-        }
+        if (!id || !clientTransactionId) return;
+        redirectReturnHandled.current = true;
+        confirmPayphoneMutation.mutate({ id, clientTransactionId });
         // La mutación solo debe dispararse una vez con los parámetros de retorno.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [redirectCardEnabled]);
+    }, []);
 
     return (
-        <section className="space-y-4">
+        <section id="pagos" className="scroll-mt-20 space-y-4">
             <div>
                 <h2 className="font-display text-xl font-bold text-[#071D4F]">Pagos e historial</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                    Paga por transferencia y carga hasta cinco comprobantes, o responde al correo de Facturación adjuntando PNG, JPG o PDF.
+                    {paymentMethods.payphoneBox
+                        ? 'Paga cada mensualidad con tarjeta, o por transferencia subiendo el comprobante aquí (hasta cinco archivos PNG, JPG o PDF).'
+                        : 'Paga cada mensualidad por transferencia y sube el comprobante aquí (hasta cinco archivos PNG, JPG o PDF).'}
                 </p>
             </div>
 
@@ -111,7 +127,10 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
                         <FileText className="h-5 w-5" /> Aún no tienes períodos de facturación cerrados.
                     </div>
                 )}
-                {periods.map((period) => (
+                {periods.map((period) => {
+                    const deadline = periodDeadline(period, paymentPolicy, new Date(), subscriptionStatus, { periods, charges });
+                    const timeline = billingNoticeTimeline(period.notifications);
+                    return (
                     <Card key={period.id}>
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                             <CardTitle className="text-base">{fmtDate(period.period_start)} – {fmtDate(period.period_end)}</CardTitle>
@@ -137,26 +156,29 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
                                     <span>WhatsApp: {period.whatsapp_messages_count}/{period.included_whatsapp_messages} ({period.extra_whatsapp_messages} adicionales, {money.format(Number(period.whatsapp_extras_amount_usd))})</span>
                                     {period.paid_at && <span>Pagado el {fmtDate(period.paid_at)}</span>}
                                 </div>
-                                <p className="mt-1 text-xs font-medium text-foreground">{nextActionLabel(period, subscriptionStatus)}</p>
+                                <p className="mt-1 text-xs font-medium text-foreground">{nextActionLabel(period)}</p>
                             </div>
 
-                            {period.activeHold && (
-                                <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                                    Cobranza pausada: {period.activeHold.reason}
-                                    {period.activeHold.expires_at ? ` · hasta ${fmtDateTime(period.activeHold.expires_at)}` : ' · mientras revisamos tu comprobante'}
+                            {deadline && (
+                                <div className={`flex gap-2 rounded-md border px-3 py-2 text-sm ${DEADLINE_CLASSES[deadline.tone]}`} role={deadline.tone === 'danger' ? 'alert' : undefined}>
+                                    <CalendarClock className="mt-0.5 h-4 w-4 shrink-0" />
+                                    <div>
+                                        <p className="font-semibold">{deadline.title}</p>
+                                        {deadline.detail && <p className="mt-0.5 text-xs">{deadline.detail}</p>}
+                                    </div>
                                 </div>
                             )}
 
-                            {period.notifications.length > 0 && (
+                            {timeline.length > 0 && (
                                 <div className="space-y-1">
-                                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Línea de tiempo</p>
-                                    {period.notifications.slice(0, 4).map((notification) => (
-                                        <div key={notification.id} className="flex items-center justify-between rounded bg-muted/40 px-3 py-2 text-xs">
+                                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Avisos de cobro que te enviamos</p>
+                                    {timeline.map((item) => (
+                                        <div key={item.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded bg-muted/40 px-3 py-2 text-xs">
                                             <span className="flex items-center gap-2">
-                                                <Mail className="h-3.5 w-3.5" />
-                                                {NOTIFICATION_LABELS[notification.template_code.replace('-', '')] ?? notification.template_code}
+                                                <Mail className="h-3.5 w-3.5 shrink-0" />
+                                                {item.label}
                                             </span>
-                                            <span className="text-muted-foreground">{notification.status} · {fmtDateTime(notification.scheduled_for)}</span>
+                                            <span><span className={`font-medium ${NOTICE_TONE_CLASSES[item.tone]}`}>{item.statusText}</span><span className="text-muted-foreground"> · {fmtDateTime(item.at)}</span></span>
                                         </div>
                                     ))}
                                 </div>
@@ -174,7 +196,8 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
                                         payment={period.payment}
                                         paymentMethods={paymentMethods}
                                     />
-                                    {redirectCardEnabled && !period.payment && (
+                                    {/* Solo un pago en revisión lo esconde: un intento sin terminar se reemplaza (Codex, PR #167). */}
+                                    {redirectCardEnabled && !blocksNewCardPayment(period.payment) && (
                                         <Button
                                             size="sm"
                                             variant="outline"
@@ -189,7 +212,8 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
                             )}
                         </CardContent>
                     </Card>
-                ))}
+                    );
+                })}
             </div>
         </section>
     );

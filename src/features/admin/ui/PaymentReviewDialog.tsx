@@ -20,8 +20,14 @@ import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrast
 import type { AdminPaymentDetail, AdminPaymentListItem, PaymentIntentStatus } from "@/features/payments-onboarding/model/types";
 import { PAYMENT_INTENT_STATUS_LABELS, paymentIntentStatusVariant } from "@/features/admin/model/statusLabels";
 import { taxIdLocalName } from "@/domain/billing/taxId";
-import { cardPaymentReviewNotes } from "@/features/admin/model/cardPaymentReview";
-import { PAYMENT_ORIGIN_LABELS } from "@/features/admin/model/statusLabels";
+import {
+    CARD_NO_INFORMATION_REQUEST,
+    canRequestPaymentInformation,
+    cardPaymentReviewNotes,
+    isCardOutsideReview,
+    relatedPaymentNote,
+} from "@/features/admin/model/cardPaymentReview";
+import { PAYMENT_ORIGIN_LABELS, PAYMENT_PROVIDER_LABELS } from "@/features/admin/model/statusLabels";
 
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 
@@ -159,6 +165,11 @@ interface PaymentReviewDialogProps {
      * propia query key aquí en vez de que este componente compartido asuma una fija.
      */
     onSaved: () => void;
+    /**
+     * Abre otro pago del mismo cobro (mensualidad o segunda cuota). Sin esto, Simplia no llegaba a la tarjeta que
+     * quedó apartada mientras decidía el comprobante que la apartó (Codex, PR #167).
+     */
+    onOpenPayment?: (paymentIntentId: string) => void;
 }
 
 /**
@@ -167,7 +178,7 @@ interface PaymentReviewDialogProps {
  * duplicar ~150 líneas de JSX — ambos tabs muestran la misma cola de revisión, solo con
  * distinto filtrado alrededor.
  */
-export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSaved }: PaymentReviewDialogProps) => {
+export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSaved, onOpenPayment }: PaymentReviewDialogProps) => {
     const [visibleComment, setVisibleComment] = useState("");
     const [internalComment, setInternalComment] = useState("");
     const [reason, setReason] = useState("");
@@ -194,7 +205,14 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
     // rechazados/requires_information permanecen como auditoría; una corrección del
     // cliente crea o actualiza el intent y debe pasar de nuevo por pending_review.
     const isReviewable = paymentStatus === "pending_review";
-    const canReopenReview = ["requires_information", "rejected"].includes(paymentStatus);
+    // Una tarjeta que PayPhone pudo cobrar y quedó fuera de la revisión, con su número de transacción: el cobro ya
+    // tenía otro pago en revisión (recordCardPaymentForReview) o nadie recibió la respuesta de PayPhone
+    // (`undetermined`). Se reabre después de mirarla en el panel de PayPhone; la transacción es su comprobante.
+    const isSetAsideCard = isCardOutsideReview(detail?.payment);
+    const relatedPayments = detail?.relatedPayments ?? [];
+    const canReopenReview = ["requires_information", "rejected"].includes(paymentStatus) || isSetAsideCard;
+    // Una tarjeta se aprueba o se rechaza: el negocio no tendría cómo responder a «Pedir info» (Codex, PR #169).
+    const canRequestInfo = canRequestPaymentInformation(detail?.payment);
 
     // Aprobar/rechazar mueven dinero real (o cierran definitivamente un
     // intento de pago) y pasan por maker/checker — un solo admin ya no
@@ -323,6 +341,36 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                                     <p>Pago con tarjeta. Número de transacción PayPhone: <strong>{cardNotes.transactionId}</strong></p>
                                 )}
                                 {cardNotes.warnings.map((warning) => <p key={warning} className="font-medium">{warning}</p>)}
+                            </div>
+                        )}
+
+                        {relatedPayments.length > 0 && (
+                            <div>
+                                <h3 className="mb-2 font-semibold">Otros pagos de este cobro</h3>
+                                <div className="space-y-2">
+                                    {relatedPayments.map((related) => {
+                                        const note = relatedPaymentNote(related);
+                                        return (
+                                            <div key={related.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+                                                <div className="space-y-1">
+                                                    <p className="font-medium">
+                                                        {PAYMENT_PROVIDER_LABELS[related.provider] ?? related.provider} · {money.format(Number(related.total_amount_usd ?? 0))} · {(related.created_at ?? "").slice(0, 10) || "—"}
+                                                    </p>
+                                                    <Badge variant={paymentIntentStatusVariant(related.status as PaymentIntentStatus)}>{PAYMENT_INTENT_STATUS_LABELS[related.status as PaymentIntentStatus] ?? related.status}</Badge>
+                                                    {related.external_transaction_id && (
+                                                        <p className="text-xs text-muted-foreground">Transacción PayPhone: {related.external_transaction_id}</p>
+                                                    )}
+                                                    {note && <p className="text-xs font-medium text-amber-800">{note}</p>}
+                                                </div>
+                                                {onOpenPayment && (
+                                                    <Button type="button" size="sm" variant="outline" onClick={() => onOpenPayment(related.id)}>
+                                                        <Eye className="mr-2 h-4 w-4" /> Abrir
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
                             </div>
                         )}
 
@@ -480,10 +528,15 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                 <DialogFooter className="gap-2 sm:flex-col sm:items-end">
                     {detail && !isReviewable && (
                         <div className="w-full rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-                            {canReopenReview
+                            {isSetAsideCard
+                                ? "Este pago con tarjeta no quedó en revisión: el cobro ya tenía otro pago en revisión o nadie recibió la respuesta de PayPhone. Mira la transacción en el panel de PayPhone. Si se cobró (y el otro pago, si lo hay, se rechazó), reabre la revisión; esto no aprueba el pago. Si el cobro ya se pagó por otra vía, devuelve esta tarjeta en PayPhone."
+                                : canReopenReview
                                 ? "La revisión quedó detenida por la solicitud de corrección. Si el comprobante existente es suficiente, reabre la revisión; esto no aprueba el pago."
                                 : "Este intento no está pendiente de revisión; se conserva como historial y no admite nuevas acciones."}
                         </div>
+                    )}
+                    {detail && isReviewable && !canRequestInfo && (
+                        <p className="w-full text-sm text-muted-foreground">{CARD_NO_INFORMATION_REQUEST}</p>
                     )}
                     <div className="flex w-full flex-wrap items-center justify-between gap-2">
                         <Button variant="outline" disabled={mutation.isPending} onClick={() => onOpenChange(false)}>
@@ -512,7 +565,7 @@ export const PaymentReviewDialog = ({ payment, detail, open, onOpenChange, onSav
                                     Reabrir revisión
                                 </Button>
                             )}
-                            <Button variant="outline" disabled={!detail || !isReviewable || mutation.isPending || !visibleComment.trim()} onClick={() => mutation.mutate({ action: "info" })}>
+                            <Button variant="outline" disabled={!detail || !isReviewable || !canRequestInfo || mutation.isPending || !visibleComment.trim()} onClick={() => mutation.mutate({ action: "info" })}>
                                 <AlertCircle className="mr-2 h-4 w-4" /> Pedir info
                             </Button>
                             <Button

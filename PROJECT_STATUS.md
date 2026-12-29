@@ -282,8 +282,9 @@ El cargo de onboarding está en `billing_settings.onboarding_fee_options`. **La 
 ### 13.2 Cómo se mide
 
 - **SQLs (v3 desde 2026-12-21):** el SQL cobrable es la salida del árbol de «Qué preguntar antes» hacia la cita, la reunión o el equipo humano (`billing_qualified_leads.rule_source = 'qualified_sql'`, una fila por evento de `qualification_sql_events`). **La frontera es por negocio:** rige desde que ese negocio acepta SL-LEGAL-002 dentro de la app; antes de esa fecha sigue cobrando la v2 (`bot_booking`, la cita que agenda el asistente, una fila por cita; reagendar antes de la fecha anterior no cobra otra vez). En prueba gratuita se registra y no se cobra. Las filas `legacy_label` (regla v1, «primera vez interesado») se conservan; para borrar una, borra también su evento en `cw.conversation_label_events_v2`, o reaparece en 15 minutos. [Definición v3.0](docs/ajustes/DEFINICION_OPERATIVA_SQL_v3.0.md).
-- **WhatsApp:** `count_whatsapp_messages`, salientes no privados, en vivo. Los mensajes de un humano también cuentan.
+- **WhatsApp:** `count_whatsapp_messages`, salientes no privados, en vivo. Los mensajes de un humano también cuentan. El cierre corre desde pg_cron (`auth.role()` nulo): hasta `20261228150000` la guarda de la función lo rechazaba y **todos los períodos cerrados guardaron 0** (Metrovalores tenía 36). Sin efecto en dinero, porque el mensaje extra cuesta $0; las fotos ya cerradas no se reescriben.
 - **Cierre:** `close_due_billing_periods()` escribe el snapshot del período y su factura.
+- **Cobro mensual** ([SL-PMO-007 v1.2](docs/business/SL-PMO-007_Implementacion_Modulo_Cobranzas_MVP_v1.2.md) §2): avisos con el monto aproximado 7, 3 y 1 día antes; el día del cierre «ya puedes pagar», con tarjeta o transferencia; plazo hasta el día 7; suspensión el día 8. Los días salen de `billing_settings.recurring_dunning` y la app y los correos los calculan con `monthlyPaymentSchedule` (copia exacta TS ↔ Deno). Pagar por adelantado quedó descartado (§2.0).
 - **Descuentos recurrentes:** [`CODIGOS_DESCUENTO_INTERNOS.md`](docs/admin/CODIGOS_DESCUENTO_INTERNOS.md). Un neto de 0 nace `waived`.
 
 ### 13.3 Identificación fiscal
@@ -310,15 +311,15 @@ El primero es `admin@simpliaconsulting.com`.
 
 ### 13.8 PayPhone
 
-**Transferencia manual y tarjeta por PayPhone están activas** (`billing_settings.active_payment_provider`). El panel ya autoriza `simplialeads.com`, y el dueño confirmó un pago real con tarjeta. Antes de tocar PayPhone, lee [`PAYPHONE_GOLIVE_ESTADO.md`](docs/payments-qa/PAYPHONE_GOLIVE_ESTADO.md).
+**Transferencia manual y tarjeta por PayPhone están activas** (`billing_settings.active_payment_provider`). El panel ya autoriza `simplialeads.com`, y el dueño confirmó un pago real con tarjeta. Antes de tocar PayPhone, lee [`PAYPHONE_GOLIVE_ESTADO.md`](docs/payments-qa/PAYPHONE_GOLIVE_ESTADO.md)
+
+**Segunda cuota del onboarding y tarjeta con sesión** (en producción desde el 2026-12-29): Simplia envía a cobrar la segunda cuota desde `/admin`, y el negocio paga desde Facturación la cuota y las mensualidades, con tarjeta (Cajita de PayPhone) o por transferencia. Detalle: [`SEGUNDA_CUOTA_Y_TARJETA_DE_MIEMBROS.md`](docs/payments-qa/SEGUNDA_CUOTA_Y_TARJETA_DE_MIEMBROS.md)..
 
 ---
 
 ## 14. «Entrar como administrador»
 
-`platform_admin` abre la app real de un negocio. `src/lib/adminViewContext.ts` guarda el objetivo en memoria y `src/lib/supabase.ts` agrega `x-admin-view-account` y `x-admin-view-organization` solo a `/rest/v1/*` y a las funciones de `ADMIN_VIEW_EDGE_FUNCTIONS`. Una función nueva que respalde una pantalla necesita ese tratamiento, o dará 403 o vacío.
-
-Pendiente de «a producción» (rama `feat/segunda-cuota`): cobro de la segunda cuota del onboarding desde `/admin` y pago con tarjeta de los negocios con sesión (cuota y mensualidades). Falta aplicar la migración `20261215121000`, redesplegar `payments-onboarding-api` y `send-billing-reminders`, y un smoke test con tarjeta real de $1 en un negocio de prueba. Detalle: `docs/payments-qa/SEGUNDA_CUOTA_Y_TARJETA_DE_MIEMBROS.md`.
+`platform_admin` abre la app real de un negocio. `src/lib/adminViewContext.ts` guarda el objetivo por pestaña (`sessionStorage`, para que la vista sobreviva al volver de PayPhone, Google o Microsoft) y `src/lib/supabase.ts` agrega `x-admin-view-account` y `x-admin-view-organization` solo a `/rest/v1/*` y a las funciones de `ADMIN_VIEW_EDGE_FUNCTIONS`. Una función nueva que respalde una pantalla necesita ese tratamiento, o dará 403 o vacío.
 
 ### 14.2 Punto único de control
 
@@ -391,6 +392,7 @@ Lo que falta construir o decidir. **Esto no se borra por antiguo:** sale de aqu�
 | Recordatorios de pago | Pospuesto. Se retoma con plantillas utility; la carga de cartera vencida va aparte | SL-PMO-018 |
 | Campañas puntuales | Construidas por WhatsApp (ventana abierta, plantillas, Excel, tandas, insights). Desplegadas en producción el 2026-11-09. Falta la QA en vivo, que hará el dueño con Prodeseg Test en Chatwoot Cloud. Faltan también el canal Email, la baja automática por «BAJA», plantillas con multimedia y estados de entrega/lectura. Costos de WhatsApp: falta descontar los 1 000 mensajes de servicio gratis del mes y tomar el costo real de los webhooks de estado de Meta | [manual](docs/campaigns/CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md) §9 y §11, [costos](docs/campaigns/COSTOS_Y_TARIFAS_WHATSAPP.md) §7 |
 | Cobro recurrente con tarjeta | **Hace falta un VPS en Ecuador**, porque PayPhone bloquea llamadas de servidores de fuera y el cobro corre sin navegador. El proxy ya está escrito (`infra/payphone-proxy/`). Hoy el recurrente es manual | [checklist](docs/payments-qa/PAYPHONE_GOLIVE_ESTADO.md) §6, SL-PMO-003, SL-PMO-006 |
+| Checkout inicial con tarjeta: las protecciones que ya tiene la tarjeta con sesión | Seis huecos del primer pago (C1–C7): un cobro hecho puede quedar sin registro (el regreso se borra antes de avisar al servidor), aprueba con lo que dice el navegador si el servidor no logra comprobar (decisión del dueño; recomendado «En verificación»), cancela sin aviso una respuesta que nunca llegó o un monto distinto, no marca un pago doble, un «no aprobado» tardío pisa una aprobación hecha en paralelo, el rechazo se explica como «Registramos tu intento de pago», y el aviso automático de PayPhone nunca llegó a producción (revisar su URL en PayPhone Developer). No es urgente: 5 intentos en cuatro meses y ninguno cayó ahí. Camino: rama con pruebas que reproduzcan → pruebas con el modo Prueba de PayPhone → «a producción» | [PAGOS_CON_TARJETA_QUE_FALLAN.md §5](docs/payments-qa/PAGOS_CON_TARJETA_QUE_FALLAN.md) |
 | Factura electrónica SRI | Emisión automática; recomendación API-first: Dátil. Hoy es manual | SL-PMO-002 |
 | Varios proyectos por negocio | Solo falta la interfaz: mostrar `ProjectList` a `company_owner` y `company_admin`. El backend ya lo soporta | §9.2 |
 | LinkedIn como fuente | «Próximamente» en el onboarding | — |

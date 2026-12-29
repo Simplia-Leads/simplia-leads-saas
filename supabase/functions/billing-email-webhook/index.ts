@@ -77,6 +77,9 @@ const handleDeliveryEvent = async (
             await supabase.from("billing_notification_deliveries").insert({
                 organization_id: typed.organization_id,
                 billing_period_id: typed.billing_period_id || null,
+                // La segunda cuota también rebota. Sin su cobro, send-billing-reminders trataba el respaldo como aviso
+                // de renovación y lo suprimía (`renewal_changed`): el correo de respaldo nunca salía (Codex, PR #167).
+                one_time_charge_id: cleanText((typed as UnknownRecord).one_time_charge_id) || null,
                 cycle_due_at: typed.cycle_due_at,
                 event_code: `${cleanText(typed.event_code)}_fallback`,
                 template_code: typed.template_code,
@@ -88,7 +91,7 @@ const handleDeliveryEvent = async (
                 scheduled_for: now,
                 idempotency_key: `${cleanText(typed.idempotency_key)}/fallback`,
                 payload: { ...((typed.payload as UnknownRecord | undefined) ?? {}), fallback_for_delivery_id: typed.id },
-            }).select("id").maybeSingle();
+            } as never).select("id").maybeSingle();
         } else if (cleanText(typed.billing_period_id)) {
             await supabase.from("billing_collection_cases").upsert({
                 organization_id: typed.organization_id,

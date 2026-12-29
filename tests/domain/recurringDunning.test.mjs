@@ -34,7 +34,8 @@ for (const [days, eventCode, templateCode] of [
     [-3, "upcoming_d3", "COB-02"],
     [-1, "upcoming_d1", "COB-03"],
     [0, "due_d0", "COB-04"],
-    [1, "overdue_d1", "COB-05"],
+    // El primer correo después del cierre es «ya puedes pagar» (2026-12-28): antes era «1 día pendiente».
+    [1, "due_d0", "COB-04"],
     [3, "overdue_d3", "COB-06"],
     [5, "overdue_d5", "COB-07"],
     [8, "suspended_d8", "COB-08"],
@@ -51,6 +52,27 @@ for (const [days, eventCode, templateCode] of [
         assert.equal(result.shouldNotify, true);
     });
 }
+
+test("«ya puedes pagar» sale una sola vez hasta el día 2 y nunca después de «1 día pendiente»", () => {
+    for (const days of [0, 1, 2]) {
+        assert.equal(resolveRecurringDunning({ periodEnd: DUE, paymentStatus: "pending", now: at(days) }).templateCode, "COB-04", `D+${days}`);
+        const queued = resolveRecurringDunning({ periodEnd: DUE, paymentStatus: "pending", now: at(days), firstNoticeQueued: true });
+        assert.equal(queued.templateCode, null, `D+${days} con el primer aviso ya enviado`);
+        assert.equal(queued.shouldNotify, false);
+    }
+    assert.equal(
+        resolveRecurringDunning({ periodEnd: DUE, paymentStatus: "pending", now: at(3), firstNoticeQueued: true }).templateCode,
+        "COB-06",
+    );
+});
+
+test("los avisos previos siguen los días de la configuración", () => {
+    const config = { ...RECURRING_DUNNING_V2, preventiveDaysBefore: [2, 10] };
+    const resolve = (days) => resolveRecurringDunning({ periodEnd: DUE, paymentStatus: "pending", now: at(-days) }, config);
+    assert.deepEqual([resolve(10).eventCode, resolve(10).templateCode], ["upcoming_d10", "COB-01"]);
+    assert.deepEqual([resolve(2).eventCode, resolve(2).templateCode], ["upcoming_d2", "COB-02"]);
+    assert.equal(resolve(7).templateCode, null);
+});
 
 test("D+1 marca past_due y D+8 suspende", () => {
     assert.equal(resolveRecurringDunning({ periodEnd: DUE, paymentStatus: "pending", now: at(1) }).subscriptionAction, "mark_past_due");
