@@ -1,6 +1,6 @@
 # Incidente: una asesora reinvitada veía «Pago inicial pendiente» (Metrovalores, 2026-12-28)
 
-**Estado:** en producción desde el 2026-12-28, como arreglo urgente por decisión del dueño (PR #166): migración `20261228130000_acceso_de_miembros_reinvitados.sql` aplicada, `invite-organization-member` desplegada (versión 65, `verify_jwt` sin cambios) y la app publicada. Comprobado solo leyendo: las tres funciones existen y la invitación atascada sigue pendiente con su grupo libre, así que la asesora queda activa sola en cuanto vuelva a entrar. Falta llevarlo a pruebas (integrar `main` en `staging`).
+**Estado:** en producción desde el 2026-12-28, como arreglo urgente por decisión del dueño (PR #166): migración `20261228130000_acceso_de_miembros_reinvitados.sql` aplicada, `invite-organization-member` desplegada (versión 65, `verify_jwt` sin cambios) y la app publicada. Comprobado solo leyendo: las tres funciones existen y la invitación atascada sigue pendiente con su grupo libre, así que la asesora queda activa sola en cuanto vuelva a entrar. En pruebas desde el 2026-12-29, al integrar `main` en `staging`.
 
 ## 1. Qué vio el negocio
 
