@@ -111,7 +111,7 @@ const reportSalesToMeta = async (supabase: SupabaseClient, organizationId: strin
     sales.length ? metaSaleOutcome(await sendSaleEvents(supabase, { organizationId, sales })) : null;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CHATWOOT_CONVERSATION = /^\d+$/;
+const LEAD_CONVERSATION = /^-?\d+$/; // Chatwoot (positivo) o un lead importado/venta manual (negativo, solo en la base: isImportedLeadId)
 const MAX_REASON = 500;
 const PAGE_MAX = 100;
 
@@ -342,7 +342,7 @@ serve(async (req) => {
                 isUuid(userId)
                     ? groupNames.get(userId as string) ?? memberNameAt(identityIndex, userId as string, at, names.get(userId as string) ?? null)
                     : null;
-            const conversationIds = [...new Set(rows.map((row) => row.conversation_id).filter((id): id is string => Boolean(id) && CHATWOOT_CONVERSATION.test(id!)))];
+            const conversationIds = [...new Set(rows.map((row) => row.conversation_id).filter((id): id is string => Boolean(id) && LEAD_CONVERSATION.test(id!)))];
             const leads = new Map<string, { name: string | null; contact: string | null }>();
             if (conversationIds.length) {
                 const { data: conversations } = await supabase.schema("cw").from("conversations_current_v2")
@@ -442,7 +442,7 @@ serve(async (req) => {
         if (action === "followup_eligibility" || action === "enroll_followup") {
             if (!caller.isLeadAdmin && !caller.isAdvisor) return fail(403, "Tu rol no puede gestionar leads.");
             const conversationId = cleanText(body.conversationId);
-            if (!CHATWOOT_CONVERSATION.test(conversationId)) return fail(400, "Falta la conversación.");
+            if (!LEAD_CONVERSATION.test(conversationId)) return fail(400, "Falta la conversación.");
             const { data: entry } = await db.from("lead_history_entries")
                 .select("id, owner_user_id, exit_label")
                 .eq("organization_id", caller.organizationId)
@@ -700,7 +700,7 @@ serve(async (req) => {
                     }
                 }
 
-                if (!type || !approvalAction || !conversationId || !CHATWOOT_CONVERSATION.test(conversationId)) {
+                if (!type || !approvalAction || !conversationId || !LEAD_CONVERSATION.test(conversationId)) {
                     return await markObsolete("Este tipo de solicitud todavía no se aprueba desde aquí.");
                 }
                 const access = await chatwootAccess();
@@ -819,7 +819,7 @@ serve(async (req) => {
         if (!caller.isLeadAdmin && !caller.isAdvisor) return fail(403, "Tu rol no puede gestionar leads.");
 
         const conversationId = cleanText(body.conversationId);
-        if (!CHATWOOT_CONVERSATION.test(conversationId)) return fail(400, "Falta la conversación.");
+        if (!LEAD_CONVERSATION.test(conversationId)) return fail(400, "Falta la conversación.");
 
         const access = await chatwootAccess();
         if (access instanceof Response) return access;
