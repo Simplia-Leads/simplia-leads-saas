@@ -99,6 +99,35 @@ test("una pausa por corrección pide la acción con su plazo exacto; no dice «e
     assert.match(review.text, /^Mensualidad: Estamos revisando tu pago\. Mientras lo revisamos, el servicio sigue activo/);
 });
 
+test("un pago con tarjeta rechazado pide volver a pagar, no corregir un comprobante (Codex, PR #171)", () => {
+    // Si PayPhone no cobró un pago con tarjeta «En verificación», Simplia lo rechaza para que la deuda vuelva a la
+    // cobranza. La pausa de 24 horas de ese rechazo decía «Tu comprobante fue rechazado… carga el comprobante
+    // correcto», con el botón «Corregir»: el negocio nunca envió un comprobante.
+    const card = { ...REJECTED, cardPayment: true };
+    const banner = notices.pendingPaymentBanner([{ ...PERIOD, activeHold: card }], POLICY, NOW, "past_due");
+    assert.equal(banner.action, "Pagar");
+    assert.match(banner.text, /^Mensualidad: No pudimos aprobar tu pago con tarjeta: vuelve a pagar antes del 30 de diciembre a las 14:06\./);
+    assert.match(banner.text, /Puedes pagar de nuevo con tarjeta o por transferencia/);
+    assert.doesNotMatch(banner.text, /comprobante/i);
+    const info = notices.periodDeadline({ ...PERIOD, activeHold: { ...INFO, cardPayment: true } }, POLICY, NOW, "active");
+    assert.equal(info.title, "Necesitamos más información sobre tu pago con tarjeta: envíala antes del 31 de diciembre a las 14:06.");
+    assert.doesNotMatch(info.detail, /vuelve a cargar el comprobante/);
+    // Con el servicio suspendido, tampoco promete que sigue activo.
+    assert.match(notices.pendingPaymentBanner([{ ...PERIOD, activeHold: card }], POLICY, NOW, "suspended").text, /sigue suspendido/);
+    // Una transferencia rechazada sigue pidiendo el comprobante correcto.
+    assert.equal(notices.pendingPaymentBanner([{ ...PERIOD, activeHold: REJECTED }], POLICY, NOW, "past_due").action, "Corregir");
+    // En la línea de tiempo, COB-11 no afirma que hubo un comprobante.
+    assert.equal(notices.billingNoticeLabel({ event_code: "proof_rejected", template_code: "COB-11" }), "Pago no aprobado");
+
+    // «Próxima acción» de Facturación, y el servidor: marca la pausa del rechazo y se la pasa a la pantalla sin la
+    // metadata interna.
+    assert.match(read("../../src/features/billing/ui/BillingPeriodsSection.tsx"), /activeHold\?\.cardPayment/);
+    const api = read("../../supabase/functions/payments-onboarding-api/index.ts");
+    assert.match(api, /card_payment: isCardPaymentIntent\(typedPayment\)/);
+    assert.match(api, /activeHold: memberHoldView\(/);
+    assert.match(api, /cardPayment: \(metadata as UnknownRecord \| null\)\?\.card_payment === true/);
+});
+
 test("con el servicio ya suspendido, ninguna pausa promete que sigue activo", () => {
     for (const hold of [REVIEW, REJECTED, INFO, { hold_type: "manual_admin", expires_at: null, reason: "" }]) {
         const banner = notices.pendingPaymentBanner([{ ...PERIOD, activeHold: hold }], POLICY, NOW, "suspended");

@@ -8,6 +8,7 @@
 | Runbook completo | `SL-PMO-004_Paso_a_Produccion_PayPhone` (docs/business) |
 | Guía operativa (recurrente, ambos métodos) | `SL-PMO-005_Guia_Operativa_Pagos_Facturacion` (docs/business) |
 | Checklist de activación del cobro recurrente | **§6 de este documento** — léelo ANTES de montar el proxy/VPS o de tocar `billing_collection_features`, para no encender solo una mitad del sistema. |
+| Si un pago con tarjeta falla | [`PAGOS_CON_TARJETA_QUE_FALLAN.md`](PAGOS_CON_TARJETA_QUE_FALLAN.md): caso por caso en el primer pago, la segunda cuota y la mensualidad, y el plan para el checkout. |
 
 ---
 
@@ -50,32 +51,22 @@ Poner `active_payment_provider.online = []` (SQL en `billing_settings`) → apag
 El token de producción se manejó en una sesión de chat el 2026-07-21 → **rotar el `PAYPHONE_TOKEN`** (y regenerar el `SUPABASE_ACCESS_TOKEN` usado) cuando sea posible.
 
 ## Nota de seguridad del modelo (concesión Cajita)
-Mientras no exista el **proxy** (SL-PMO-003), el backend **no re-verifica** cada pago (geo-bloqueo del Confirm) y confía en lo que reporta el navegador. Es aceptable para volumen bajo **revisando cada pago a mano en el panel de PayPhone**. Migrar al proxy (~USD 9–15/mes) cuando se cumpla un disparador de SL-PMO-003 §7-bis (primer cliente real con tarjeta, volumen, etc.).
+Sin el **proxy** (SL-PMO-003), el servidor **intenta** comprobar cada pago con PayPhone, y lo logra: el pago real de $1 del 2026-08-19 quedó comprobado por el servidor. Si no lo logra, el checkout todavía **aprueba con lo que reporta el navegador**, mientras que la tarjeta con sesión (§7) deja el pago «En verificación». Es aceptable para volumen bajo **revisando cada pago a mano en el panel de PayPhone**. El plan para cerrar esa concesión y los otros huecos del checkout está en `PAGOS_CON_TARJETA_QUE_FALLAN.md` §5. Migrar al proxy (~USD 9–15/mes) sigue atado a un disparador de SL-PMO-003 §7-bis (primer cliente real con tarjeta, volumen, etc.).
 
 ## 6. Cobro recurrente (renovación mensual) — checklist de activación
 
-**No confundir con el pago inicial** (checkout/onboarding, §§1-5 de este documento) — es un sistema aparte, con su propio interruptor, y hoy está deliberadamente apagado porque no hay ningún cliente real pagando una mensualidad todavía (solo negocios de prueba). Repasado a fondo el 2026-09-15 investigando el módulo Partners (`docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md`).
+**No confundir con el pago inicial** (checkout/onboarding, §§1-5 de este documento): es un sistema aparte, con su propio interruptor. Lo que está apagado a propósito es el **cobro automático** de la renovación (Botón de Pago por redirección o tarjeta guardada, §6.3). La mensualidad la paga el negocio, por transferencia o con la tarjeta con sesión (§7), y los recordatorios de §6.2 están encendidos.
 
 ### 6.1 Los dos correos son sistemas DISTINTOS — no confundirlos
 
 | Correo | ¿Cuándo sale? | ¿Depende de `notifications_enabled`? |
 |---|---|---|
 | **Confirmación/comprobante del pago inicial** (`PAY-INITIAL-APPROVED`/`PAY-INITIAL-RECEIPT`, `approveCheckoutPayment` en `payments-onboarding-api`) | Al aprobar el primer pago del negocio — **por transferencia o por PayPhone, da igual** | **No** — sale siempre, sin importar el flag. Es lo que ya viste funcionar (el smoke test de $1, la activación de Test 3, etc.) |
-| **Recordatorios/mora de la renovación mensual** (COB-01 a COB-08, ver §6.2) | Según el calendario de días de §6.2, cuando un período de `organization_billing_periods` sigue sin pagar | **Sí** — hoy apagado para TODOS los negocios por igual, sin importar si van a pagar por transferencia o por PayPhone. No hay ninguna diferencia entre los dos métodos en este punto: **cuando se encienda, llega igual para transferencia que para PayPhone** — el calendario no sabe ni le importa cómo va a terminar pagando el negocio, solo mira si el período ya está `paid` o no. |
+| **Recordatorios/mora de la renovación mensual** (COB-01 a COB-08, ver §6.2) | Según el calendario de días de §6.2, cuando un período de `organization_billing_periods` sigue sin pagar | **Sí**, y está **encendido** para todos los negocios (`notifications_enabled = true`, sin ensayo, política v2). Llega igual para transferencia que para tarjeta: el calendario no sabe cómo va a pagar el negocio, solo mira si el período ya está `paid`. |
 
-### 6.2 Calendario de recordatorios (ya construido, corre todos los días, pero en modo simulación)
+### 6.2 Calendario de recordatorios (encendido)
 
-`billing_settings.recurring_dunning` (política v2):
-
-| Cuándo | Qué pasa |
-|---|---|
-| 7, 3 y 1 día **antes** de vencer | Correo preventivo (COB-01/02/03) — solo si el negocio no tiene ya una deuda abierta |
-| Día 1, 3, 5 **después** de vencer | Correo de mora (COB-05/06/07), cada vez más urgente |
-| Día 8 | Se marca "suspendido" (COB-08) |
-| Día 15 | Caso interno de cobranza, prioridad alta, para que Simplia lo trabaje a mano (`billing_collection_cases`, stage `escalation_d15`) |
-| Día 30 | Caso interno "revisión de cancelación", prioridad urgente (stage `cancellation_review_d30`) |
-
-El cron `billing-send-reminders` (diario) SÍ corre y SÍ calcula todo esto en producción hoy mismo — pero como `billing_settings.billing_collection_features.notifications_enabled = false`, se queda en "esto es lo que habría mandado" (`dryRun`) y no manda ningún correo real ni crea los casos de cobranza de los días 15/30. Verificado en vivo el 2026-09-15: `{"dry_run":true,"notifications_enabled":false,"payphone_single_charge_enabled":false,"payphone_tokenized_enabled":false,"suspension_v2_enabled":false,"inbound_proof_enabled":false}`.
+El calendario y sus textos los manda **SL-PMO-007 §2** (`docs/business/SL-PMO-007_Implementacion_Modulo_Cobranzas_MVP_v1.2.md`), con los días de `billing_settings.recurring_dunning` (política v2): avisos con el monto aproximado 7, 3 y 1 día antes del cierre (COB-01/02/03), «ya puedes pagar» en la primera corrida después del cierre (COB-04), recordatorios a los 3 y 5 días (COB-06/07), suspensión el día 8 (COB-08) y casos internos de cobranza a los días 15 y 30 (`billing_collection_cases`, `escalation_d15` y `cancellation_review_d30`). El cron `billing-send-reminders` corre todos los días con `notifications_enabled = true` y sin ensayo. No se copia aquí para que no haya dos calendarios.
 
 ### 6.3 Por qué PayPhone recurrente está apagado (no es un bug)
 
@@ -89,12 +80,12 @@ Empezar un pago con el Botón de Pago de la mensualidad (`prepareRecurringPaypho
 2. Configurar `PAYPHONE_PROXY_URL`/`PAYPHONE_PROXY_SECRET` como secretos de las Edge Functions (`supabase secrets set`).
 3. Probar el proxy de forma aislada antes de tocar ningún flag (una llamada de prueba al proxy, no todavía al flujo real de cobro).
 4. Recién ahí, `update public.billing_settings set value = jsonb_set(value, '{payphone_single_charge_enabled}', 'true') where key = 'billing_collection_features';` — esto habilita el botón de PayPhone para la renovación mensual.
-5. **Independiente de lo anterior** — decidir si también se enciende `notifications_enabled` (los correos de recordatorio/mora de §6.2). No dependen técnicamente uno del otro, pero tiene poco sentido cobrar de verdad sin avisarle antes al negocio que le toca pagar — revisar juntos antes del primer cliente real.
+5. `notifications_enabled` ya está encendido (§6.2): los recordatorios salen con o sin el proxy, así que no hay nada que encender aquí.
 6. Probar el ciclo completo con un negocio de prueba antes de dejarlo andando para negocios reales: período vence → correo preventivo real → pago real por PayPhone → confirmación automática → sin intervención humana.
 7. Actualizar este documento (§6) y `docs/admin/PARTNERS_PROGRAMA_REFERIDOS.md` si cambia algo del flujo de detección de "3er mes pagado" del programa de partners (hasta 2026-11-09 era el 2º mes — ver §9 de ese documento) — esa lógica lee la misma columna `organization_billing_periods.payment_status`, así que no necesita ningún cambio propio, pero vale la pena confirmarlo cuando se active de verdad.
 
 Detalle operativo completo (ambos métodos): `SL-PMO-005_Guia_Operativa_Pagos_Facturacion` (docs/business). Implementación técnica del cobro recurrente: `docs/payments-qa/RECURRING_BILLING_IMPLEMENTACION.md`.
 
-## 7. Pago con tarjeta de los negocios con sesión (pendiente de «a producción»)
+## 7. Pago con tarjeta de los negocios con sesión (en producción desde el 2026-12-29)
 
-Además del pago inicial (checkout público) y del cobro recurrente tokenizado (§6, apagado), hay un tercer camino: **el negocio con sesión paga con la Cajita desde Facturación**, la segunda cuota del onboarding y las mensualidades (`prepare_member_payphone_cajita` / `confirm_member_payphone_cajita`, interruptor `payphone_box_member_enabled`, que frena solo los pagos nuevos). Lo que **no** cambia: sigue sin proxy, así que el servidor intenta confirmar con PayPhone y, si el geo-bloqueo se lo impide, el pago queda **«En verificación»** y Simplia lo comprueba a mano en el panel de PayPhone antes de aprobar (el aviso lleva el número de transacción). Un monto distinto al esperado nunca se aprueba solo. Detalle, tabla de decisiones y límites: `SEGUNDA_CUOTA_Y_TARJETA_DE_MIEMBROS.md`. **Falta el smoke test con tarjeta real de $1 en un negocio de prueba.**
+Además del pago inicial (checkout público) y del cobro recurrente tokenizado (§6, apagado), hay un tercer camino: **el negocio con sesión paga con la Cajita desde Facturación**, la segunda cuota del onboarding y las mensualidades (`prepare_member_payphone_cajita` / `confirm_member_payphone_cajita`, interruptor `payphone_box_member_enabled`, que frena solo los pagos nuevos). Lo que **no** cambia: sigue sin proxy, así que el servidor intenta confirmar con PayPhone y, si el geo-bloqueo se lo impide, el pago queda **«En verificación»** y Simplia lo comprueba a mano en el panel de PayPhone antes de aprobar (el aviso lleva el número de transacción). Un monto distinto al esperado nunca se aprueba solo. Detalle, tabla de decisiones y límites: `SEGUNDA_CUOTA_Y_TARJETA_DE_MIEMBROS.md`. Qué pasa en cada caso en que un pago falla, comparado con el checkout: `PAGOS_CON_TARJETA_QUE_FALLAN.md`. **Falta el smoke test con tarjeta real de $1 en un negocio de prueba.**

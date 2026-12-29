@@ -712,6 +712,8 @@ export interface BillingDunningHoldSummary {
     reason: string;
     starts_at: string;
     expires_at: string | null;
+    /** La pausa vino de revisar un pago con tarjeta: rechazado, se vuelve a pagar (no hay comprobante que corregir). */
+    cardPayment?: boolean;
 }
 
 export interface MyBillingPeriod {

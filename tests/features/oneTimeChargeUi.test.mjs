@@ -54,6 +54,14 @@ test("una tarjeta sin confirmar pide verificar en PayPhone y muestra el número 
     assert.equal(notes.unconfirmedCard, true);
     assert.equal(notes.transactionId, "98765");
     assert.ok(notes.warnings.includes("Verifica este pago en tu panel de PayPhone antes de aprobar."));
+    // Codex, PR #171: si PayPhone no lo cobró, no basta con «no hacer nada»: mientras siga en revisión, la cobranza de
+    // ese cobro queda en pausa. Lo dicen la ventana de revisión y el aviso a Simplia.
+    assert.ok(notes.warnings.some((warning) => /Si PayPhone no lo cobró, recházalo/.test(warning) && /queda en pausa/.test(warning)));
+    const server = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8");
+    const verifyingAlert = /verifying: \{[\s\S]*?lead: "([^"]*)"/.exec(server)?.[1] ?? "";
+    assert.match(verifyingAlert, /si no se cobró, recházalo/);
+    const mismatchAlert = /amount_mismatch: \{[\s\S]*?lead: "([^"]*)"/.exec(server)?.[1] ?? "";
+    assert.match(mismatchAlert, /recházalo/);
 });
 
 test("una tarjeta que el servidor confirmó no pide verificación; una transferencia nunca", () => {
@@ -71,6 +79,9 @@ test("avisos de monto distinto y de posible pago doble se ven al revisar", () =>
     });
     assert.ok(notes.warnings.some((warning) => /no coincide/.test(warning) && /10\.00/.test(warning)));
     assert.ok(notes.warnings.some((warning) => /pago doble/i.test(warning)));
+    // Qué hacer con cada uno: el de otro monto se devuelve y se rechaza; el pago doble en revisión no se puede aprobar.
+    assert.ok(notes.warnings.some((warning) => /no coincide/.test(warning) && /recházalo/.test(warning)));
+    assert.ok(notes.warnings.some((warning) => /pago doble/i.test(warning) && /recházalo para cerrarlo/.test(warning)));
 });
 
 test("una tarjeta apartada por otro pago en revisión dice qué decidir y se puede reabrir desde /admin", () => {

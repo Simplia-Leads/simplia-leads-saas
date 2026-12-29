@@ -38,7 +38,8 @@ const FIXED_LABELS: Record<string, string> = {
     "COB-08": "Servicio suspendido",
     "COB-09": "Recibimos tu comprobante",
     "COB-10": "Necesitamos información de tu pago",
-    "COB-11": "Comprobante rechazado",
+    // Vale para un comprobante y para un pago con tarjeta que Simplia rechazó (Codex, PR #171).
+    "COB-11": "Pago no aprobado",
     "COB-12": "Pago confirmado",
     "COB-13": "Pago confirmado y servicio reactivado",
     "COB-14": "Comprobante de cobro disponible",
@@ -75,6 +76,8 @@ export interface HoldForMessage {
     hold_type: string;
     expires_at?: string | null;
     reason?: string | null;
+    /** La pausa vino de revisar un pago con tarjeta, no un comprobante (`card_payment` en su metadata, PR #171). */
+    cardPayment?: boolean;
 }
 
 export interface PeriodForDeadline {
@@ -131,17 +134,34 @@ export const heldPaymentMessage = (
                 detail: serviceWhileHeld("Mientras lo revisamos, el servicio sigue activo y no se suspende. Te avisamos por correo cuando lo confirmemos."),
                 action: "Ver el pago",
             };
-        case "requires_information":
+        case "requires_information": {
+            const about = hold.cardPayment ? "tu pago con tarjeta" : "tu pago";
             return {
                 tone: suspended ? "danger" : "warning",
                 title: until
-                    ? `Necesitamos más información sobre tu pago: envíala antes del ${until}.`
-                    : "Necesitamos más información sobre tu pago.",
-                detail: ["Revisa el correo que te enviamos y vuelve a cargar el comprobante con lo que falta.",
-                    serviceWhileHeld(`Hasta entonces el servicio no se suspende. ${ifLate}`)].filter(Boolean).join(" "),
+                    ? `Necesitamos más información sobre ${about}: envíala antes del ${until}.`
+                    : `Necesitamos más información sobre ${about}.`,
+                detail: [hold.cardPayment
+                    ? "Revisa el correo que te enviamos y carga en Facturación lo que te pedimos."
+                    : "Revisa el correo que te enviamos y vuelve a cargar el comprobante con lo que falta.",
+                serviceWhileHeld(`Hasta entonces el servicio no se suspende. ${ifLate}`)].filter(Boolean).join(" "),
                 action: "Enviar",
             };
+        }
         case "rejected_correction":
+            // Un pago con tarjeta rechazado (PayPhone no lo cobró, o cobró otro monto y se devolvió) se vuelve a pagar:
+            // no hay comprobante que corregir (Codex, PR #171).
+            if (hold.cardPayment) {
+                return {
+                    tone: suspended ? "danger" : "warning",
+                    title: until
+                        ? `No pudimos aprobar tu pago con tarjeta: vuelve a pagar antes del ${until}.`
+                        : "No pudimos aprobar tu pago con tarjeta.",
+                    detail: ["Revisa el motivo en el correo que te enviamos. Puedes pagar de nuevo con tarjeta o por transferencia.",
+                        serviceWhileHeld(`Hasta entonces el servicio no se suspende. ${ifLate}`)].filter(Boolean).join(" "),
+                    action: "Pagar",
+                };
+            }
             return {
                 tone: suspended ? "danger" : "warning",
                 title: until

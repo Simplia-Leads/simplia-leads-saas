@@ -5,7 +5,7 @@
 | Código | SL-PMO-007 |
 | Versión | 1.2 |
 | Fecha | 29 de diciembre de 2026 |
-| Estado | Política v2 en producción (`suspension_v2_enabled`, avisos encendidos, sin ensayo). v1.2: «ya puedes pagar» el día del cierre, avisos con fechas, plazo a la vista y textos de cada pausa según el estado real del servicio |
+| Estado | Política v2 en producción (`suspension_v2_enabled`, avisos encendidos, sin ensayo). v1.2: «ya puedes pagar» el día del cierre, avisos con fechas, plazo a la vista, textos de cada pausa según el estado real del servicio, y un pago con tarjeta no cobrado se rechaza con avisos que hablan de la tarjeta |
 | Fuente canónica | Este archivo Markdown |
 | Producto | SimpliaLeads |
 | Zona operativa | `America/Guayaquil` |
@@ -172,7 +172,7 @@ usa MX independiente y no modifica el correo raíz de Google Workspace.
 | COB-08 | Suspensión D+8 |
 | COB-09 | Comprobante recibido |
 | COB-10 | Información adicional requerida |
-| COB-11 | Comprobante rechazado |
+| COB-11 | Comprobante rechazado, o pago con tarjeta no aprobado (variante de tarjeta) |
 | COB-12 | Pago confirmado |
 | COB-13 | Pago confirmado y servicio reactivado |
 
@@ -249,6 +249,14 @@ COB-10 y COB-11 piden **cargar en Facturación** un comprobante nuevo, nunca res
 `inbound_proof_enabled = false` y nadie lee el `reply-to`, así que una respuesta se perdía y la
 pausa vencía igual (corregido el 2026-12-29).
 
+Un pago con tarjeta también pasa por `pending_review` cuando el servidor no logra comprobarlo con
+PayPhone («En verificación»), y deja la cobranza en pausa igual que un comprobante. **Si PayPhone no
+lo cobró, Simplia lo rechaza**: sin decidirlo, la pausa no se suelta y la deuda queda congelada
+(Codex, PR #171). Su rechazo manda COB-11 en la variante de tarjeta («No pudimos aprobar tu pago con
+tarjeta… puedes pagarlo en Facturación, con tarjeta o por transferencia», `cardPayment`), y la pausa
+de 24 horas lleva `card_payment`, así que Facturación dice «vuelve a pagar», nunca «corrige el
+comprobante». Cada caso: `docs/payments-qa/PAGOS_CON_TARJETA_QUE_FALLAN.md` §6.
+
 Validaciones:
 
 - Hasta 5 archivos.
@@ -307,7 +315,8 @@ La página (`/ajustes/facturacion`) muestra:
 - estado de revisión y hold, en el mismo recuadro del plazo (`heldPaymentMessage`). Cada pausa
   dice lo suyo: «Estamos revisando tu pago» (`proof_pending`), «Necesitamos más información…
   envíala antes del {día} a las {hora}» (`requires_information`), «Tu comprobante fue rechazado:
-  corrígelo antes del…» (`rejected_correction`) o «La cobranza está pausada» con su motivo
+  corrígelo antes del…» (`rejected_correction`; si era un pago con tarjeta, «No pudimos aprobar tu
+  pago con tarjeta: vuelve a pagar antes del…», con el botón «Pagar») o «La cobranza está pausada» con su motivo
   (`manual_admin`). Una pausa congela la suspensión pero **no reactiva** un servicio ya
   suspendido (`suspend_overdue_subscriptions` solo sube de estado), así que con la suscripción
   `suspended` el texto dice «El servicio sigue suspendido hasta que se confirme el pago», nunca
