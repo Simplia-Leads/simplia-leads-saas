@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { CalendarClock, CheckCircle2, CreditCard, FileText, Loader2, Mail } from 'lucide-react';
@@ -15,7 +15,7 @@ import { billingNoticeTimeline, periodDeadline, type BillingNoticeTone, type Dea
 import { fmtDate, fmtDateTime, money } from './billingFormat';
 import { BankTransferDetails } from './BankTransferDetails';
 import { MemberPaymentBlock } from './MemberPaymentBlock';
-import { ALREADY_PAID_CARD_MESSAGE } from '../model/memberPaymentNotice';
+import { ALREADY_PAID_CARD_MESSAGE, blocksNewCardPayment } from '../model/memberPaymentNotice';
 
 const STATUS_LABELS: Record<string, string> = { pending: 'Pendiente', paid: 'Pagado', waived: 'Sin costo' };
 const STATUS_VARIANTS: Record<string, 'default' | 'secondary' | 'outline'> = { pending: 'default', paid: 'secondary', waived: 'outline' };
@@ -79,18 +79,22 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
     // El botón de redirección de PayPhone queda solo donde la Cajita con sesión no está encendida.
     const redirectCardEnabled = paymentMethods.payphoneSingle && !paymentMethods.payphoneBox;
 
+    // Su retorno, en cambio, se confirma siempre: un pago iniciado antes de encender la Cajita vuelve con
+    // `payphone_return=1` y no tiene otro camino (Codex, PR #167). La Cajita de miembros vuelve sin ese parámetro y la
+    // confirma FacturacionPage. Una sola vez por carga, aunque el efecto corra dos veces.
+    const redirectReturnHandled = useRef(false);
     useEffect(() => {
-        if (!redirectCardEnabled || confirmPayphoneMutation.isPending) return;
+        if (redirectReturnHandled.current) return;
         const params = new URLSearchParams(window.location.search);
         if (params.get('payphone_return') !== '1') return;
         const id = params.get('id') ?? params.get('transactionId') ?? '';
         const clientTransactionId = params.get('clientTransactionId') ?? params.get('clientTxId') ?? '';
-        if (id && clientTransactionId) {
-            confirmPayphoneMutation.mutate({ id, clientTransactionId });
-        }
+        if (!id || !clientTransactionId) return;
+        redirectReturnHandled.current = true;
+        confirmPayphoneMutation.mutate({ id, clientTransactionId });
         // La mutación solo debe dispararse una vez con los parámetros de retorno.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [redirectCardEnabled]);
+    }, []);
 
     return (
         <section id="pagos" className="scroll-mt-20 space-y-4">
@@ -190,7 +194,8 @@ export const BillingPeriodsSection = ({ periods, bank, subscriptionStatus, payme
                                         payment={period.payment}
                                         paymentMethods={paymentMethods}
                                     />
-                                    {redirectCardEnabled && !period.payment && (
+                                    {/* Solo un pago en revisión lo esconde: un intento sin terminar se reemplaza (Codex, PR #167). */}
+                                    {redirectCardEnabled && !blocksNewCardPayment(period.payment) && (
                                         <Button
                                             size="sm"
                                             variant="outline"

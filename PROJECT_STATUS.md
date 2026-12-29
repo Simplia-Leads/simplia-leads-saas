@@ -313,7 +313,7 @@ El primero es `admin@simpliaconsulting.com`.
 
 **Transferencia manual y tarjeta por PayPhone están activas** (`billing_settings.active_payment_provider`). El panel ya autoriza `simplialeads.com`, y el dueño confirmó un pago real con tarjeta. Antes de tocar PayPhone, lee [`PAYPHONE_GOLIVE_ESTADO.md`](docs/payments-qa/PAYPHONE_GOLIVE_ESTADO.md)
 
-**Segunda cuota del onboarding y tarjeta con sesión** (en producción desde el 2026-12-28): Simplia envía a cobrar la segunda cuota desde `/admin`, y el negocio paga desde Facturación la cuota y las mensualidades, con tarjeta (Cajita de PayPhone) o por transferencia. Detalle: [`SEGUNDA_CUOTA_Y_TARJETA_DE_MIEMBROS.md`](docs/payments-qa/SEGUNDA_CUOTA_Y_TARJETA_DE_MIEMBROS.md)..
+**Segunda cuota del onboarding y tarjeta con sesión** (en producción desde el 2026-12-29): Simplia envía a cobrar la segunda cuota desde `/admin`, y el negocio paga desde Facturación la cuota y las mensualidades, con tarjeta (Cajita de PayPhone) o por transferencia. Detalle: [`SEGUNDA_CUOTA_Y_TARJETA_DE_MIEMBROS.md`](docs/payments-qa/SEGUNDA_CUOTA_Y_TARJETA_DE_MIEMBROS.md)..
 
 ---
 

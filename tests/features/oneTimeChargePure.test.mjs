@@ -7,6 +7,7 @@
  *   - repetir el retorno no cambia nada ni repite avisos.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import createJiti from "jiti";
 
@@ -135,6 +136,24 @@ test("si el cobro ya estaba pagado, la tarjeta cobrada no se aprueba dos veces: 
     assert.deepEqual(decide({ ...paid, intentStatus: "approved" }), { outcome: "already_approved" });
 });
 
+test("una cuota anulada nunca aprueba la tarjeta: si se cobró igual, se avisa una vez para devolverla (Codex, PR #167)", () => {
+    const voided = { targetVoided: true, intentStatus: "canceled" };
+    assert.deepEqual(decide({ ...voided }), { outcome: "voided_target", notify: true }, "el servidor confirma el cobro");
+    assert.deepEqual(decide({ ...voided, knownVoidedCapture: true }), { outcome: "voided_target", notify: false }, "una sola vez");
+    assert.deepEqual(decide({ ...voided, server: { reachable: true, approved: true, amountCents: 100 } }), { outcome: "voided_target", notify: true }, "aunque el monto no coincida");
+    assert.deepEqual(decide({ ...voided, knownAmountMismatch: true }), { outcome: "voided_target", notify: true });
+    assert.deepEqual(decide({ ...voided, server: { reachable: false } }), { outcome: "voided_target", notify: true }, "solo el navegador dice aprobado");
+    assert.deepEqual(decide({ ...voided, server: { reachable: false }, client: "unknown" }), { outcome: "undetermined" }, "nadie sabe: evidencia y reintento");
+    assert.deepEqual(decide({ ...voided, server: { reachable: true, approved: false, amountCents: 0 } }), { outcome: "closed" }, "PayPhone no cobró");
+    assert.deepEqual(decide({ ...voided, server: { reachable: false }, client: "declined" }), { outcome: "closed" });
+    assert.deepEqual(
+        decide({ targetVoided: true, server: { reachable: true, approved: false, amountCents: 0 } }),
+        { outcome: "canceled", reason: "payphone_declined" },
+    );
+    assert.deepEqual(decide({ ...voided, intentStatus: "approved" }), { outcome: "already_approved" });
+    assert.deepEqual(decide({ intentStatus: "canceled" }), { outcome: "approve" }, "sin anular, lo de siempre");
+});
+
 test("lo que reporta el navegador se interpreta con el código de PayPhone", () => {
     assert.equal(card.clientCardReportFrom({ statusCode: 3 }), "approved");
     assert.equal(card.clientCardReportFrom({ transactionStatus: "Approved" }), "approved");
@@ -165,6 +184,18 @@ test("pasar de tarjeta a transferencia: una ventana de tarjeta sin cobrar se ree
     for (const status of ["proof_uploaded", "pending_review"]) {
         assert.equal(card.transferStartPlan({ provider: "payphone", status }), "card_in_review", status);
     }
+});
+
+test("cada estado abierto de un pago tiene su regla al pagar con tarjeta: se reemplaza o bloquea (Codex, PR #167)", () => {
+    // Abiertos son los del índice único que deja un solo pago abierto por período.
+    const migration = readFileSync(new URL("../../supabase/migrations/20260725160000_recurring_dunning_v2.sql", import.meta.url), "utf8");
+    const index = migration.match(/payment_intents_one_open_recurring_uidx[\s\S]*?status in \(([\s\S]*?)\);/);
+    assert.ok(index, "índice de un pago abierto por período");
+    const open = [...index[1].matchAll(/'([a-z_]+)'/g)].map((match) => match[1]).sort();
+    const replace = [...card.UNPAID_CARD_INTENT_STATUSES];
+    const block = [...card.CARD_START_BLOCKING_STATUSES];
+    assert.deepEqual([...replace, ...block].sort(), open, "cada estado abierto se reemplaza o bloquea");
+    assert.equal(replace.filter((status) => block.includes(status)).length, 0, "ninguno está en las dos listas");
 });
 
 test("una tarjeta cobrada que choca con otro pago abierto: lo sin pagar se reemplaza, un comprobante en revisión no", () => {

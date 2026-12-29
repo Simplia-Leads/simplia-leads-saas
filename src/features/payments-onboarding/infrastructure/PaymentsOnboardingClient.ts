@@ -752,7 +752,7 @@ export interface MyBillingPeriod {
 /** Qué paga el negocio: una mensualidad o un cobro único. El monto nunca viaja desde el navegador. */
 export type MemberPaymentTarget = { billingPeriodId: string; chargeId?: undefined } | { chargeId: string; billingPeriodId?: undefined };
 
-export type MemberCardPaymentStatus = "approved" | "verifying" | "already_paid" | "canceled" | "undetermined";
+export type MemberCardPaymentStatus = "approved" | "verifying" | "already_paid" | "charge_voided" | "canceled" | "undetermined";
 
 export type OneTimeChargeDisplayState = "pending" | "in_review" | "paid" | "overdue" | "void";
 

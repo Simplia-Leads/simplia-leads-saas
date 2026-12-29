@@ -108,7 +108,7 @@ test("una aprobación que ganó otro pago se trata como pago doble, nunca como �
     }
     assert.match(server, /requireApprovedHere\(await approveOneTimeChargePayment\(/, "/admin no responde «aprobado» si no lo aprobó");
     assert.match(server, /requireApprovedHere\(await approveRecurringPayment\(/);
-    assert.match(server, /if \(approval\?\.paidByAnotherPayment\) return await recordPossibleDoublePayment\(/, "tarjeta del miembro");
+    assert.match(server, /if \(approval\?\.paidByAnotherPayment\) return await recordUnappliedCapture\("double_payment", /, "tarjeta del miembro");
     assert.match(server, /if \(approval\.paidByAnotherPayment\) \{[\s\S]*?kind: "double_payment"[\s\S]*?paymentStatus: "already_paid"/, "Botón de Pago de mensualidades");
     // La regla en la que se apoya: la mensualidad solo se aprueba mientras está sin pagar (la segunda cuota, en la prueba SQL).
     const recurring = readFileSync(new URL("../../supabase/migrations/20260808120000_tax_id_contract.sql", import.meta.url), "utf8");
@@ -126,6 +126,105 @@ test("el respaldo de un correo rebotado conserva la segunda cuota (Codex, PR #16
     assert.match(webhook, /one_time_charge_id: cleanText\(\(typed as UnknownRecord\)\.one_time_charge_id\) \|\| null,/);
     const reminders = readFileSync(new URL("../../supabase/functions/send-billing-reminders/index.ts", import.meta.url), "utf8");
     assert.match(reminders, /const chargeId = cleanText\(delivery\.one_time_charge_id\);\s*if \(!periodId && chargeId\)/);
+});
+
+test("una tarjeta cobrada de una cuota anulada se devuelve, nunca queda reintentando (Codex, PR #167)", () => {
+    const server = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+    assert.match(server, /const targetVoided = !period && cleanText\(charge\?\.status\) === "void";/);
+    assert.match(server, /targetVoided,\s*knownVoidedCapture: metadata\.voided_target_payment === true,/);
+    assert.match(server, /case "voided_target":\s*return await recordUnappliedCapture\("voided_charge", decision\.notify, /);
+    assert.match(server, /voided_charge: \{ flag: "voided_target_payment", paymentStatus: "charge_voided" \}/);
+    assert.match(server, /voided_charge: \{\s*subject: "Pago con tarjeta de un cobro anulado",/);
+    // Por qué no puede ir a revisión: la base no aprueba ni reabre un cobro anulado.
+    const approve = readFileSync(new URL("../../supabase/migrations/20261228140000_cobro_unico_aprobar_solo_servicio.sql", import.meta.url), "utf8");
+    assert.match(approve, /if charge_row\.status = 'void' then/);
+    const reopen = readFileSync(new URL("../../supabase/migrations/20261228141000_reabrir_pago_con_tarjeta_apartado.sql", import.meta.url), "utf8");
+    assert.match(reopen, /if charge_row\.status in \('paid', 'void'\) then/);
+    // El navegador lo da por terminado: no guarda el retorno ni lo reintenta.
+    assert.equal(storage.keepsCardReturnForRetry("charge_voided"), false);
+    assert.match(notice.memberCardReturnMessage("charge_voided").text, /fue anulado[\s\S]*Simplia te lo devuelve/);
+    // /admin lo explica y no ofrece «Reabrir revisión».
+    const voidedCard = { provider: "payphone", status: "canceled", external_transaction_id: "tx-1", metadata: { voided_target_payment: true } };
+    assert.equal(review.isCardOutsideReview(voidedCard), false);
+    assert.equal(review.isCardOutsideReview({ ...voidedCard, metadata: {} }), true);
+    assert.ok(review.cardPaymentReviewNotes(voidedCard).warnings.some((warning) => /Cobro anulado[\s\S]*devuelve el dinero/.test(warning)));
+});
+
+test("el retorno de un pago por redirección se confirma aunque ya esté encendida la Cajita (Codex, PR #167)", () => {
+    const section = readFileSync(new URL("../../src/features/billing/ui/BillingPeriodsSection.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+    const start = section.indexOf("const redirectReturnHandled = useRef(false);");
+    assert.ok(start > 0, "el retorno se maneja con una referencia de una sola vez");
+    const effect = section.slice(start, section.indexOf("}, []);", start) + "}, []);".length);
+    assert.ok(effect.includes("payphone_return"), "es el efecto del retorno");
+    assert.doesNotMatch(effect, /redirectCardEnabled/, "no depende de si se ofrecen pagos nuevos por redirección");
+    assert.match(effect, /if \(redirectReturnHandled\.current\) return;[\s\S]*redirectReturnHandled\.current = true;\s*confirmPayphoneMutation\.mutate\(/);
+    // El botón para pagar de nuevo por redirección sí queda detrás del interruptor.
+    assert.match(section, /\{redirectCardEnabled && !blocksNewCardPayment\(period\.payment\) && \(/);
+    // Los dos retornos no se confunden: solo la redirección vuelve con `payphone_return=1`.
+    const server = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8");
+    assert.match(server, /\/ajustes\/facturacion\?payphone_return=1&billingPeriodId=/);
+    assert.match(server, /responseUrl: appBaseUrl \? `\$\{appBaseUrl\}\/ajustes\/facturacion` : "",/);
+});
+
+test("un intento sin terminar no esconde «Pagar con tarjeta»: solo un pago en revisión lo bloquea (Codex, PR #167)", () => {
+    // Con la Cajita apagada, una ventana de PayPhone cerrada sin pagar (o una transferencia sin enviar) dejaba el
+    // período sin ningún botón de tarjeta, aunque el servidor reemplaza ese intento.
+    assert.equal(notice.blocksNewCardPayment(null), false);
+    for (const status of ["created", "awaiting_payment", "requires_information", "rejected"]) {
+        assert.equal(notice.blocksNewCardPayment({ id: "1", status, provider: "payphone" }), false, status);
+    }
+    for (const status of ["proof_uploaded", "pending_review"]) {
+        assert.equal(notice.blocksNewCardPayment({ id: "1", status, provider: "manual_bank" }), true, status);
+    }
+    // Es la misma regla del servidor.
+    const shared = jiti("../../supabase/functions/_shared/member-card-confirmation.ts");
+    assert.deepEqual([...notice.CARD_START_BLOCKING_STATUSES], [...shared.CARD_START_BLOCKING_STATUSES]);
+
+    // Los dos botones de tarjeta la usan; ninguno se esconde por cualquier pago abierto.
+    const section = readFileSync(new URL("../../src/features/billing/ui/BillingPeriodsSection.tsx", import.meta.url), "utf8");
+    assert.match(section, /\{redirectCardEnabled && !blocksNewCardPayment\(period\.payment\) && \(/);
+    assert.doesNotMatch(section, /!period\.payment &&/);
+    const block = readFileSync(new URL("../../src/features/billing/ui/MemberPaymentBlock.tsx", import.meta.url), "utf8");
+    assert.match(block, /const cardAvailable = paymentMethods\.payphoneBox && !blocksNewCardPayment\(payment\);/);
+
+    // El servidor reemplaza lo que esa regla deja pasar, igual que la Cajita.
+    const server = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+    const start = server.indexOf("const prepareRecurringPayphonePayment = async (");
+    assert.ok(start > 0);
+    const fn = server.slice(start, server.indexOf("\nconst ", start + 10));
+    // Busca todos los abiertos del índice único: antes no veía `requires_information` ni `rejected` y el alta chocaba.
+    assert.match(fn, /const openPayment = await openRecurringIntentFor\(supabase, billingPeriodId\);/);
+    assert.match(fn, /\(CARD_START_BLOCKING_STATUSES as readonly string\[\]\)\.includes\(cleanText\(openPayment\.status\)\)/);
+    // Cancela solo lo que sigue sin pagar: si el intento anterior se aprobó entretanto, no lo pisa.
+    assert.match(fn, /\.update\(\{ status: "canceled" \}\)\s*\.eq\("billing_period_id", billingPeriodId\)\s*\.in\("status", \[\.\.\.UNPAID_CARD_INTENT_STATUSES\]\);/);
+    assert.doesNotMatch(fn, /\.eq\("id", cleanText\(\(openPayment as UnknownRecord\)\.id\)\)/, "nunca cancela por id sin mirar el estado");
+    assert.match(fn, /if \(isUniqueViolation\(error\)\) throw new Error\(/);
+    // La Cajita usa la misma lista.
+    const cajitaStart = server.indexOf("const prepareMemberPayphoneCajita = async (");
+    const cajita = server.slice(cajitaStart, server.indexOf("\nconst ", cajitaStart + 10));
+    assert.match(cajita, /\(CARD_START_BLOCKING_STATUSES as readonly string\[\]\)\.includes\(cleanText\(open\.status\)\)/);
+});
+
+test("apagar la tarjeta frena los pagos nuevos, nunca el registro de uno ya hecho (Codex, PR #167)", () => {
+    const server = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+    const body = (name) => {
+        const start = server.indexOf(`const ${name} = async (`);
+        assert.ok(start > 0, name);
+        return server.slice(start, server.indexOf("\nconst ", start + 10));
+    };
+    // Cada interruptor está al empezar su pago.
+    assert.match(body("prepareMemberPayphoneCajita"), /await requireCollectionFeature\(supabase, "payphone_box_member_enabled"\);/);
+    assert.match(body("prepareRecurringPayphonePayment"), /await requireCollectionFeature\(supabase, "payphone_single_charge_enabled"\);/);
+    // Ninguna confirmación lo mira. Con la Cajita, el navegador ya confirmó con PayPhone y la tarjeta está cobrada (el
+    // webhook no registra pagos de miembros); con la redirección, rechazarla haría que PayPhone reverse un pago hecho.
+    const confirms = [...server.matchAll(/^const (confirm\w*Payphone\w*) = async \(/gm)].map((match) => match[1]);
+    for (const name of ["confirmMemberPayphoneCajita", "confirmRecurringPayphonePayment"]) assert.ok(confirms.includes(name), name);
+    for (const name of confirms) assert.doesNotMatch(body(name), /requireCollectionFeature\(/, name);
+    // El navegador tampoco deja de avisar con la Cajita apagada.
+    const page = readFileSync(new URL("../../src/pages/FacturacionPage.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+    const start = page.indexOf("if (returnStartedRef.current) return;");
+    assert.ok(start > 0, "efecto del retorno de la Cajita");
+    assert.doesNotMatch(page.slice(start, page.indexOf("}, []);", start)), /paymentMethods|payphoneBox/);
 });
 
 test("dos retornos de la misma tarjeta a la vez: ninguno pisa una aprobación (Codex, PR #167)", () => {
