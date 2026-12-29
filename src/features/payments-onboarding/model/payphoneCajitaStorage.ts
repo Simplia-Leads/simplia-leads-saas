@@ -74,6 +74,13 @@ const isDefinitiveCardReport = (report: MemberCardReport): boolean => {
 };
 
 /**
+ * Lo que se guarda antes de preguntarle a PayPhone: el número de transacción, sin respuesta todavía. Basta para que
+ * Facturación encuentre el retorno si la pestaña se recarga a mitad de la consulta (`pendingMemberCardReports`), y
+ * como no es definitiva, el reintento vuelve a preguntarle a PayPhone (Codex, PR #167).
+ */
+export const unansweredCardReport = (id: string): MemberCardReport => ({ id, statusCode: 0, transactionStatus: "", authorizationCode: "" });
+
+/**
  * ¿Se puede reusar lo que PayPhone ya respondió para esta transacción? Solo una respuesta definitiva: si el navegador
  * no logró preguntar o PayPhone todavía no decidía, al reintentar se le vuelve a preguntar.
  */

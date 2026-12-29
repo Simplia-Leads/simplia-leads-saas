@@ -10,6 +10,7 @@ import {
     pendingMemberCardReports,
     resolveStoredCajita,
     reusableMemberCardReport,
+    unansweredCardReport,
     type MemberCajitaEntry,
     type StoredCajita,
 } from "../model/payphoneCajitaStorage";
@@ -168,8 +169,13 @@ const writeTxEntry = (clientTransactionId: string, entry: MemberCajitaEntry) => 
 export const runMemberCajitaConfirm = async (input: { id: string; clientTransactionId: string }) => {
     const entry = readTxEntry(input.clientTransactionId);
     const member = isMemberCajitaEntry(entry) ? entry : memberCajitaEntry("");
-    const report = reusableMemberCardReport(entry, input.id)
-        ?? { id: input.id, ...(await confirmFromBrowser(member.ppToken, input.id, input.clientTransactionId)) };
+    let report = reusableMemberCardReport(entry, input.id);
+    if (!report) {
+        // El número de transacción se guarda antes de preguntarle a PayPhone: si la pestaña se recarga a mitad de la
+        // consulta, Facturación encuentra el retorno y lo reintenta, en vez de perder un cobro que quizá ya se hizo.
+        writeTxEntry(input.clientTransactionId, { ...member, report: unansweredCardReport(input.id) });
+        report = { id: input.id, ...(await confirmFromBrowser(member.ppToken, input.id, input.clientTransactionId)) };
+    }
     writeTxEntry(input.clientTransactionId, { ...member, report });
     const result = await paymentsOnboardingClient.confirmMemberPayphoneCajita({
         id: input.id,

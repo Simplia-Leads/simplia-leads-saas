@@ -138,6 +138,12 @@ test("la respuesta de PayPhone se conserva hasta que el servidor registra el pag
         ]),
         [{ id: "777", clientTransactionId: "ref-1" }],
     );
+
+    // Codex, PR #167: antes de preguntarle a PayPhone se guarda el número de transacción sin respuesta. Si la pestaña
+    // se recarga a mitad de la consulta, el retorno aparece como pendiente y el reintento vuelve a preguntar.
+    const unanswered = { ...storage.memberCajitaEntry("tok"), report: storage.unansweredCardReport("901") };
+    assert.deepEqual(storage.pendingMemberCardReports([[storage.cajitaTxStorageKey("ref-9"), unanswered]]), [{ id: "901", clientTransactionId: "ref-9" }]);
+    assert.equal(storage.reusableMemberCardReport(unanswered, "901"), null, "una respuesta sin contestar nunca se reusa");
 });
 
 test("la entrada del pago con tarjeta se borra solo después de que el servidor responde", () => {
@@ -145,7 +151,10 @@ test("la entrada del pago con tarjeta se borra solo después de que el servidor 
     const block = source.slice(source.indexOf("export const runMemberCajitaConfirm"), source.indexOf("export const pendingMemberCajitaReports"));
     assert.ok(block.length > 100);
     const saved = block.indexOf("writeTxEntry(");
+    const askedPayPhone = block.indexOf("await confirmFromBrowser(");
     const confirmed = block.indexOf("confirmMemberPayphoneCajita(");
+    assert.ok(saved >= 0 && askedPayPhone > saved, "el número de transacción se guarda antes de preguntarle a PayPhone");
+    assert.match(block.slice(saved, askedPayPhone), /unansweredCardReport\(input\.id\)/);
     const removed = block.indexOf("removeItem(");
     assert.ok(saved >= 0 && confirmed > saved, "la respuesta se guarda antes de avisar al servidor");
     assert.ok(removed > confirmed, "la entrada se borra después de que el servidor respondió");
