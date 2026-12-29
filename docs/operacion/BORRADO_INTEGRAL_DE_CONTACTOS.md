@@ -78,7 +78,7 @@ llaman `purge_contact_data` (un contacto) y `purge_orphan_lead_data` (restos, §
   `contact_inboxes_v2` caen en cascada);
 - memoria del bot en `public.n8n_*` y su archivo histórico operativo en `cw`;
 - citas, seguimientos, respuestas de calificación, clasificaciones, asignaciones (sus recordatorios al asesor,
-  `lead_attend_reminders` y `lead_attend_reminder_checks`, caen en cascada; en pruebas, pendiente de «a producción») y eventos de estado;
+  `lead_attend_reminders` y `lead_attend_reminder_checks`, caen en cascada) y eventos de estado;
 - solicitudes de calificación, handoffs, alertas y archivos privados asociados;
 - entregas al asistente (`bot_event_deliveries`), respuestas humanas (`lead_human_replies`), salidas de «Leads por
   atender» (`lead_attend_outcomes`), avisos al equipo (`lead_team_notices`), incidentes del asistente
@@ -236,7 +236,7 @@ sigue en la copia local o tiene cobros finalizados (por conversación **o** por 
 contacto positivo. Las conversaciones de restos de Chatwoot (ID positivo) van a una **fila centinela del contacto 0** (ningún contacto real
 tiene ese ID), que `cw.block_purged_contact_reingest` ya lee por `chatwoot_conversation_ids`: un resto de solo
 conversación no tiene contacto conocido, y sin esa marca un webhook o un sync atrasado lo reinsertaría (migración
-`20261224120000`, en pruebas; sube con «a producción»).
+`20261224120000`).
 
 **Paginación de Chatwoot.** Se recorren todas las páginas hasta una vacía (o hasta que Chatwoot repite la misma). No se
 corta porque una página no traiga IDs nuevos: en conversaciones el ID que se junta es el del remitente, y una página

@@ -32,36 +32,12 @@ export const RELEASE_STEPS = Object.freeze([
         why: "Después de n8n: con el flujo anterior, el asistente volvería a sumar `interesado` en el siguiente turno.",
     },
     {
-        id: "qa-del-dueno",
-        kind: "manual",
-        title: "QA del dueño en pruebas.simplialeads.com: bandejas, aprobaciones, importar y venta manual, recordatorio, «Enviar plantilla», Simplia dentro de un negocio y textos legales",
-        blocking: true,
-        done: { pruebas: false, produccion: false },
-        why: "Lo decide el dueño antes de decir «a producción».",
-    },
-    {
-        id: "envio-desde-historial",
-        kind: "manual",
-        title: "Decidir si se enciende el envío del seguimiento desde el Historial (`billing_settings.followup_enrollment.delivery_enabled`); en producción, con una migración",
-        blocking: true,
-        done: { pruebas: true, produccion: false },
-        why: "En pruebas se encendió el 2026-12-23 (BANDEJAS_Y_APROBACIONES.md).",
-    },
-    {
         id: "campana-del-anuncio",
         kind: "manual",
         title: "Completar con Graph el `campaign_id` de las atribuciones rellenadas hacia atrás (un barrido por negocio con Meta conectado)",
         blocking: false,
         done: { pruebas: false, produccion: false },
         why: "Sin él esas filas no entran al cruce con Meta Ads; no rompe nada (META_ADS_Y_CAPI.md §11). Todavía no hay script.",
-    },
-    {
-        id: "plan-de-copia",
-        kind: "manual",
-        title: "Después de la subida: decidir `lead_history_entries` y `lead_approval_requests` en `TABLE_PLAN` (scripts/pruebas/clone-plan.mjs) y regenerar la foto de tests/features/cloneCatalog",
-        blocking: false,
-        done: { pruebas: false, produccion: false },
-        why: "La copia de negocios a pruebas se detiene ante una tabla nueva sin decidir (ENTORNO_DE_PRUEBAS.md §15).",
     },
 ]);
 

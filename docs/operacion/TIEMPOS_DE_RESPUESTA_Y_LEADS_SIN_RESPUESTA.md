@@ -3,9 +3,9 @@
 | Campo | Valor |
 |---|---|
 | Documento | Cómo mide Operación al asistente y a cada persona del equipo |
-| Versión | 2.4 |
-| Fecha | 2026-12-26 |
-| Estado | 🟢 Vigente. Las respuestas de personas se registran desde el 2026-11-26 (`lead_human_replies`); las acciones con nombre, desde el 2026-12-01. El recordatorio al asesor (§8) está **en pruebas, pendiente de «a producción»** |
+| Versión | 2.5 |
+| Fecha | 2026-12-29 |
+| Estado | 🟢 Vigente. Las respuestas de personas se registran desde el 2026-11-26 (`lead_human_replies`); las acciones con nombre, desde el 2026-12-01. El recordatorio al asesor (§8) está en producción desde el 2026-12-29 |
 | Decisión del dueño | 2026-12-01 (texto y audio tras la reunión con Metrovalores): el tiempo de respuesta sale de Seguimiento y va a **Operación**, después de las 3 tarjetas de arriba y antes de «Desempeño por responsable». Vista **General** (promedio de todos) y **Por asesor**: respondidos, sin responder (incluye lo que solo respondió el asistente) y tiempo promedio desde que se le asigna o se le envía el aviso por correo. Una lista desplegable con los casos que llegan a un asesor **en ese negocio**, armada sola. **Nunca mencionar Chatwoot** en esa tarjeta. «Desempeño por responsable»: primero el asistente, con el nombre del negocio, y después cada miembro invitado |
 
 ### Control del documento
@@ -19,6 +19,7 @@
 | 2.2 | 2026-12-25 | §8, tres arreglos de la revisión de Codex (PR #146): el recordatorio se reclama antes de enviar (`sending`), lo que aún no vence se aparta hasta su próxima revisión (`lead_attend_reminder_checks`) y las horas de turno ya no se cortan a 60 días |
 | 2.3 | 2026-12-25 | §9: desplegado en pruebas y encendido con 1 hora en Test 100 y Prodeseg Test; falta la QA |
 | 2.4 | 2026-12-26 | §8.3: el recordatorio dice cuánto le queda a la ventana de respuesta del canal, o qué hacer si ya cerró (`replyWindowLine`) |
+| 2.5 | 2026-12-29 | §8 en producción desde el 2026-12-29 (primer latido 20:41 UTC); las dos tablas del recordatorio se omiten en la copia de negocios a pruebas |
 
 ## 1. Qué muestra Operación
 
@@ -152,8 +153,9 @@ Límites (documentados aquí, no en la tarjeta, que no nombra la herramienta de 
 
 ## 8. Recordatorio al asesor
 
-> **Estado: en pruebas, pendiente de «a producción».** Vive en la rama `feat/recordatorio-asesor` (migración
-> `20261225100000`, función `lead-attend-reminder-sweep`); nada de esto corre todavía en producción.
+> **Estado: en producción desde el 2026-12-29** (en pruebas desde el 2026-12-25): migración `20261225100000` y función
+> `lead-attend-reminder-sweep`, cuyo primer latido en producción fue el 2026-12-29 a las 20:41 UTC. Cada negocio lo
+> enciende en Ajustes → Notificaciones: está apagado por defecto y encenderlo nunca es retroactivo.
 
 **Decisión del dueño (2026-12-24):**
 - Un correo al **asesor asignado** cuando un lead de su bandeja de «Leads por atender» lleva **N horas de su turno**
@@ -284,15 +286,12 @@ pruebas solo a la lista blanca). Nunca menciona Chatwoot.
 | `src/features/settings/ui/sections/AttendReminderCard.tsx` + `OrganizationSettingsClient.ts` | La pantalla |
 | `tests/domain/attendReminder.test.mjs`, `tests/features/attendReminderParity.test.mjs`, `tests/features/attendReminderSweep.test.mjs` | Guardas |
 
-**Al subir a producción:** `npx supabase db push --remote --yes` y desplegar `lead-attend-reminder-sweep` **sin
-`verify_jwt`**, porque es de `SERVICE_CALLER_FUNCTIONS`. Redesplegar también las funciones que importan los
-`_shared` tocados: `qualification-handoff-dispatcher`, `lead-workflow-api`, `campaign-dispatch-worker` y
-`chatwoot-label-webhook` (son todas las que los importan). Después,
-`node scripts/ops/probe-service-caller-auth.mjs --solo=lead-attend-reminder-sweep`. La copia de negocios a pruebas
-(`scripts/pruebas/clone-plan.mjs`) no lista las dos tablas nuevas: su prueba compara contra el catálogo de
-producción, y aún no existen ahí. Se deciden en `TABLE_PLAN` cuando suban: **las dos se omiten**, porque una es
-un registro de correos enviados y la otra, una agenda de revisiones que el barrido rehace sola; ninguna es
-configuración.
+**Cómo se despliega:** `lead-attend-reminder-sweep` va **sin `verify_jwt`**, porque es de `SERVICE_CALLER_FUNCTIONS`;
+un cambio en los `_shared` del recordatorio se redespliega también en `qualification-handoff-dispatcher`,
+`lead-workflow-api`, `campaign-dispatch-worker` y `chatwoot-label-webhook` (son todas las que los importan; `publicar`
+las calcula solo). Después, `node scripts/ops/probe-service-caller-auth.mjs --solo=lead-attend-reminder-sweep`. La copia
+de negocios a pruebas (`scripts/pruebas/clone-plan.mjs`) **omite las dos tablas**: una es un registro de correos
+enviados y la otra, una agenda de revisiones que el barrido rehace sola; ninguna es configuración.
 
 ### 8.5 Lo que se descartó
 
@@ -322,7 +321,7 @@ configuración.
   200) y encendido con 1 hora y los orígenes por defecto en Test 100 y Prodeseg Test, por su propietario, con la
   misma escritura que la pantalla (queda en Actividad). Falta la QA: derivar un lead a un asesor de la lista
   blanca, esperar 1 hora de su turno y comprobar el renglón `sent` en `lead_attend_reminders`, el correo y el
-  enlace. Al subir: decidir `lead_attend_reminders` y `lead_attend_reminder_checks` en `TABLE_PLAN` (§8.4).
+  enlace. Las dos tablas se omiten en la copia de negocios a pruebas (`TABLE_PLAN`, §8.4).
 - **El correo de derivación de n8n NO duplica al del despachador. No lo "arregles".** Existe un segundo emisor en
   los flujos (`have doubts?` → `link id2` → `Send a message2 Fields` → `Send a message2`), pero **no se
   dispara**: la condición compara `runtime_override === true ? 'runtime_handoff' : pipeline_stage` contra

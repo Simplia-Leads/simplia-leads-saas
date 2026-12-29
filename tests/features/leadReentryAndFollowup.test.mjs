@@ -313,7 +313,8 @@ await test("la interfaz nueva no llama a Supabase directo y no dice «bot»", ()
     }
 });
 
-await test("las tablas nuevas de esta fase no están en el plan de copia a pruebas (producción todavía no las tiene)", () => {
+await test("la tabla nueva de esta fase está decidida en el plan de copia a pruebas: se omite (registro de gestión)", () => {
+    // Producción la tiene desde el 2026-12-29: se decidió con la foto del catálogo de ese día.
     const plan = src("scripts/pruebas/clone-plan.mjs");
-    assert.doesNotMatch(plan, /followup_enrollments/);
+    assert.match(plan, /"public\.followup_enrollments": skip\(/);
 });
