@@ -43,9 +43,11 @@ export const PaymentsReviewTab = ({ orgFilter, onClearOrgFilter }: PaymentsRevie
 
     const query = useQuery({
         queryKey: ["admin", "payments-review", statusFilter],
+        // Las mensualidades también: con el filtro de estado, Simplia llega a cualquier intento de un cobro (una
+        // tarjeta apartada o sin respuesta de PayPhone), no solo al que muestra Facturas (Codex, PR #167).
         queryFn: () => paymentsOnboardingClient.adminListPayments(
             statusFilter.length ? statusFilter as PaymentIntentStatus[] : undefined,
-            ["initial", "one_time_charge"],
+            ["initial", "one_time_charge", "recurring"],
         ),
     });
     const detailQuery = useQuery({
@@ -91,7 +93,7 @@ export const PaymentsReviewTab = ({ orgFilter, onClearOrgFilter }: PaymentsRevie
         <div className="space-y-4">
             <div className="flex items-center justify-between">
                 <p className="text-sm text-muted-foreground">
-                    Cola de comprobantes y pagos iniciales, y de la segunda cuota del onboarding. Aprobar un pago inicial habilita el registro real del cliente.
+                    Cola de comprobantes y pagos: el inicial, la segunda cuota del onboarding y las mensualidades. Aprobar un pago inicial habilita el registro real del cliente.
                 </p>
                 <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
                     <RefreshCw className="mr-2 h-4 w-4" />
@@ -173,7 +175,9 @@ export const PaymentsReviewTab = ({ orgFilter, onClearOrgFilter }: PaymentsRevie
                                         <TableCell>
                                             {row.origin === "one_time_charge"
                                                 ? PAYMENT_ORIGIN_LABELS.one_time_charge
-                                                : `${row.checkout_intents?.plan_name_snapshot ?? "—"} · ${row.checkout_intents?.billing_cycle ?? "monthly"}`}
+                                                : row.origin === "recurring"
+                                                    ? `${PAYMENT_ORIGIN_LABELS.recurring} · ${(row.organization_billing_periods?.period_start ?? "").slice(0, 10) || "—"} – ${(row.organization_billing_periods?.period_end ?? "").slice(0, 10) || "—"}`
+                                                    : `${row.checkout_intents?.plan_name_snapshot ?? "—"} · ${row.checkout_intents?.billing_cycle ?? "monthly"}`}
                                         </TableCell>
                                         <TableCell>{PAYMENT_PROVIDER_LABELS[row.provider] ?? row.provider}</TableCell>
                                         <TableCell className="font-mono text-xs">{row.provider_reference}</TableCell>
@@ -196,11 +200,17 @@ export const PaymentsReviewTab = ({ orgFilter, onClearOrgFilter }: PaymentsRevie
 
             {selected && (
                 <PaymentReviewDialog
+                    key={selected.id}
                     payment={selected}
                     detail={detailQuery.data ?? null}
                     open={Boolean(selected)}
                     onOpenChange={(open) => { if (!open) setSelected(null); }}
-                    onSaved={() => void queryClient.invalidateQueries({ queryKey: ["admin", "payments-review"] })}
+                    onSaved={() => {
+                        void queryClient.invalidateQueries({ queryKey: ["admin", "payments-review"] });
+                        void queryClient.invalidateQueries({ queryKey: ["admin", "payments-review-detail"] });
+                    }}
+                    // Otro pago del mismo cobro: comparte origen, así que basta cambiar el id.
+                    onOpenPayment={(paymentIntentId) => setSelected((current) => current ? { ...current, id: paymentIntentId } : current)}
                 />
             )}
         </div>

@@ -286,6 +286,16 @@ export interface AdminPaymentListItem {
 
 export interface AdminPaymentDetail {
     payment: Record<string, unknown>;
+    /** Los demás pagos del mismo cobro (mensualidad o segunda cuota), del más nuevo al más viejo. */
+    relatedPayments?: Array<{
+        id: string;
+        status: string;
+        provider: string;
+        provider_reference?: string | null;
+        external_transaction_id?: string | null;
+        total_amount_usd?: number | string | null;
+        created_at?: string | null;
+    }>;
     proofs: Array<Record<string, unknown> & { signedUrl?: string | null }>;
     reviews: Record<string, unknown>[];
     terms: Record<string, unknown>[];

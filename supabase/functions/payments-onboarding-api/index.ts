@@ -1690,7 +1690,16 @@ const getAdminPaymentDetail = async (supabase: SupabaseClient, body: UnknownReco
     const detailChargeId = cleanText(typedPayment.one_time_charge_id);
     const detailCharge = detailChargeId ? await fetchCharge(supabase, detailChargeId) : null;
     const recurringOrganizationId = cleanText(typedPayment.organization_id) || cleanText(recurringPeriod?.organization_id) || cleanText(detailCharge?.organization_id);
-    const [{ data: proofs, error: proofsError }, { data: reviews, error: reviewsError }, { data: terms, error: termsError }, { data: taxDocs, error: taxError }, { data: organization }, { data: billingProfile }, { data: deliveries }, { data: holds }, { data: attempts }] = await Promise.all([
+    // Los demás pagos del mismo cobro: si una tarjeta quedó apartada por un comprobante en revisión (o al revés),
+    // Simplia tiene que poder abrir los dos desde aquí (Codex, PR #167).
+    const detailPeriodId = cleanText(typedPayment.billing_period_id);
+    const RELATED_PAYMENT_COLUMNS = "id,status,provider,provider_reference,external_transaction_id,total_amount_usd,created_at";
+    const relatedPaymentsQuery = detailPeriodId
+        ? supabase.from("payment_intents").select(RELATED_PAYMENT_COLUMNS).eq("billing_period_id", detailPeriodId).neq("id", paymentIntentId).order("created_at", { ascending: false })
+        : detailChargeId
+            ? supabase.from("payment_intents").select(RELATED_PAYMENT_COLUMNS).eq("one_time_charge_id" as never, detailChargeId).neq("id", paymentIntentId).order("created_at", { ascending: false })
+            : Promise.resolve({ data: [] as UnknownRecord[], error: null });
+    const [{ data: proofs, error: proofsError }, { data: reviews, error: reviewsError }, { data: terms, error: termsError }, { data: taxDocs, error: taxError }, { data: organization }, { data: billingProfile }, { data: deliveries }, { data: holds }, { data: attempts }, { data: relatedPayments, error: relatedError }] = await Promise.all([
         supabase.from("payment_proofs").select("*").eq("payment_intent_id", paymentIntentId).order("uploaded_at", { ascending: false }),
         supabase.from("payment_reviews").select("*").eq("payment_intent_id", paymentIntentId).order("reviewed_at", { ascending: false }),
         cleanText((payment as UnknownRecord).checkout_intent_id)
@@ -1716,8 +1725,10 @@ const getAdminPaymentDetail = async (supabase: SupabaseClient, body: UnknownReco
         recurringPeriod
             ? supabase.from("billing_charge_attempts").select("*").eq("billing_period_id", cleanText(recurringPeriod.id)).order("attempt_number")
             : Promise.resolve({ data: [] as UnknownRecord[] }),
+        relatedPaymentsQuery,
     ]);
     if (proofsError) throw new Error(proofsError.message);
+    if (relatedError) throw new Error(relatedError.message);
     if (reviewsError) throw new Error(reviewsError.message);
     if (termsError) throw new Error(termsError.message);
     if (taxError) throw new Error(taxError.message);
@@ -1736,6 +1747,7 @@ const getAdminPaymentDetail = async (supabase: SupabaseClient, body: UnknownReco
         reviews: reviews ?? [],
         terms: terms ?? [],
         taxDocuments: taxDocs ?? [],
+        relatedPayments: relatedPayments ?? [],
         billingContext: recurringPeriod ? {
             origin: "recurring",
             organization,
@@ -4510,12 +4522,12 @@ const cardAlert = async (params: {
         competing_review: {
             subject: "Pago con tarjeta y comprobante a la vez",
             title: "Este cobro tiene dos pagos: revisa primero el comprobante",
-            lead: "El negocio pagó con tarjeta un cobro que ya tenía un comprobante de transferencia en revisión. El pago con tarjeta NO está aprobado y la cobranza de ese cobro está en pausa. Revisa primero el comprobante: si lo apruebas, devuelve este pago con tarjeta en PayPhone; si lo rechazas, busca este pago en /admin (estado «Cancelado») y usa «Reabrir revisión» para revisarlo y aprobarlo.",
+            lead: "El negocio pagó con tarjeta un cobro que ya tenía un comprobante de transferencia en revisión. El pago con tarjeta NO está aprobado y la cobranza de ese cobro está en pausa. Revisa primero el comprobante: si lo apruebas, devuelve este pago con tarjeta en PayPhone; si lo rechazas, abre este pago desde «Otros pagos de este cobro» en la ventana del comprobante (o en /admin → Pagos, estado «Cancelado») y usa «Reabrir revisión» para revisarlo y aprobarlo.",
         },
         undetermined: {
             subject: "Pago con tarjeta sin respuesta de PayPhone",
             title: "Revisa esta transacción en tu panel de PayPhone",
-            lead: "Ni el navegador del negocio ni el servidor recibieron respuesta de PayPhone: no sabemos si se cobró. El pago NO está aprobado. La app reintenta cuando el negocio vuelve a Facturación. Si PayPhone la cobró, búscala en /admin (filtra por su estado) y usa «Reabrir revisión» para aprobarla.",
+            lead: "Ni el navegador del negocio ni el servidor recibieron respuesta de PayPhone: no sabemos si se cobró. El pago NO está aprobado. La app reintenta cuando el negocio vuelve a Facturación. Si PayPhone la cobró, búscala en /admin → Pagos (filtra por su estado) y usa «Reabrir revisión» para aprobarla.",
         },
     }[params.kind];
     await sendBestEffortEmail({
