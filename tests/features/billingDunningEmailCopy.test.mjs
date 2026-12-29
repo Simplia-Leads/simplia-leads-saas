@@ -1,10 +1,11 @@
 // Los correos de cobro dicen fechas, no «D+8», y ofrecen la tarjeta cuando está encendida (2026-12-28).
 // Renderiza el correo real de supabase/functions/_shared/billing-emails.ts, no el catálogo de docs/email.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import createJiti from "jiti";
 
 const jiti = createJiti(import.meta.url);
-const { renderBillingDunningEmail, renderBillingTransactionalEmail } = jiti("../../supabase/functions/_shared/billing-emails.ts");
+const { paymentConfirmationTemplate, renderBillingDunningEmail, renderBillingTransactionalEmail } = jiti("../../supabase/functions/_shared/billing-emails.ts");
 const { monthlyPaymentPolicyFrom } = jiti("../../supabase/functions/_shared/monthly-payment-schedule.ts");
 
 let failures = 0;
@@ -106,6 +107,35 @@ test("una fecha de cierre inválida no rompe el envío ni inventa un día", () =
     const text = plain(html);
     assert.match(text, /la fecha indicada en Facturación/);
     assert.doesNotMatch(text, /undefined|NaN|Invalid/);
+});
+
+test("«Tu servicio está activo nuevamente» solo si el pago de verdad lo reactivó (Codex, PR #168)", () => {
+    // Con otra deuda (otra mensualidad pendiente o la cuota del onboarding vencida), suspend_overdue_subscriptions deja
+    // la suscripción suspendida: COB-13 mentiría.
+    assert.deepEqual(paymentConfirmationTemplate(true, "active"), { templateCode: "COB-13", eventCode: "payment_reactivated", stillSuspended: false });
+    assert.deepEqual(paymentConfirmationTemplate(true, "suspended"), { templateCode: "COB-12", eventCode: "payment_confirmed", stillSuspended: true });
+    // Estado desconocido: nunca se promete la reactivación, y tampoco se afirma que sigue suspendido.
+    assert.deepEqual(paymentConfirmationTemplate(true, null), { templateCode: "COB-12", eventCode: "payment_confirmed", stillSuspended: false });
+    for (const status of ["active", "past_due", "suspended", null]) {
+        assert.deepEqual(paymentConfirmationTemplate(false, status), { templateCode: "COB-12", eventCode: "payment_confirmed", stillSuspended: false }, String(status));
+    }
+    const still = plain(renderBillingTransactionalEmail({ templateCode: "COB-12", organizationName: "Empresa Aurora", amountUsd: 126.65, stillSuspended: true }).html);
+    assert.match(still, /Tu servicio sigue suspendido porque todavía tienes otro pago pendiente/);
+    assert.doesNotMatch(still, /activo nuevamente|volvió a estar activo/);
+    const normal = plain(renderBillingTransactionalEmail({ templateCode: "COB-12", organizationName: "Empresa Aurora", amountUsd: 126.65 }).html);
+    assert.doesNotMatch(normal, /sigue suspendido/);
+
+    // Los tres lugares que confirman un pago (mensualidad, cuota y conciliación desde /admin) deciden con esa regla.
+    const sources = [
+        "../../supabase/functions/payments-onboarding-api/index.ts",
+        "../../supabase/functions/organization-integrations-api/index.ts",
+    ].map((relative) => readFileSync(new URL(relative, import.meta.url), "utf8"));
+    for (const source of sources) {
+        assert.doesNotMatch(source, /wasDunningSuspended \? "COB-13"/);
+        assert.doesNotMatch(source, /wasDunningSuspended \? "payment_reactivated"/);
+    }
+    assert.equal((sources[0].match(/paymentConfirmationTemplate\(/g) ?? []).length, 2, "aprobar mensualidad y aprobar cuota");
+    assert.equal((sources[1].match(/paymentConfirmationTemplate\(/g) ?? []).length, 1, "conciliar desde /admin");
 });
 
 if (failures) {

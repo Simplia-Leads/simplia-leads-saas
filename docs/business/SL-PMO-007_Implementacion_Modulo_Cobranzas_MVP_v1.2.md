@@ -268,7 +268,22 @@ ningún correo pide «responder con el comprobante» desde el 2026-12-28; antes 
 archivo se perdía.
 
 Recibir un archivo después de la suspensión no reactiva. La aprobación sí reactiva, pero
-solo si la suspensión fue creada por el motor (`metadata.billing_dunning=true`).
+solo si la suspensión fue creada por el motor (`metadata.billing_dunning=true`) y **no queda
+otra deuda**: `suspend_overdue_subscriptions` reactiva solo si no hay ninguna mensualidad
+pendiente (aunque todavía no venza) ni un cobro único (`organization_one_time_charges`,
+pendiente o en revisión) con `past_due_after_days` de vencido. Por eso el correo de la
+aprobación lo decide `paymentConfirmationTemplate` (`_shared/billing-emails.ts`) con el
+estado leído **después** de reconciliar, en los tres sitios que aprueban (mensualidad, cuota
+y conciliación desde `/admin`): «Tu servicio está activo nuevamente» (`COB-13`) solo si de
+verdad se reactivó; si sigue suspendido, `COB-12` agrega «Tu servicio sigue suspendido porque
+todavía tienes otro pago pendiente…». `COB-08` dice «Apenas se confirme el pago de todo lo
+pendiente, todo vuelve a funcionar».
+
+**Pendiente de decisión:** que una mensualidad que todavía no vence impida reactivar a quien ya
+pagó todo lo vencido es una consecuencia de la regla, no una decisión. Solo pasa si se paga lo
+atrasado después del cierre del mes siguiente. Las pantallas y los correos lo dicen tal cual
+(«paga también la otra mensualidad pendiente»). Cambiarlo toca el motor de suspensión de todos
+los negocios.
 
 El SLA humano es un día laborable. `requires_information` concede 48 horas y un rechazo
 24 horas para corregir. Al vencer se retoma la etapa real; el calendario no vuelve a D0.
@@ -297,7 +312,11 @@ La página (`/ajustes/facturacion`) muestra:
   suspendido (`suspend_overdue_subscriptions` solo sube de estado), así que con la suscripción
   `suspended` el texto dice «El servicio sigue suspendido hasta que se confirme el pago», nunca
   «sigue activo». Con la suscripción suspendida por otro cobro vencido, el período no ofrece un
-  plazo que ya no aplica. **Una suscripción `canceled` no se reactiva al pagar**
+  plazo que ya no aplica. **Pagar una mensualidad solo promete reactivar si es lo único que
+  falta** (§5): con otra mensualidad pendiente o un cobro vencido de «Cobros por pagar», el
+  recuadro dice «Para reactivarlo hay que pagar esta mensualidad y también…» con lo que falta
+  (`periodDeadline` recibe todas las mensualidades y los cobros únicos). **Una suscripción
+  `canceled` no se reactiva al pagar**
   (`suspend_overdue_subscriptions` no la toca): lo pendiente se sigue debiendo y se puede pagar,
   pero el texto dice «pagarla no reactiva el servicio» y remite a Ayuda → Soporte;
 - «Avisos de cobro que te enviamos»: cada correo del ciclo con un nombre claro y su estado
@@ -308,7 +327,9 @@ Arriba de toda la app, el propietario y los administradores ven «Tu mensualidad
 pendiente: puedes pagarla hasta el {día}…» con «Pagar» (`PendingPaymentBanner`). Con una pausa
 muestran el texto de esa pausa y su botón («Ver el pago», «Enviar», «Corregir»), con el estado
 de la suscripción que trae el servidor junto con los períodos (también al entrar como
-administrador, donde el de `AuthContext` es el del administrador). Quien no paga nunca ve
+administrador, donde el de `AuthContext` es el del administrador). Con el servicio
+suspendido, el aviso nombra todo lo que hay que pagar para reactivarlo («…paga en Facturación
+la mensualidad y también el cobro vencido de «Cobros por pagar»»). Quien no paga nunca ve
 botones de pago: en una suspensión ve que el propietario o un administrador debe pagar
 (`resolveBlockScreen`).
 

@@ -2,6 +2,7 @@
 // línea de tiempo se entienda y que diga hasta cuándo se paga y qué pasa si no). Lógica pura: las fechas salen de
 // src/domain/billing/monthlyPaymentSchedule.ts con los días de billing_settings.recurring_dunning.
 import {
+    daysBetweenDateKeys,
     formatScheduleDate,
     localDateKey,
     monthlyPaymentStatus,
@@ -77,6 +78,7 @@ export interface HoldForMessage {
 }
 
 export interface PeriodForDeadline {
+    id?: string;
     period_start?: string;
     period_end: string;
     payment_status: string;
@@ -169,6 +171,52 @@ const daysText = (days: number) => (days === 1 ? "queda 1 día" : `quedan ${days
 
 const REACTIVATE_DETAIL = "Paga esta mensualidad para reactivarlo: apenas se confirma el pago, tu asistente vuelve a responder y tu equipo vuelve a entrar.";
 
+/** Un cobro único del negocio (`oneTimeCharges`, como la segunda cuota del onboarding), como lo devuelve el servidor. */
+export interface ChargeForDeadline {
+    id?: string;
+    status: string;
+    due_at: string;
+}
+
+/** Todo lo que el negocio debe, para saber si pagar una mensualidad basta para reactivar el servicio. */
+export interface OutstandingDebts {
+    /** Todas las mensualidades (se descuenta la que se está mostrando). */
+    periods?: PeriodForDeadline[];
+    charges?: ChargeForDeadline[];
+}
+
+const isSamePeriod = (a: PeriodForDeadline, b: PeriodForDeadline) => a === b || (a.id !== undefined && a.id === b.id);
+
+/**
+ * Lo que también hay que pagar para que vuelva el servicio, o "" si esta mensualidad es lo único. Espejo de
+ * `suspend_overdue_subscriptions`: reactiva solo si no queda ninguna mensualidad pendiente (aunque no haya vencido) ni un
+ * cobro único pendiente o en revisión con `past_due_after_days` de vencido. Sin esto, el aviso prometía reactivar al pagar
+ * una mensualidad con la segunda cuota del onboarding vencida (Codex, PR #168).
+ */
+const otherBlockingDebts = (
+    period: PeriodForDeadline,
+    debts: OutstandingDebts | undefined,
+    policy: MonthlyPaymentPolicy,
+    now: string | Date,
+): string => {
+    const today = localDateKey(now, policy.timezone);
+    const otherPeriods = (debts?.periods ?? [])
+        .filter((other) => other.payment_status === "pending" && !isSamePeriod(other, period)).length;
+    const overdueCharges = (debts?.charges ?? []).filter((charge) =>
+        (charge.status === "pending" || charge.status === "in_review")
+        && daysBetweenDateKeys(localDateKey(charge.due_at, policy.timezone), today) >= policy.pastDueAfterDays).length;
+    const parts: string[] = [];
+    if (otherPeriods === 1) parts.push("la otra mensualidad pendiente");
+    if (otherPeriods > 1) parts.push(`las otras ${otherPeriods} mensualidades pendientes`);
+    if (overdueCharges === 1) parts.push("el cobro vencido de «Cobros por pagar»");
+    if (overdueCharges > 1) parts.push(`los ${overdueCharges} cobros vencidos de «Cobros por pagar»`);
+    return parts.join(" y ");
+};
+
+const reactivateDetail = (others: string) => (others
+    ? `Para reactivarlo hay que pagar esta mensualidad y también ${others}. Apenas se confirme todo, tu asistente vuelve a responder y tu equipo vuelve a entrar.`
+    : REACTIVATE_DETAIL);
+
 /**
  * Una suscripción cancelada no se reactiva al pagar: `suspend_overdue_subscriptions` no la toca y
  * `close_due_billing_periods` ya no le cierra meses. Lo pendiente se sigue debiendo (permanencia mínima), así que se
@@ -186,13 +234,15 @@ const BILLED_STATUSES = ["active", "past_due"];
 /**
  * Hasta cuándo se paga un período pendiente y qué pasa si no. `null` si no hay nada que decir: el período está pagado o
  * es de la política anterior (v1, otros plazos). Con la cobranza pausada, lo dice `heldPaymentMessage`. Nunca promete
- * un plazo si la suscripción ya está suspendida (por esta mensualidad o por otro cobro vencido).
+ * un plazo si la suscripción ya está suspendida (por esta mensualidad o por otro cobro vencido), y solo promete que
+ * pagarla reactiva el servicio si no queda otra deuda (`debts`: todas las mensualidades y los cobros únicos).
  */
 export const periodDeadline = (
     period: PeriodForDeadline,
     policy: MonthlyPaymentPolicy,
     now: string | Date = new Date(),
     subscriptionStatus?: SubscriptionStatusForNotice,
+    debts?: OutstandingDebts,
 ): DeadlineMessage | null => {
     if (period.payment_status !== "pending") return null;
     if (period.activeHold) {
@@ -206,11 +256,15 @@ export const periodDeadline = (
         return {
             tone: "danger",
             title: `El servicio está suspendido desde el ${formatScheduleDate(schedule.suspensionDate)}.`,
-            detail: REACTIVATE_DETAIL,
+            detail: reactivateDetail(otherBlockingDebts(period, debts, policy, now)),
         };
     }
     if (subscriptionStatus === "suspended") {
-        return { tone: "danger", title: "El servicio está suspendido por un pago pendiente.", detail: REACTIVATE_DETAIL };
+        return {
+            tone: "danger",
+            title: "El servicio está suspendido por un pago pendiente.",
+            detail: reactivateDetail(otherBlockingDebts(period, debts, policy, now)),
+        };
     }
     if (stage === "last_day") {
         return { tone: "danger", title: "Hoy es el último día para pagar.", detail: consequence(schedule.suspensionDate) };
@@ -225,13 +279,15 @@ export const periodDeadline = (
 /**
  * El aviso de arriba de la app para el propietario y los administradores: la mensualidad pendiente más antigua, con el
  * texto del botón. `subscriptionStatus` es el estado real (lo trae el servidor con los períodos, también al entrar como
- * administrador): una pausa no reactiva un servicio suspendido, así que nunca se promete que «sigue activo».
+ * administrador): una pausa no reactiva un servicio suspendido, así que nunca se promete que «sigue activo». Con el
+ * servicio suspendido, nombra todo lo que hay que pagar para reactivarlo (las demás mensualidades y `charges`).
  */
 export const pendingPaymentBanner = (
     periods: PeriodForDeadline[],
     policy: MonthlyPaymentPolicy,
     now: string | Date = new Date(),
     subscriptionStatus?: SubscriptionStatusForNotice,
+    debts?: Pick<OutstandingDebts, "charges">,
 ): { tone: DeadlineMessage["tone"]; text: string; action: string } | null => {
     const pending = periods
         .filter((period) => period.payment_status === "pending")
@@ -251,11 +307,15 @@ export const pendingPaymentBanner = (
     }
     if ((oldest.dunning_policy_version ?? 2) < 2) return { tone: "warning", text: "Tienes una mensualidad pendiente de pago.", action: "Pagar" };
     const { schedule, stage, daysLeftToPay } = monthlyPaymentStatus(oldest.period_end, now, policy);
+    const others = otherBlockingDebts(oldest, { periods: pending, charges: debts?.charges }, policy, now);
+    const payToReactivate = (single: string) => (others
+        ? `Para reactivarlo, paga en Facturación la mensualidad y también ${others}.`
+        : single);
     if (stage === "suspended") {
-        return { tone: "danger", text: `El servicio está suspendido desde el ${formatScheduleDate(schedule.suspensionDate)}. Paga la mensualidad para reactivarlo.`, action: "Pagar" };
+        return { tone: "danger", text: `El servicio está suspendido desde el ${formatScheduleDate(schedule.suspensionDate)}. ${payToReactivate("Paga la mensualidad para reactivarlo.")}`, action: "Pagar" };
     }
     if (subscriptionStatus === "suspended") {
-        return { tone: "danger", text: "El servicio está suspendido por un pago pendiente. Paga en Facturación para reactivarlo.", action: "Pagar" };
+        return { tone: "danger", text: `El servicio está suspendido por un pago pendiente. ${payToReactivate("Paga en Facturación para reactivarlo.")}`, action: "Pagar" };
     }
     if (stage === "last_day") {
         return { tone: "danger", text: `Hoy es el último día para pagar tu mensualidad. Si el ${formatScheduleDate(schedule.suspensionDate)} el pago no está confirmado, se suspende el servicio.`, action: "Pagar" };

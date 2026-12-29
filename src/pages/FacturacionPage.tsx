@@ -121,7 +121,9 @@ const FacturacionPage = () => {
             .sort((a, b) => new Date(a.period_end).getTime() - new Date(b.period_end).getTime())[0] ?? null,
         [periods],
     );
-    const oldestDeadline = oldestPending ? periodDeadline(oldestPending, paymentPolicy) : null;
+    const oldestDeadline = oldestPending
+        ? periodDeadline(oldestPending, paymentPolicy, new Date(), subscription?.status, { periods, charges })
+        : null;
 
     const subscriptionTone = subscription?.status === 'suspended'
         ? 'destructive'
@@ -214,6 +216,7 @@ const FacturacionPage = () => {
 
             <BillingPeriodsSection
                 periods={periods}
+                charges={charges}
                 bank={bank}
                 subscriptionStatus={subscription?.status}
                 paymentMethods={paymentMethods}

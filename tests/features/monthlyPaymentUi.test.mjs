@@ -138,6 +138,52 @@ test("suspendido por otro cobro vencido: no se promete un plazo que ya no aplica
     assert.match(notices.periodDeadline(PERIOD, POLICY, at("2026-12-28T15:00:00Z")).title, /^Tienes hasta el 3 de enero/);
 });
 
+test("pagar una mensualidad solo promete reactivar si es lo único que falta (Codex, PR #168)", () => {
+    // suspend_overdue_subscriptions reactiva solo si no queda NINGUNA mensualidad pendiente y ningún cobro único
+    // (pendiente o en revisión) vencido. Al 5 de enero, la mensualidad de Metrovalores ya suspendió (desde el 4).
+    const NOW_SUSPENDED = at("2027-01-05T15:00:00Z");
+    const CHARGE = { id: "c1", status: "pending", due_at: "2026-12-30T05:00:00Z" };
+    const alone = notices.periodDeadline(PERIOD, POLICY, NOW_SUSPENDED, "suspended", { periods: [PERIOD], charges: [] });
+    assert.equal(alone.title, "El servicio está suspendido desde el 4 de enero.");
+    assert.match(alone.detail, /^Paga esta mensualidad para reactivarlo: apenas se confirma el pago/);
+
+    // Con la segunda cuota del onboarding vencida, pagar la mensualidad no basta.
+    for (const charge of [CHARGE, { ...CHARGE, status: "in_review" }]) {
+        const withCharge = notices.periodDeadline(PERIOD, POLICY, NOW_SUSPENDED, "suspended", { periods: [PERIOD], charges: [charge] });
+        assert.doesNotMatch(withCharge.detail, /Paga esta mensualidad para reactivarlo/, charge.status);
+        assert.equal(withCharge.detail, "Para reactivarlo hay que pagar esta mensualidad y también el cobro vencido de «Cobros por pagar». Apenas se confirme todo, tu asistente vuelve a responder y tu equipo vuelve a entrar.", charge.status);
+        const banner = notices.pendingPaymentBanner([PERIOD], POLICY, NOW_SUSPENDED, "suspended", { charges: [charge] });
+        assert.equal(banner.text, "El servicio está suspendido desde el 4 de enero. Para reactivarlo, paga en Facturación la mensualidad y también el cobro vencido de «Cobros por pagar».", charge.status);
+    }
+    // Un cobro que todavía no vence, pagado o anulado no impide reactivar (mismo umbral que el servidor: 1 día).
+    for (const charge of [{ ...CHARGE, due_at: "2027-01-05T05:00:00Z" }, { ...CHARGE, status: "paid" }, { ...CHARGE, status: "void" }]) {
+        const deadline = notices.periodDeadline(PERIOD, POLICY, NOW_SUSPENDED, "suspended", { periods: [PERIOD], charges: [charge] });
+        assert.match(deadline.detail, /^Paga esta mensualidad para reactivarlo/, `${charge.status} ${charge.due_at}`);
+    }
+
+    // Con otra mensualidad pendiente (aunque todavía no venza), tampoco basta con una.
+    const newer = { ...PERIOD, id: "p2", period_start: PERIOD.period_end, period_end: "2027-01-27T19:06:26Z" };
+    const older = { ...PERIOD, id: "p1" };
+    const late = at("2027-01-28T15:00:00Z");
+    const both = { periods: [older, newer], charges: [CHARGE, { ...CHARGE, id: "c2" }] };
+    assert.equal(
+        notices.periodDeadline(older, POLICY, late, "suspended", both).detail,
+        "Para reactivarlo hay que pagar esta mensualidad y también la otra mensualidad pendiente y los 2 cobros vencidos de «Cobros por pagar». Apenas se confirme todo, tu asistente vuelve a responder y tu equipo vuelve a entrar.",
+    );
+    // La mensualidad nueva todavía tiene plazo, pero el servicio ya está suspendido por la vieja.
+    const newerDeadline = notices.periodDeadline(newer, POLICY, late, "suspended", { periods: [older, newer], charges: [] });
+    assert.equal(newerDeadline.title, "El servicio está suspendido por un pago pendiente.");
+    assert.match(newerDeadline.detail, /también la otra mensualidad pendiente\./);
+    assert.match(
+        notices.pendingPaymentBanner([newer, older], POLICY, late, "suspended").text,
+        /^El servicio está suspendido desde el 4 de enero\. Para reactivarlo, paga en Facturación la mensualidad y también la otra mensualidad pendiente\.$/,
+    );
+
+    // Suspendido solo por el cobro (la mensualidad aún tiene plazo): el aviso nombra las dos cosas.
+    const byCharge = notices.pendingPaymentBanner([PERIOD], POLICY, at("2026-12-28T15:00:00Z"), "suspended", { charges: [{ ...CHARGE, due_at: "2026-12-15T05:00:00Z" }] });
+    assert.equal(byCharge.text, "El servicio está suspendido por un pago pendiente. Para reactivarlo, paga en Facturación la mensualidad y también el cobro vencido de «Cobros por pagar».");
+});
+
 test("el aviso de arriba para quien paga: la mensualidad pendiente más antigua y hasta cuándo", () => {
     const newer = { ...PERIOD, period_start: PERIOD.period_end, period_end: "2027-01-27T19:06:26Z" };
     assert.deepEqual(notices.pendingPaymentBanner([newer, PERIOD], POLICY, at("2026-12-28T15:00:00Z")), {
@@ -198,14 +244,17 @@ test("las pantallas usan estos textos y ya no prometen responder el correo con e
     assert.match(page, /<MonthlyPaymentGuide\b/);
     const shell = read("../../src/components/CustomerAppShell.tsx");
     assert.match(shell, /<PendingPaymentBanner\s*\/>/);
-    // El estado real de la suscripción llega a los dos textos, y la pausa ya no tiene un recuadro aparte.
-    assert.match(section, /periodDeadline\(period, paymentPolicy, new Date\(\), subscriptionStatus\)/);
+    // El estado real de la suscripción y todas las deudas llegan a los dos textos, y la pausa ya no tiene un recuadro aparte.
+    assert.match(section, /periodDeadline\(period, paymentPolicy, new Date\(\), subscriptionStatus, \{ periods, charges \}\)/);
+    assert.doesNotMatch(section, /reactivaremos al confirmarlo/, "«Próxima acción» no promete reactivar: lo dice el recuadro");
+    assert.match(page, /charges=\{charges\}/);
+    assert.match(page, /periodDeadline\(oldestPending, paymentPolicy, new Date\(\), subscription\?\.status, \{ periods, charges \}\)/);
     assert.doesNotMatch(section, /Cobranza pausada:|dentro de (24|48) horas/);
     const memberNotice = read("../../src/features/billing/model/memberPaymentNotice.ts");
     assert.doesNotMatch(memberNotice, /suspensión están pausados|responder el correo/);
     const banner = read("../../src/components/PendingPaymentBanner.tsx");
     assert.match(banner, /canManageOrganization\(role\)/, "solo quien paga ve el aviso con «Pagar»");
-    assert.match(banner, /pendingPaymentBanner\(query\.data\.periods, query\.data\.paymentPolicy, new Date\(\), query\.data\.subscription\?\.status\)/);
+    assert.match(banner, /pendingPaymentBanner\(query\.data\.periods, query\.data\.paymentPolicy, new Date\(\), query\.data\.subscription\?\.status, \{\s*charges: query\.data\.oneTimeCharges,\s*\}\)/);
     assert.match(banner, /\{banner\.action\}/);
     assert.match(banner, /queryKey: \['my-billing-periods'\]/, "comparte la consulta con Facturación");
     const usage = read("../../src/features/billing/ui/PlanUsageSection.tsx");

@@ -32,7 +32,10 @@ export const PendingPaymentBanner = () => {
     if (!canManage || !query.data) return null;
     // El estado real de la suscripción viene con los períodos (también al entrar como administrador, donde el de
     // AuthContext es el del administrador): con él, el aviso nunca promete que el servicio «sigue activo» si ya se suspendió.
-    const banner = pendingPaymentBanner(query.data.periods, query.data.paymentPolicy, new Date(), query.data.subscription?.status);
+    // Los cobros únicos (la segunda cuota del onboarding) también impiden reactivar: el aviso los nombra.
+    const banner = pendingPaymentBanner(query.data.periods, query.data.paymentPolicy, new Date(), query.data.subscription?.status, {
+        charges: query.data.oneTimeCharges,
+    });
     if (!banner) return null;
 
     return (
