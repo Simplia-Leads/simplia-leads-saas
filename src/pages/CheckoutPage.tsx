@@ -22,6 +22,7 @@ import {
 } from "@/domain/billing/checkoutSteps";
 import { TaxIdField } from "@/shared/ui/billing/TaxIdField";
 import { fileToBase64, paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
+import { cajitaStorageKey, cajitaTxStorageKey, checkoutCajitaEntry } from "@/features/payments-onboarding/model/payphoneCajitaStorage";
 import type { BillingCycle } from "@/features/payments-onboarding/model/types";
 import { CheckoutSection } from "@/features/payments-onboarding/ui/CheckoutSection";
 import { TermsDocumentDialog } from "@/features/payments-onboarding/ui/TermsDocumentDialog";
@@ -331,13 +332,14 @@ const CheckoutPage = ({ mode = "legacy", embedded = false }: { mode?: "legacy" |
             const clientTransactionId = String(cajita.clientTransactionId ?? "");
             try {
                 sessionStorage.setItem(
-                    `pp_cajita_${token}`,
+                    cajitaStorageKey(token),
                     JSON.stringify({ token: cajita.token, clientTransactionId }),
                 );
                 if (clientTransactionId) {
+                    // Al volver, esta entrada guarda también lo que responda PayPhone hasta que el servidor lo registre (C1).
                     sessionStorage.setItem(
-                        `pp_cajita_tx_${clientTransactionId}`,
-                        JSON.stringify({ ppToken: cajita.token, checkoutToken: token }),
+                        cajitaTxStorageKey(clientTransactionId),
+                        JSON.stringify(checkoutCajitaEntry(String(cajita.token ?? ""), token)),
                     );
                 }
             } catch {

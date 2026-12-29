@@ -105,7 +105,11 @@ test("una tarjeta apartada por otro pago en revisión dice qué decidir y se pue
     // otro intento abierto (el de monto distinto lo ignoraba en silencio).
     const server = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8");
     assert.match(server, /case "amount_mismatch":\s*case "verifying": \{[\s\S]*?recordCardPaymentForReview\(/);
-    assert.doesNotMatch(server, /writeIntent\(\{\s*status: "pending_review"/);
+    // La tarjeta con sesión nunca escribe «en revisión» directo: pasa por recordCardPaymentForReview, que resuelve el choque
+    // con otro intento abierto del cobro. El primer pago (settleCheckoutCardPayment) no tiene ese índice y escribe directo.
+    const memberConfirm = server.slice(server.indexOf("const confirmMemberPayphoneCajita = async ("), server.indexOf("const listMyOneTimeCharges = async ("));
+    assert.ok(memberConfirm.length > 1000, "no encontré confirmMemberPayphoneCajita");
+    assert.doesNotMatch(memberConfirm, /writeIntent\(\{\s*status: "pending_review"/);
     assert.match(server, /kind: "competing_review"/);
 });
 

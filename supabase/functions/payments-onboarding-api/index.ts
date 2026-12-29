@@ -36,8 +36,14 @@ import {
     CARD_START_BLOCKING_STATUSES,
     UNPAID_CARD_INTENT_STATUSES,
     type CardIntentStatus,
+    type ClientCardReport,
     type ServerCardCheck,
 } from "../_shared/member-card-confirmation.ts";
+import {
+    decideCheckoutCardConfirmation,
+    shouldReportLateDecline,
+    checkoutCardPaymentStatus,
+} from "../_shared/checkout-card-confirmation.ts";
 import { recordCronHeartbeat } from "../_shared/cron-heartbeat.ts";
 import { sellerFromSnapshot } from "../_shared/invoice-seller.ts";
 import { resolveIncludedLeads, resolveRecurringDiscount } from "../_shared/recurring-discount.ts";
@@ -484,6 +490,18 @@ const resolveAdminNotificationEmails = async (supabase: SupabaseClient) => {
     return Array.from(new Set(configured));
 };
 
+/**
+ * Cómo se aprobó un pago, en palabras. El aviso «Pago confirmado» decía solo «Fuente: payphone_cajita_client», sin
+ * explicar que esa tarjeta no la había comprobado nadie (C2, docs/payments-qa/PAGOS_CON_TARJETA_QUE_FALLAN.md §5). Ahora
+ * una tarjeta solo se aprueba sola si el servidor la confirmó con PayPhone, y el aviso lo dice.
+ */
+const paymentSourceLabel = (source: string) => {
+    if (source === "admin_approved") return "Lo aprobó Simplia en /admin.";
+    if (source === "zero_total_discount") return "Total $0 por un código de descuento: no hubo cobro.";
+    if (source.startsWith("payphone_")) return "PayPhone confirmó el cobro a nuestro servidor: no hace falta revisarlo en su panel.";
+    return "";
+};
+
 const sendInternalPaymentAlert = async (params: {
     supabase: SupabaseClient;
     req?: Request;
@@ -541,6 +559,7 @@ const sendInternalPaymentAlert = async (params: {
             paragraphsHtml: [
                 `<strong>${cleanText(params.businessName) || "Negocio sin nombre"}</strong> ${isConfirmed ? "tiene un pago confirmado" : "envió un comprobante para revisión"} por <strong>${amount}</strong>.`,
                 `Origen: <strong>${originLabel[params.origin]}</strong>. Medio: <strong>${providerLabel}</strong>.`,
+                isConfirmed ? paymentSourceLabel(cleanText(params.source)) : "",
                 params.source ? `Fuente: <strong>${cleanText(params.source)}</strong>.` : "",
                 ...references,
             ].filter(Boolean),
@@ -1184,7 +1203,22 @@ const createManualBankPayment = async (supabase: SupabaseClient, body: UnknownRe
     if (["approved", "converted", "canceled", "expired"].includes(status)) throw new Error("Este checkout ya no permite generar nuevos pagos.");
 
     const current = await latestPaymentForCheckout(supabase, cleanText(checkout.id));
-    if (current && !["rejected", "requires_information", "canceled", "expired"].includes(cleanText(current.status))) {
+    if (current && cleanText(current.provider) === "payphone") {
+        const currentStatus = cleanText(current.status);
+        // C5: una tarjeta en verificación la decide Simplia primero; pagar también por transferencia sería pagar dos veces.
+        if ((CARD_START_BLOCKING_STATUSES as readonly string[]).includes(currentStatus)) {
+            throw new Error("Tu pago con tarjeta está en verificación. Espera a que lo revisemos antes de pagar por transferencia: te avisamos por correo.");
+        }
+        // Una ventana de tarjeta que nunca se cobró le cede el lugar a la transferencia. Antes la transferencia la reusaba
+        // y el comprobante quedaba colgado de un pago con tarjeta. Si la tarjeta se cobró igual, su retorno la rescata.
+        if (["created", "awaiting_payment"].includes(currentStatus)) {
+            const { error: cancelError } = await supabase.from("payment_intents")
+                .update({ status: "canceled" })
+                .eq("id", cleanText(current.id))
+                .in("status", ["created", "awaiting_payment"]);
+            if (cancelError) throw new Error(cancelError.message);
+        }
+    } else if (current && !["rejected", "requires_information", "canceled", "expired"].includes(cleanText(current.status))) {
         return { ok: true, checkout: await buildCheckoutDto(supabase, checkout, token) };
     }
 
@@ -1221,7 +1255,8 @@ const uploadPaymentProof = async (supabase: SupabaseClient, body: UnknownRecord)
         throw new Error("Este checkout ya no permite subir comprobantes.");
     }
     const payment = await latestPaymentForCheckout(supabase, cleanText(checkout.id));
-    if (!payment || cleanText(payment.status) !== "awaiting_payment") {
+    // Un comprobante nunca cuelga de un pago con tarjeta: en /admin se vería como una tarjeta (sin «Pedir info»).
+    if (!payment || cleanText(payment.status) !== "awaiting_payment" || cleanText(payment.provider) === "payphone") {
         throw new Error("Primero genera o reinicia el pago por transferencia.");
     }
 
@@ -1635,6 +1670,10 @@ const approveCheckoutPayment = async (
             },
         );
         if (conversionError) throw new Error(conversionError.message);
+        // Otro retorno de la misma tarjeta (o Simplia) ya convirtió la prueba con este pago: no se repiten los correos.
+        if ((conversion as UnknownRecord | null)?.idempotent === true) {
+            return { token: "", url: "", conversion, alreadyApproved: true };
+        }
         const appBaseUrl = publicOrigin(req);
         const url = appBaseUrl ? `${appBaseUrl}/` : "";
         await sendBestEffortEmail({
@@ -1936,6 +1975,20 @@ const reviewPayment = async (
     const checkout = typedPayment.checkout_intents as UnknownRecord | undefined;
     if (!checkout) throw new Error("El pago no tiene checkout asociado.");
     if (status === "approved") {
+        // C5: un checkout se paga una sola vez. Si ya tiene otro pago aprobado (una tarjeta y una transferencia, o dos
+        // tarjetas), este no se aprueba: se devuelve. Antes se aprobaba y llegaban dos correos «Crear cuenta».
+        const { data: approvedOthers, error: othersError } = await supabase.from("payment_intents").select("id")
+            .eq("checkout_intent_id", cleanText(typedPayment.checkout_intent_id))
+            .eq("status", "approved")
+            .neq("id", paymentIntentId)
+            .limit(1);
+        if (othersError) throw new Error(othersError.message);
+        if ((approvedOthers ?? []).length) {
+            throw Object.assign(
+                new Error("Este checkout ya tiene otro pago aprobado. Este pago no se aprobó: si se cobró, devuélvelo y recházalo."),
+                { status: 409 },
+            );
+        }
         const link = await approveCheckoutPayment(supabase, req, typedPayment, checkout, {
             source: "admin_approved",
             reviewerUserId,
@@ -1973,17 +2026,26 @@ const reviewPayment = async (
         if (graceError) throw new Error(graceError.message);
     }
 
+    // Una tarjeta rechazada no tiene comprobante que corregir: se vuelve a pagar, con tarjeta o por transferencia.
+    const cardPayment = isCardPaymentIntent(typedPayment);
+    const rejectedTitle = cardPayment ? "No pudimos aprobar tu pago con tarjeta" : "No pudimos validar tu comprobante";
     const link = await sendCheckoutAccessEmail({
         supabase,
         req,
         checkout,
         purpose: "status",
-        subject: status === "rejected" ? "No pudimos validar tu comprobante" : "Necesitamos información para validar tu pago",
-        title: status === "rejected" ? "No pudimos validar tu comprobante" : "Necesitamos información adicional",
-        paragraphsHtml: [
-            `Revisamos el comprobante de <strong>${cleanText(checkout.business_name)}</strong>.`,
-            visibleComment || "Por favor revisa la observación y vuelve a subir la información solicitada.",
-        ],
+        subject: status === "rejected" ? rejectedTitle : "Necesitamos información para validar tu pago",
+        title: status === "rejected" ? rejectedTitle : "Necesitamos información adicional",
+        paragraphsHtml: cardPayment
+            ? [
+                `Revisamos el pago con tarjeta de <strong>${cleanText(checkout.business_name)}</strong> y no pudimos aprobarlo.`,
+                visibleComment || "PayPhone no confirmó el cobro de tu tarjeta.",
+                "Puedes volver a pagar con tarjeta o por transferencia desde el enlace de este correo.",
+            ]
+            : [
+                `Revisamos el comprobante de <strong>${cleanText(checkout.business_name)}</strong>.`,
+                visibleComment || "Por favor revisa la observación y vuelve a subir la información solicitada.",
+            ],
         ctaLabel: "Ver estado del pago",
         source: `admin_${status}`,
         templateId: status === "rejected" ? "PAY-INITIAL-REJECTED" : "PAY-INITIAL-INFORMATION",
@@ -2118,12 +2180,19 @@ registerApprovalExecutor("reject_payment", async (supabase, { resourceId, payloa
     return await reviewPayment(supabase, requestedBy, req as Request, { paymentIntentId: resourceId, ...payload }, "rejected");
 });
 
-// Reconciliación PayPhone: nunca confía en el payload recibido; SIEMPRE Confirma contra PayPhone
-// antes de aprobar. Idempotente: un intent ya aprobado no se reprocesa (evita doble factura/correo).
+// Reconciliación PayPhone (aviso automático y /admin): nunca confía en el payload recibido; SIEMPRE Confirma contra
+// PayPhone y decide con la misma regla que el retorno de la Cajita (settleCheckoutCardPayment). Idempotente: un intent
+// ya aprobado no se reprocesa (evita doble factura/correo).
 const reconcilePayphoneTransaction = async (
     supabase: SupabaseClient,
     req: Request,
-    params: { transactionId: string; clientTxId: string; source: string },
+    params: {
+        transactionId: string;
+        clientTxId: string;
+        source: string;
+        /** Lo que dice el aviso automático de PayPhone. No se confía en él: solo sirve para avisar un «no aprobado» tardío. */
+        reported?: { statusCode?: unknown; transactionStatus?: unknown };
+    },
 ) => {
     const { data: payment, error } = await supabase
         .from("payment_intents")
@@ -2142,18 +2211,40 @@ const reconcilePayphoneTransaction = async (
             { unverifiable: true },
         );
     }
+    const paymentIntentId = cleanText(typed.id);
     if (cleanText(typed.status) === "approved") {
-        return { status: "approved", alreadyProcessed: true, paymentIntentId: cleanText(typed.id) };
+        // C5 (§3.11): un «no aprobado» tardío no toca una aprobación que nuestro servidor confirmó con PayPhone. Se avisa a
+        // Simplia una sola vez para que lo mire en su panel.
+        const metadata = (typed.metadata as UnknownRecord | undefined) ?? {};
+        if (shouldReportLateDecline({ intentStatus: "approved", reported: params.reported, alreadyReported: metadata.late_decline_reported === true })) {
+            const { error: flagError } = await supabase.from("payment_intents")
+                .update({ metadata: toJson({ ...metadata, late_decline_reported: true, late_decline_report: params.reported ?? {} }) } as never)
+                .eq("id", paymentIntentId)
+                .eq("status", "approved");
+            if (flagError) throw new Error(flagError.message);
+            await cardAlert({
+                supabase,
+                origin: "checkout",
+                kind: "late_decline",
+                businessName: cleanText(checkout.business_name),
+                label: checkoutCardLabel(checkout),
+                amountUsd: typed.total_amount_usd,
+                paymentIntentId,
+                providerReference: cleanText(typed.provider_reference),
+                transactionId: cleanText(typed.external_transaction_id) || params.transactionId,
+                expectedUsd: typed.total_amount_usd,
+            });
+        }
+        return { status: "approved", alreadyProcessed: true, paymentIntentId };
     }
 
     // SIEMPRE re-Confirma contra PayPhone antes de aprobar; nunca confía en el payload del webhook.
     // MOTIVO (evidencia): PayPhone envía la NotificacionPago con StatusCode=3/"Approved" al AUTORIZAR,
     // incluso cuando la transacción se REVERSA luego por falta de captura (Confirm) — p. ej. la tx
     // 89253927 llegó "Approved" por webhook pero se reversó por no confirmarse a tiempo. Aprobar en
-    // base al payload crearía cuentas de pagos reversados. Sólo el Confirm server-side distingue
-    // capturado vs reversado, y hoy está GEO-BLOQUEADO desde la nube (SL-PMO-003): por eso el webhook
-    // queda como señal de auditoría no-verificable hasta que exista el proxy. Falla seguro: sin
-    // Confirm, PayPhone reversa a los ~5 min y el intent expira (expire_stale_payphone_intents).
+    // base al payload crearía cuentas de pagos reversados. Si el Confirm del servidor no responde, el aviso
+    // queda como señal de auditoría no verificable. Falla seguro: sin Confirm, PayPhone reversa a los ~5 min y
+    // el intent expira (expire_stale_payphone_intents).
     let confirm: UnknownRecord;
     try {
         confirm = await payphoneConfirm(params.transactionId, params.clientTxId);
@@ -2163,25 +2254,31 @@ const reconcilePayphoneTransaction = async (
             { unverifiable: true },
         );
     }
-    const approved = asNumber(confirm.statusCode) === 3 || lowerText(confirm.transactionStatus) === "approved";
-    const externalId = cleanText(confirm.transactionId) || params.transactionId;
-    const mergedMetadata = toJson({ ...((typed.metadata as UnknownRecord) ?? {}), payphone_confirm: confirm });
-
-    if (!approved) {
-        await supabase
-            .from("payment_intents")
-            .update({ status: "canceled", rejected_at: new Date().toISOString(), external_transaction_id: externalId, metadata: mergedMetadata })
-            .eq("id", cleanText(typed.id));
-        return { status: "canceled", paymentIntentId: cleanText(typed.id) };
-    }
-
-    await approveCheckoutPayment(supabase, req, typed, checkout, {
+    // Misma regla que el retorno de la Cajita: compara el monto, no aprueba dos veces y escribe solo si el pago sigue como
+    // se leyó. Antes aprobaba sin mirar el monto y cancelaba aunque otro retorno acabara de aprobarlo (C4, C5).
+    const status = await settleCheckoutCardPayment(supabase, req, {
+        payment: typed,
+        checkout,
+        transactionId: cleanText(confirm.transactionId) || params.transactionId,
+        server: serverCardCheckFrom(confirm, params.clientTxId),
+        client: "unknown",
+        evidence: { payphone_confirm: confirm },
         source: `payphone_${params.source}`,
-        reviewerUserId: null,
-        internalComment: `Aprobado automáticamente vía PayPhone (${params.source}). Auth ${cleanText(confirm.authorizationCode)} · Tx ${externalId}.`,
-        providerPatch: { external_transaction_id: externalId, metadata: mergedMetadata },
     });
-    return { status: "approved", paymentIntentId: cleanText(typed.id) };
+    return { status, paymentIntentId };
+};
+
+/**
+ * C5: con un comprobante de transferencia o una tarjeta en revisión, no se abre otro pago con tarjeta: lo decide Simplia
+ * primero. Antes se podía pagar dos veces el mismo checkout (el fin de una prueba retoma el mismo checkout en revisión).
+ */
+const assertNoCheckoutPaymentInReview = async (supabase: SupabaseClient, checkoutId: string) => {
+    const { data, error } = await supabase.from("payment_intents").select("id")
+        .eq("checkout_intent_id", checkoutId)
+        .in("status", [...CARD_START_BLOCKING_STATUSES])
+        .limit(1);
+    if (error) throw new Error(error.message);
+    if ((data ?? []).length) throw new Error("Ya hay un pago en revisión para este checkout. Espera a que lo revisemos: te avisamos por correo.");
 };
 
 // Público: crea/reutiliza el payment_intent PayPhone del checkout y pide a PayPhone la URL de pago
@@ -2194,6 +2291,7 @@ const preparePayphonePayment = async (supabase: SupabaseClient, req: Request, bo
     const status = cleanText(checkout.status);
     if (status === "checkout_created") throw new Error("Debes aceptar los Términos y Condiciones antes de pagar.");
     if (["approved", "converted", "canceled", "expired"].includes(status)) throw new Error("Este checkout ya no permite generar nuevos pagos.");
+    await assertNoCheckoutPaymentInReview(supabase, cleanText(checkout.id));
 
     // clientTransactionId único por intento (PayPhone lo exige por link). Se llama a Prepare ANTES
     // de tocar la base: si Prepare falla, NO queda ningún payment_intent "esperando pago" huérfano
@@ -2323,6 +2421,7 @@ const preparePayphoneCajita = async (supabase: SupabaseClient, req: Request, bod
     const status = cleanText(checkout.status);
     if (status === "checkout_created") throw new Error("Debes aceptar los Términos y Condiciones antes de pagar.");
     if (["approved", "converted", "canceled", "expired"].includes(status)) throw new Error("Este checkout ya no permite generar nuevos pagos.");
+    await assertNoCheckoutPaymentInReview(supabase, cleanText(checkout.id));
 
     const reference = paymentReference();
     const amounts = payphoneAmounts(checkout.tax_usd, checkout.total_amount_usd, 0.15);
@@ -2368,16 +2467,244 @@ const preparePayphoneCajita = async (supabase: SupabaseClient, req: Request, bod
     };
 };
 
-// Público: el navegador reporta el resultado del pago con Cajita (ya confirmado client-side contra
-// PayPhone). Best-effort: se intenta re-confirmar server-side (paymentbox) para verificar; si está
-// geo-bloqueado desde la nube, se cae a confiar en el resultado confirmado por el cliente (concesión
-// temporal documentada, SL-PMO-003 §5.3), dejando marca de auditoría de cómo se verificó.
+/** Qué pago es, para el aviso a Simplia. */
+const checkoutCardLabel = (checkout: UnknownRecord) =>
+    cleanText(checkout.checkout_kind) === "trial_conversion" ? "fin de la prueba gratuita (primer pago)" : "primer pago (suscripción nueva)";
+
+/**
+ * Mientras Simplia verifica una tarjeta, el checkout queda «En revisión». Si es el fin de una prueba, la prueba también
+ * (`submit_trial_payment_for_review`, que acepta la tarjeta desde la migración 20261229120000): así no se borra mientras se
+ * decide, el negocio sigue entrando y la app no le vuelve a pedir que pague (C2).
+ */
+const holdCheckoutForCardReview = async (supabase: SupabaseClient, checkout: UnknownRecord, paymentIntentId: string) => {
+    if (cleanText(checkout.checkout_kind) === "trial_conversion") {
+        const { error } = await supabase.rpc("submit_trial_payment_for_review", {
+            p_checkout_id: cleanText(checkout.id),
+            p_payment_intent_id: paymentIntentId,
+        });
+        // La tarjeta ya quedó en revisión y Simplia recibe el aviso: si la prueba no se pudo marcar, solo se registra.
+        if (error) console.error(`No se pudo dejar en revisión la prueba del checkout ${cleanText(checkout.id)}:`, error.message);
+        return;
+    }
+    const { error } = await supabase.from("checkout_intents")
+        .update({ status: "pending_review" })
+        .eq("id", cleanText(checkout.id))
+        .not("status", "in", "(approved,converted)");
+    if (error) throw new Error(error.message);
+};
+
+/**
+ * Registra un pago con tarjeta del checkout con la regla `decideCheckoutCardConfirmation`
+ * (docs/payments-qa/PAGOS_CON_TARJETA_QUE_FALLAN.md §5, C2 a C5). Lo usan el retorno de la Cajita (`confirmPayphoneCajita`)
+ * y la reconciliación con PayPhone (`reconcilePayphoneTransaction`). Devuelve lo que ve quien pagó: `approved`,
+ * `verifying`, `already_paid`, `canceled` o `undetermined` (con este último, el navegador conserva el retorno y reintenta).
+ *
+ * Toda escritura exige que el pago siga en el estado que se leyó: dos retornos de la misma tarjeta pueden correr a la vez
+ * (recargar la página), y el que llega tarde no pisa lo que el otro acaba de decidir. Si fue una aprobación, la respeta.
+ */
+const settleCheckoutCardPayment = async (
+    supabase: SupabaseClient,
+    req: Request,
+    params: {
+        payment: UnknownRecord;
+        checkout: UnknownRecord;
+        transactionId: string;
+        server: ServerCardCheck;
+        client: ClientCardReport;
+        evidence: UnknownRecord;
+        source: string;
+    },
+): Promise<string> => {
+    const { payment, checkout, server } = params;
+    const paymentIntentId = cleanText(payment.id);
+    const checkoutId = cleanText(checkout.id);
+    const organizationId = cleanText(checkout.organization_id);
+    const trialConversion = cleanText(checkout.checkout_kind) === "trial_conversion";
+    const readStatus = cleanText(payment.status);
+    const metadata = (payment.metadata as UnknownRecord | undefined) ?? {};
+    const transactionId = cleanText(params.transactionId) || cleanText(payment.external_transaction_id);
+
+    const { data: approvedOthers, error: othersError } = await supabase.from("payment_intents").select("id")
+        .eq("checkout_intent_id", checkoutId)
+        .eq("status", "approved")
+        .neq("id", paymentIntentId)
+        .limit(1);
+    if (othersError) throw new Error(othersError.message);
+    let trialAlreadyConverted = false;
+    if (trialConversion && organizationId && readStatus !== "approved") {
+        const { data: trial, error: trialError } = await supabase.from("organization_trials").select("status")
+            .eq("organization_id", organizationId)
+            .maybeSingle();
+        if (trialError) throw new Error(trialError.message);
+        trialAlreadyConverted = cleanText((trial as UnknownRecord | null)?.status) === "converted";
+    }
+    const decision = decideCheckoutCardConfirmation({
+        intentStatus: readStatus as CardIntentStatus,
+        expectedCents: toCents(payment.total_amount_usd),
+        server,
+        client: params.client,
+        checkoutStatus: cleanText(checkout.status),
+        otherPaymentApproved: (approvedOthers ?? []).length > 0,
+        trialAlreadyConverted,
+        knownAmountMismatch: metadata.amount_mismatch === true,
+        knownDoublePayment: metadata.possible_double_payment === true,
+        knownDeclinedInReview: metadata.payphone_declined_in_review === true,
+    });
+
+    const evidence = { ...params.evidence, transaction_id: transactionId, confirmed_at: new Date().toISOString() };
+    const confirmedUsd = server.reachable ? server.amountCents / 100 : undefined;
+    const writeIntent = async (patch: UnknownRecord) => {
+        const { data, error: writeError } = await supabase.from("payment_intents").update({
+            ...(transactionId ? { external_transaction_id: transactionId } : {}),
+            ...patch,
+        } as never).eq("id", paymentIntentId).eq("status", readStatus).select("id");
+        if (writeError) throw new Error(writeError.message);
+        return (data ?? []).length > 0;
+    };
+    /** Otro retorno de esta tarjeta cambió el pago: si lo aprobó, se respeta; si no, el navegador reintenta con lo nuevo. */
+    const afterConcurrentChange = async () => {
+        const { data, error: readError } = await supabase.from("payment_intents").select("status").eq("id", paymentIntentId).maybeSingle();
+        if (readError) throw new Error(readError.message);
+        if (cleanText((data as UnknownRecord | null)?.status) === "approved") return "approved";
+        throw Object.assign(new Error("Este pago con tarjeta se está registrando en otra pestaña. Reintenta en unos segundos."), { status: 409 });
+    };
+    const alert = (kind: CardAlertKind, alertConfirmedUsd?: number) => cardAlert({
+        supabase,
+        origin: "checkout",
+        kind,
+        businessName: cleanText(checkout.business_name),
+        label: checkoutCardLabel(checkout),
+        amountUsd: payment.total_amount_usd,
+        paymentIntentId,
+        providerReference: cleanText(payment.provider_reference),
+        transactionId,
+        expectedUsd: payment.total_amount_usd,
+        confirmedUsd: alertConfirmedUsd,
+    });
+    // La tarjeta se cobró, pero el checkout ya estaba pagado: no se aprueba. Queda con su evidencia y la marca, y Simplia
+    // la devuelve (avisada una sola vez).
+    const recordDoublePayment = async (notify: boolean, baseMetadata: UnknownRecord) => {
+        const written = await writeIntent({
+            ...(["created", "awaiting_payment"].includes(readStatus) ? { status: "canceled" } : {}),
+            metadata: toJson({ ...baseMetadata, possible_double_payment: true }),
+        });
+        if (!written) return await afterConcurrentChange();
+        if (notify) await alert("double_payment", confirmedUsd);
+        return checkoutCardPaymentStatus("possible_double_payment");
+    };
+
+    switch (decision.outcome) {
+        case "already_approved":
+            return "approved";
+        case "approve": {
+            const approveMetadata = toJson({ ...metadata, ...evidence, verified_by: "server" });
+            const approvedAt = new Date().toISOString();
+            if (trialConversion) {
+                // La conversión bloquea la prueba y decide sola si ya se convirtió (approve_trial_conversion_payment).
+                if (!(await writeIntent({ metadata: approveMetadata }))) return await afterConcurrentChange();
+            } else if (!(await writeIntent({ status: "approved", approved_at: approvedAt, rejected_at: null, metadata: approveMetadata }))) {
+                // El «aprobado» se reclama antes de crear la cuenta: dos retornos de la misma tarjeta no la aprueban dos veces.
+                return await afterConcurrentChange();
+            }
+            try {
+                await approveCheckoutPayment(supabase, req, {
+                    ...payment,
+                    ...(trialConversion ? {} : { status: "approved", approved_at: approvedAt }),
+                    external_transaction_id: transactionId,
+                    metadata: approveMetadata,
+                }, checkout, {
+                    source: params.source,
+                    reviewerUserId: null,
+                    internalComment: `Pago con tarjeta verificado por el servidor con PayPhone. Tx ${transactionId}.`,
+                    providerPatch: { external_transaction_id: transactionId, metadata: approveMetadata },
+                });
+            } catch (approveError) {
+                // Otro pago convirtió la prueba mientras se le preguntaba a PayPhone: es un pago doble, no un error para el
+                // cliente (la conversión responde «La prueba ya fue convertida con otro pago»).
+                if (!trialConversion || !errorMessage(approveError).includes("ya fue convertida con otro pago")) throw approveError;
+                return await recordDoublePayment(metadata.possible_double_payment !== true, { ...metadata, ...evidence });
+            }
+            return "approved";
+        }
+        case "amount_mismatch":
+        case "verifying":
+        case "closed_checkout": {
+            const mismatch = decision.outcome === "amount_mismatch";
+            const closedCheckout = decision.outcome === "closed_checkout";
+            const reviewMetadata = mismatch
+                ? { ...metadata, ...evidence, verified_by: "none", amount_mismatch: true, confirmed_amount_cents: server.reachable ? server.amountCents : null }
+                : closedCheckout
+                    ? { ...metadata, ...evidence, verified_by: "server", closed_checkout_capture: true }
+                    : { ...metadata, ...evidence, verified_by: "browser", ...(decision.outcome === "verifying" && decision.revive ? { revived_from: readStatus } : {}) };
+            const written = await writeIntent({
+                status: "pending_review",
+                rejected_at: null,
+                metadata: toJson(reviewMetadata),
+                ...(trialConversion && organizationId ? { organization_id: organizationId } : {}),
+            });
+            if (!written) return await afterConcurrentChange();
+            if (readStatus !== "pending_review") await holdCheckoutForCardReview(supabase, checkout, paymentIntentId);
+            if (decision.notify) await alert(decision.outcome, mismatch || closedCheckout ? confirmedUsd : undefined);
+            return "verifying";
+        }
+        case "possible_double_payment":
+            return await recordDoublePayment(decision.notify, { ...metadata, ...evidence });
+        case "declined_in_review": {
+            if (!(await writeIntent({ metadata: toJson({ ...metadata, ...evidence, payphone_declined_in_review: true }) }))) {
+                return await afterConcurrentChange();
+            }
+            if (decision.notify) await alert("declined_in_review");
+            return "verifying";
+        }
+        case "canceled": {
+            const written = await writeIntent({
+                status: "canceled",
+                rejected_at: new Date().toISOString(),
+                metadata: toJson({ ...metadata, ...evidence, verified_by: server.reachable ? "server" : "browser" }),
+            });
+            if (!written) return await afterConcurrentChange();
+            return "canceled";
+        }
+        // Un checkout no se anula como un cobro único: la regla no devuelve `voided_target` aquí.
+        case "voided_target":
+        case "closed":
+            return "canceled";
+        case "undetermined": {
+            // Nadie supo qué pasó. Si el Confirm del navegador llegó y solo se perdió la respuesta, la tarjeta ya se cobró:
+            // se guarda la evidencia (número de transacción, que deja usar «Reabrir revisión») y se avisa a Simplia una
+            // sola vez. El navegador conserva el retorno y reintenta (C3).
+            const firstTime = metadata.undetermined_return !== true;
+            if (!(await writeIntent({ metadata: toJson({ ...metadata, ...evidence, undetermined_return: true }) }))) {
+                return await afterConcurrentChange();
+            }
+            if (firstTime) await alert("undetermined");
+            return "undetermined";
+        }
+    }
+};
+
+/** El estado del checkout para la página de quien pagó, si el retorno trae su token y el token es de ESE checkout. */
+const checkoutDtoForReturn = async (supabase: SupabaseClient, token: string, checkoutId: string) => {
+    if (!token) return null;
+    try {
+        const fresh = await findCheckoutByToken(supabase, token);
+        return cleanText(fresh.id) === checkoutId ? await buildCheckoutDto(supabase, fresh, token) : null;
+    } catch (dtoError) {
+        // El pago ya quedó registrado: un enlace vencido no debe hacer creer al navegador que falló (reintentaría sin fin).
+        console.error("confirm_payphone_cajita: no se pudo armar el estado del checkout:", errorMessage(dtoError));
+        return null;
+    }
+};
+
+// Público: el navegador vuelve de pagar con la Cajita (ya confirmó client-side contra PayPhone) y avisa el resultado. El
+// servidor vuelve a preguntarle a PayPhone y lo registra con `settleCheckoutCardPayment`: lo que dice el navegador nunca
+// aprueba un pago (C2). Antes, si el servidor no lograba comprobarlo, se aprobaba igual (concesión de SL-PMO-003 §5.3,
+// retirada el 2026-12-29). Sin el token del checkout (la «Url de respuesta» del panel cae en /checkout/status y esta
+// pestaña no lo guardó) el pago se registra igual y la página pide el enlace por correo.
 const confirmPayphoneCajita = async (supabase: SupabaseClient, req: Request, body: UnknownRecord) => {
     const token = cleanText(body.token);
     const transactionId = cleanText(body.id ?? body.transactionId);
     const clientTxId = cleanText(body.clientTransactionId ?? body.clientTxId);
-    const reportedApproved = asNumber(body.statusCode) === 3 || lowerText(body.transactionStatus) === "approved";
-    if (!token) throw new Error("token es obligatorio.");
     if (!transactionId || !clientTxId) throw new Error("Faltan datos de la transacción (id/clientTransactionId).");
 
     const { data: payment, error } = await supabase
@@ -2391,64 +2718,30 @@ const confirmPayphoneCajita = async (supabase: SupabaseClient, req: Request, bod
     const typed = payment as UnknownRecord;
     const checkout = typed.checkout_intents as UnknownRecord | undefined;
     if (!checkout) throw new Error("El pago PayPhone no tiene checkout asociado.");
-    if (cleanText(typed.status) === "approved") {
-        return { ok: true, paymentStatus: "approved", checkout: await buildCheckoutDto(supabase, checkout, token) };
-    }
 
     let serverConfirm: UnknownRecord | null = null;
-    let verified = false;
-    let amountMismatch = false;
-    try {
-        serverConfirm = await payphoneCajitaConfirm(transactionId, clientTxId);
-        verified = asNumber(serverConfirm.statusCode) === 3 || lowerText(serverConfirm.transactionStatus) === "approved";
-        if (verified) {
-            // El monto de la Cajita se le pasa al widget por config JS en el navegador
-            // (preparePayphoneCajita -> cajitaConfig.amount); un cliente que manipule esa config
-            // ANTES de instanciar PPaymentButtonBox podría hacer que PayPhone le cobre menos de
-            // lo que el checkout espera, mientras statusCode sigue en 3/"Approved". Por eso, cuando
-            // SÍ pudimos re-confirmar server-side, comparamos el monto que PayPhone dice haber
-            // cobrado (serverConfirm.amount, centavos) contra lo que el servidor calculó para este
-            // checkout (nunca lo que reporta el navegador) — tolerancia de 1 centavo por redondeo.
-            const expectedCents = toCents(typed.total_amount_usd);
-            const confirmedCents = asNumber(serverConfirm.amount);
-            if (Math.abs(confirmedCents - expectedCents) > 1) {
-                amountMismatch = true;
-                console.error(`PayPhone confirm amount mismatch en payment_intent ${cleanText(typed.id)}: esperado ${expectedCents}c, PayPhone confirmó ${confirmedCents}c.`);
-            }
+    let server: ServerCardCheck = { reachable: false };
+    if (cleanText(typed.status) !== "approved") {
+        try {
+            serverConfirm = await payphoneCajitaConfirm(transactionId, clientTxId);
+            server = serverCardCheckFrom(serverConfirm, clientTxId);
+        } catch (verifyError) {
+            serverConfirm = { serverConfirmError: errorMessage(verifyError) };
         }
-    } catch (verifyError) {
-        serverConfirm = { serverConfirmError: errorMessage(verifyError) };
     }
-
-    // amountMismatch nunca cae al fallback "client-reported" (reportedApproved): ese dato viene
-    // del mismo navegador bajo sospecha, así que confiar en él anularía la protección de arriba.
-    const approved = !amountMismatch && (verified || reportedApproved);
-    const externalId = cleanText(serverConfirm?.transactionId) || transactionId;
-    const mergedMetadata = toJson({
-        ...((typed.metadata as UnknownRecord) ?? {}),
-        payphone_confirm_client: { statusCode: body.statusCode, transactionStatus: body.transactionStatus, authorizationCode: body.authorizationCode },
-        payphone_confirm_server: serverConfirm,
-        verified_by: verified ? "server" : "client",
-        ...(amountMismatch ? { amount_mismatch: true } : {}),
+    const paymentStatus = await settleCheckoutCardPayment(supabase, req, {
+        payment: typed,
+        checkout,
+        transactionId: cleanText(serverConfirm?.transactionId) || transactionId,
+        server,
+        client: clientCardReportFrom({ statusCode: body.statusCode, transactionStatus: body.transactionStatus }),
+        evidence: {
+            payphone_confirm_client: { statusCode: body.statusCode, transactionStatus: body.transactionStatus, authorizationCode: body.authorizationCode },
+            payphone_confirm_server: serverConfirm,
+        },
+        source: "payphone_cajita_verified",
     });
-
-    if (!approved) {
-        await supabase
-            .from("payment_intents")
-            .update({ status: "canceled", rejected_at: new Date().toISOString(), external_transaction_id: externalId, metadata: mergedMetadata })
-            .eq("id", cleanText(typed.id));
-        const freshRejected = await findCheckoutByToken(supabase, token);
-        return { ok: true, paymentStatus: "canceled", checkout: await buildCheckoutDto(supabase, freshRejected, token) };
-    }
-
-    await approveCheckoutPayment(supabase, req, typed, checkout, {
-        source: verified ? "payphone_cajita_verified" : "payphone_cajita_client",
-        reviewerUserId: null,
-        internalComment: `Pago Cajita ${verified ? "verificado server-side" : "confirmado client-side (no re-verificado por geo-bloqueo)"}. Tx ${externalId}.`,
-        providerPatch: { external_transaction_id: externalId, metadata: mergedMetadata },
-    });
-    const fresh = await findCheckoutByToken(supabase, token);
-    return { ok: true, paymentStatus: "approved", verified, checkout: await buildCheckoutDto(supabase, fresh, token) };
+    return { ok: true, paymentStatus, checkout: await checkoutDtoForReturn(supabase, token, cleanText(checkout.id)) };
 };
 
 const convertCheckoutToRegistration = async (supabase: SupabaseClient, body: UnknownRecord) => {
@@ -2509,6 +2802,10 @@ const handlePayphoneNotification = async (supabase: SupabaseClient, req: Request
             transactionId: logged.transactionId,
             clientTxId: logged.providerReference,
             source: "webhook",
+            reported: {
+                statusCode: body.StatusCode ?? body.statusCode,
+                transactionStatus: body.TransactionStatus ?? body.transactionStatus,
+            },
         });
         await supabase
             .from("provider_webhook_events")
@@ -4437,9 +4734,106 @@ const insertTargetIntent = async (
 const escapeEmailText = (value: unknown) => cleanText(value).slice(0, 120)
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+type CardAlertKind =
+    | "verifying"
+    | "amount_mismatch"
+    | "double_payment"
+    | "voided_charge"
+    | "undetermined"
+    | "competing_review"
+    | "closed_checkout"
+    | "declined_in_review"
+    | "late_decline";
+
+interface CardAlertCopy {
+    subject: string;
+    title: string;
+    lead: string;
+}
+
+/** Avisos de una tarjeta con sesión (mensualidad o segunda cuota del onboarding). */
+const MEMBER_CARD_ALERT_COPY: Partial<Record<CardAlertKind, CardAlertCopy>> = {
+    // Codex, PR #171: un pago en revisión deja la cobranza de su cobro en pausa hasta decidirlo. Si PayPhone no lo
+    // cobró, hay que rechazarlo; «no hacer nada» la dejaba congelada.
+    verifying: {
+        subject: "Pago con tarjeta en verificación",
+        title: "Verifica este pago en tu panel de PayPhone",
+        lead: "El negocio pagó con tarjeta, pero el servidor no pudo confirmarlo con PayPhone. El pago NO está aprobado y la cobranza de ese cobro está en pausa. Búscalo en tu panel de PayPhone: si se cobró, apruébalo en /admin → Pagos; si no se cobró, recházalo ahí, con un comentario para el negocio, o la cobranza seguirá en pausa.",
+    },
+    amount_mismatch: {
+        subject: "Pago con tarjeta con monto distinto",
+        title: "El monto que cobró PayPhone no coincide",
+        lead: "PayPhone confirmó un pago por un monto distinto al calculado. No se aprobó automáticamente y la cobranza de ese cobro está en pausa. Lo más simple: devuélvelo en tu panel de PayPhone y recházalo en /admin → Pagos, para que el negocio pague el monto correcto.",
+    },
+    double_payment: {
+        subject: "Posible pago doble",
+        title: "Posible pago doble: devuelve la tarjeta",
+        lead: "El negocio pagó con tarjeta algo que ya estaba pagado. No se aprobó una segunda vez. Si PayPhone lo cobró, devuélvelo en su panel; si en /admin → Pagos sigue «En revisión», recházalo para cerrarlo.",
+    },
+    voided_charge: {
+        subject: "Pago con tarjeta de un cobro anulado",
+        title: "Cobro anulado: devuelve la tarjeta",
+        lead: "El negocio pagó con tarjeta un cobro que Simplia ya había anulado (tenía abierto el formulario de PayPhone). No se aprobó: devuélvelo en tu panel de PayPhone.",
+    },
+    competing_review: {
+        subject: "Pago con tarjeta y comprobante a la vez",
+        title: "Este cobro tiene dos pagos: revisa primero el comprobante",
+        lead: "El negocio pagó con tarjeta un cobro que ya tenía un comprobante de transferencia en revisión. El pago con tarjeta NO está aprobado y la cobranza de ese cobro está en pausa. Revisa primero el comprobante: si lo apruebas, devuelve este pago con tarjeta en PayPhone; si lo rechazas, abre este pago desde «Otros pagos de este cobro» en la ventana del comprobante (o en /admin → Pagos, estado «Cancelado») y usa «Reabrir revisión» para revisarlo y aprobarlo.",
+    },
+    undetermined: {
+        subject: "Pago con tarjeta sin respuesta de PayPhone",
+        title: "Revisa esta transacción en tu panel de PayPhone",
+        lead: "Ni el navegador del negocio ni el servidor recibieron respuesta de PayPhone: no sabemos si se cobró. El pago NO está aprobado. La app reintenta cuando el negocio vuelve a Facturación. Si PayPhone la cobró, búscala en /admin → Pagos (filtra por su estado) y usa «Reabrir revisión» para aprobarla.",
+    },
+};
+
+/**
+ * Avisos de una tarjeta del primer pago (checkout). Quien pagó todavía no tiene cuenta, así que el texto no habla de
+ * cobranza ni de la pantalla del negocio: lo que espera la decisión de Simplia es la cuenta nueva o la activación del plan.
+ */
+const CHECKOUT_CARD_ALERT_COPY: Partial<Record<CardAlertKind, CardAlertCopy>> = {
+    verifying: {
+        subject: "Pago con tarjeta en verificación",
+        title: "Verifica este pago en tu panel de PayPhone",
+        lead: "Pagó con tarjeta el primer pago, pero el servidor no pudo confirmarlo con PayPhone. El pago NO está aprobado: la cuenta no se crea (o el plan no se activa) hasta que lo decidas. Búscalo en tu panel de PayPhone: si se cobró, apruébalo en /admin → Pagos; si no se cobró, recházalo ahí, con un comentario, para que pueda volver a pagar. Si es el fin de una prueba, la prueba queda en revisión y no se borra mientras lo decides.",
+    },
+    amount_mismatch: {
+        subject: "Pago con tarjeta con monto distinto",
+        title: "El monto que cobró PayPhone no coincide",
+        lead: "PayPhone confirmó un pago del primer pago por un monto distinto al calculado. No se aprobó automáticamente. Lo más simple: devuélvelo en tu panel de PayPhone y recházalo en /admin → Pagos, para que pague el monto correcto.",
+    },
+    double_payment: {
+        subject: "Posible pago doble",
+        title: "Posible pago doble: devuelve la tarjeta",
+        lead: "Pagó con tarjeta un primer pago que ya estaba pagado (con otra tarjeta, una transferencia o la prueba ya activada). No se aprobó una segunda vez. Si PayPhone lo cobró, devuélvelo en su panel; si en /admin → Pagos sigue «En revisión», recházalo para cerrarlo.",
+    },
+    closed_checkout: {
+        subject: "Pago con tarjeta de un checkout cerrado",
+        title: "PayPhone cobró un checkout cancelado o vencido",
+        lead: "PayPhone confirmó un pago con tarjeta de un checkout que ya estaba cancelado o vencido (la ventana de pago seguía abierta). No se aprobó solo. Decide en /admin → Pagos: apruébalo si corresponde (crea la cuenta o activa el plan), o recházalo y devuélvelo en tu panel de PayPhone.",
+    },
+    undetermined: {
+        subject: "Pago con tarjeta sin respuesta de PayPhone",
+        title: "Revisa esta transacción en tu panel de PayPhone",
+        lead: "Ni el navegador de quien pagó ni el servidor recibieron respuesta de PayPhone: no sabemos si se cobró. El pago NO está aprobado. La app reintenta cuando vuelve a la página de su pago. Si PayPhone la cobró, búscala en /admin → Pagos (filtra por su estado) y usa «Reabrir revisión» para aprobarla.",
+    },
+    declined_in_review: {
+        subject: "Pago con tarjeta en verificación que PayPhone no cobró",
+        title: "PayPhone dice que este pago no se cobró: recházalo",
+        lead: "Este pago con tarjeta estaba en verificación y PayPhone acaba de confirmar que NO se cobró. Recházalo en /admin → Pagos, con un comentario, para que pueda volver a pagar: mientras siga en revisión, el checkout espera tu decisión.",
+    },
+    late_decline: {
+        subject: "Aviso tardío de PayPhone sobre un pago aprobado",
+        title: "PayPhone avisa que no se aprobó un pago que ya estaba aprobado",
+        lead: "Llegó un aviso de PayPhone que dice que este pago no se aprobó, pero nuestro servidor ya lo había confirmado con PayPhone y está aprobado. No se cambió nada. Míralo en tu panel de PayPhone: si de verdad no se cobró, habla con el negocio antes de tocar su cuenta.",
+    },
+};
+
 const cardAlert = async (params: {
     supabase: SupabaseClient;
-    kind: "verifying" | "amount_mismatch" | "double_payment" | "voided_charge" | "undetermined" | "competing_review";
+    /** «member» (por omisión): tarjeta con sesión, mensualidad o segunda cuota. «checkout»: el primer pago. */
+    origin?: "member" | "checkout";
+    kind: CardAlertKind;
     businessName: string;
     label: string;
     amountUsd: unknown;
@@ -4451,45 +4845,17 @@ const cardAlert = async (params: {
     /** El otro intento que tiene el cobro en revisión (solo `competing_review`). */
     competingIntentId?: string;
 }) => {
+    const checkoutOrigin = params.origin === "checkout";
+    const copy = (checkoutOrigin ? CHECKOUT_CARD_ALERT_COPY : MEMBER_CARD_ALERT_COPY)[params.kind];
+    if (!copy) {
+        console.error(`cardAlert: no hay texto para «${params.kind}» (${params.origin ?? "member"}).`);
+        return;
+    }
     const recipients = await resolveAdminNotificationEmails(params.supabase);
     if (!recipients.length) return;
     const appBaseUrl = publicOrigin();
-    const copy = {
-        // Codex, PR #171: un pago en revisión deja la cobranza de su cobro en pausa hasta decidirlo. Si PayPhone no lo
-        // cobró, hay que rechazarlo; «no hacer nada» la dejaba congelada.
-        verifying: {
-            subject: "Pago con tarjeta en verificación",
-            title: "Verifica este pago en tu panel de PayPhone",
-            lead: "El negocio pagó con tarjeta, pero el servidor no pudo confirmarlo con PayPhone. El pago NO está aprobado y la cobranza de ese cobro está en pausa. Búscalo en tu panel de PayPhone: si se cobró, apruébalo en /admin → Pagos; si no se cobró, recházalo ahí, con un comentario para el negocio, o la cobranza seguirá en pausa.",
-        },
-        amount_mismatch: {
-            subject: "Pago con tarjeta con monto distinto",
-            title: "El monto que cobró PayPhone no coincide",
-            lead: "PayPhone confirmó un pago por un monto distinto al calculado. No se aprobó automáticamente y la cobranza de ese cobro está en pausa. Lo más simple: devuélvelo en tu panel de PayPhone y recházalo en /admin → Pagos, para que el negocio pague el monto correcto.",
-        },
-        double_payment: {
-            subject: "Posible pago doble",
-            title: "Posible pago doble: devuelve la tarjeta",
-            lead: "El negocio pagó con tarjeta algo que ya estaba pagado. No se aprobó una segunda vez. Si PayPhone lo cobró, devuélvelo en su panel; si en /admin → Pagos sigue «En revisión», recházalo para cerrarlo.",
-        },
-        voided_charge: {
-            subject: "Pago con tarjeta de un cobro anulado",
-            title: "Cobro anulado: devuelve la tarjeta",
-            lead: "El negocio pagó con tarjeta un cobro que Simplia ya había anulado (tenía abierto el formulario de PayPhone). No se aprobó: devuélvelo en tu panel de PayPhone.",
-        },
-        competing_review: {
-            subject: "Pago con tarjeta y comprobante a la vez",
-            title: "Este cobro tiene dos pagos: revisa primero el comprobante",
-            lead: "El negocio pagó con tarjeta un cobro que ya tenía un comprobante de transferencia en revisión. El pago con tarjeta NO está aprobado y la cobranza de ese cobro está en pausa. Revisa primero el comprobante: si lo apruebas, devuelve este pago con tarjeta en PayPhone; si lo rechazas, abre este pago desde «Otros pagos de este cobro» en la ventana del comprobante (o en /admin → Pagos, estado «Cancelado») y usa «Reabrir revisión» para revisarlo y aprobarlo.",
-        },
-        undetermined: {
-            subject: "Pago con tarjeta sin respuesta de PayPhone",
-            title: "Revisa esta transacción en tu panel de PayPhone",
-            lead: "Ni el navegador del negocio ni el servidor recibieron respuesta de PayPhone: no sabemos si se cobró. El pago NO está aprobado. La app reintenta cuando el negocio vuelve a Facturación. Si PayPhone la cobró, búscala en /admin → Pagos (filtra por su estado) y usa «Reabrir revisión» para aprobarla.",
-        },
-    }[params.kind];
     await sendBestEffortEmail({
-        templateId: "PAY-RECURRING-INTERNAL-REVIEW",
+        templateId: checkoutOrigin ? "PAY-INITIAL-INTERNAL-REVIEW" : "PAY-RECURRING-INTERNAL-REVIEW",
         to: recipients,
         subject: `[SimpliaLeads][Pago con tarjeta][${copy.subject}] ${cleanText(params.businessName)} · $${asNumber(params.amountUsd).toFixed(2)}`,
         audience: "internal",

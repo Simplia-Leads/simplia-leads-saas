@@ -16,6 +16,12 @@ export const PAYPHONE_PANEL_WARNING = 'Verifica este pago en tu panel de PayPhon
 export const PAYPHONE_NOT_CHARGED_HINT = 'Si PayPhone no lo cobró, recházalo: mientras siga en revisión, la cobranza de este cobro queda en pausa.';
 
 /**
+ * Lo mismo en el primer pago (checkout): no hay cobranza en pausa, sino una cuenta o un plan que esperan la decisión de
+ * Simplia (docs/payments-qa/PAGOS_CON_TARJETA_QUE_FALLAN.md §5, C2).
+ */
+export const PAYPHONE_NOT_CHARGED_CHECKOUT_HINT = 'Si PayPhone no lo cobró, recházalo con un comentario: así puede volver a pagar.';
+
+/**
  * Codex, PR #169: una tarjeta no admite «Pedir info». No hay comprobante que corregir, y el negocio no tendría cómo
  * responder: Facturación solo sube comprobantes de transferencia, y subir uno cancelaba la tarjeta y abría una
  * transferencia. Se mira en el panel de PayPhone y se aprueba o se rechaza. Copia exacta del error de `reviewPayment`
@@ -38,15 +44,26 @@ export const cardPaymentReviewNotes = (payment: Record<string, unknown> | null |
     const metadata = (payment.metadata && typeof payment.metadata === 'object' ? payment.metadata : {}) as Record<string, unknown>;
     const transactionId = text(payment.external_transaction_id) || text(metadata.transaction_id);
     const unconfirmedCard = text(payment.status) === 'pending_review' && text(metadata.verified_by) !== 'server';
+    const checkoutCard = Boolean(text(payment.checkout_intent_id));
     const warnings: string[] = [];
-    if (unconfirmedCard) warnings.push(PAYPHONE_PANEL_WARNING, PAYPHONE_NOT_CHARGED_HINT);
+    if (unconfirmedCard) warnings.push(PAYPHONE_PANEL_WARNING, checkoutCard ? PAYPHONE_NOT_CHARGED_CHECKOUT_HINT : PAYPHONE_NOT_CHARGED_HINT);
     if (metadata.amount_mismatch === true) {
         const cents = Number(metadata.confirmed_amount_cents);
         const confirmed = Number.isFinite(cents) && cents > 0 ? ` (PayPhone confirmó ${(cents / 100).toFixed(2)} USD)` : '';
         warnings.push(`El monto cobrado no coincide con el del cobro${confirmed}. Lo más simple: devuélvelo en tu panel de PayPhone y recházalo, para que el negocio pague el monto correcto.`);
     }
     if (metadata.possible_double_payment === true) {
-        warnings.push('Posible pago doble: el cobro ya estaba pagado cuando llegó esta tarjeta. Si PayPhone lo cobró, devuélvelo en su panel; si este pago sigue en revisión, recházalo para cerrarlo (no se puede aprobar).');
+        warnings.push(`Posible pago doble: ${checkoutCard ? 'el checkout' : 'el cobro'} ya estaba pagado cuando llegó esta tarjeta. Si PayPhone lo cobró, devuélvelo en su panel; si este pago sigue en revisión, recházalo para cerrarlo (no se puede aprobar).`);
+    }
+    // Primer pago (checkout), settleCheckoutCardPayment: los casos que solo existen ahí.
+    if (metadata.closed_checkout_capture === true) {
+        warnings.push('PayPhone cobró este pago cuando el checkout ya estaba cancelado o vencido (la ventana de pago seguía abierta). Apruébalo si corresponde, o recházalo y devuélvelo en tu panel de PayPhone.');
+    }
+    if (metadata.payphone_declined_in_review === true) {
+        warnings.push('PayPhone confirmó después que este pago NO se cobró: recházalo con un comentario para que pueda volver a pagar.');
+    }
+    if (metadata.late_decline_reported === true) {
+        warnings.push('Llegó un aviso tardío de PayPhone que dice que este pago no se aprobó, aunque nuestro servidor lo había confirmado. Míralo en tu panel de PayPhone antes de tocar la cuenta.');
     }
     if (metadata.voided_target_payment === true) {
         warnings.push('Cobro anulado: el negocio pagó con tarjeta después de que se anuló este cobro. No se puede aprobar ni reabrir; devuelve el dinero en tu panel de PayPhone.');
