@@ -112,7 +112,7 @@ export const readLeadState = async (
         ? await readImportedLeadConversation(db, organizationId, conversationId)
         : await readLiveConversation(access, conversationId);
     if (!live) return null;
-    const [{ data: assignment }, { data: entry }] = await Promise.all([
+    const [{ data: assignment, error: assignmentError }, { data: entry, error: entryError }] = await Promise.all([
         supabase.from("lead_assignments")
             .select("assigned_user_id")
             .eq("organization_id", organizationId)
@@ -126,6 +126,10 @@ export const readLeadState = async (
             .is("returned_at", null)
             .maybeSingle(),
     ]);
+    // Una lectura fallida no es «sin asignación» ni «sin Historial»: con ella se decidiría la bandeja equivocada y, de un
+    // lead importado, se repararía mal su fila (Codex, PR #182).
+    if (assignmentError) throw new Error(assignmentError.message);
+    if (entryError) throw new Error(entryError.message);
     const historyEntry = entry
         ? { id: String(entry.id), ownerUserId: (entry.owner_user_id as string | null) ?? null, exitLabel: String(entry.exit_label) }
         : null;
@@ -146,6 +150,11 @@ export const readLeadState = async (
         live.labels = labels;
         live.enHistorial = true;
         if (status) live.status = status;
+    } else if (!historyEntry && isImportedLeadId(conversationId) && live.enHistorial) {
+        // Al revés: sin entrada abierta (la reimportación lo sacó del Historial) su fila no puede seguir marcada, o sus
+        // acciones se rechazarían como si siguiera ahí (Codex, PR #180). La entrada del Historial manda.
+        await patchSnapshotRow(db, organizationId, conversationId, { labels: live.labels, conversation: { en_historial: false }, contact: {} }, { strict: true });
+        live.enHistorial = false;
     }
     const assignmentOwner = (assignment?.assigned_user_id as string | null | undefined) ?? null;
     return {

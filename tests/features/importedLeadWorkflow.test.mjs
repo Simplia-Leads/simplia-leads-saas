@@ -167,6 +167,39 @@ test("si su fila no se pudo escribir después del Historial, la próxima lectura
     assert.match(executorSource, /p_mirror_synced: !imported/);
 });
 
+test("un lead importado que salió del Historial (reimportado) no queda marcado en_historial (Codex, PR #180)", async () => {
+    // La reimportación cerró su entrada del Historial pero su fila quedó con en_historial: true.
+    const row = importedRow();
+    row.custom_attributes = { ...row.custom_attributes, en_historial: true };
+    row.conversation_custom_attributes = { ...row.conversation_custom_attributes, en_historial: true };
+    const db = fakeDb(row);
+    let state;
+    const chatwootCalls = await withoutChatwoot(async () => {
+        state = await executor.readLeadState(db, access, ORG, IMPORTED);
+    });
+    assert.deepEqual(chatwootCalls, []);
+    assert.equal(state.live.enHistorial, false, "sin entrada abierta, no está en el Historial");
+    assert.equal(state.snapshot.enHistorial, false);
+    assert.equal(db.row.custom_attributes.en_historial, false, "la fila queda reparada");
+});
+
+test("si no se pudo leer su Historial, no se toca la fila: la acción falla (Codex, PR #182)", async () => {
+    const row = importedRow();
+    row.custom_attributes = { ...row.custom_attributes, en_historial: true };
+    const db = fakeDb(row);
+    const realFrom = db.from;
+    db.from = (table) => {
+        const builder = realFrom(table);
+        if (table !== "lead_history_entries") return builder;
+        builder.maybeSingle = () => Promise.resolve({ data: null, error: { message: "statement timeout" } });
+        return builder;
+    };
+    await withoutChatwoot(async () => {
+        await assert.rejects(executor.readLeadState(db, access, ORG, IMPORTED), /statement timeout/);
+    });
+    assert.equal(db.row.custom_attributes.en_historial, true, "una lectura fallida no es «sin entrada»");
+});
+
 test("lead-workflow-api acepta el id negativo de un lead importado en sus acciones, aprobaciones y nombres", () => {
     const api = readFileSync(new URL("../../supabase/functions/lead-workflow-api/index.ts", import.meta.url), "utf8");
     assert.doesNotMatch(api, /CHATWOOT_CONVERSATION = \/\^\\d\+\$\//, "ya no exige un id de Chatwoot para un lead");
