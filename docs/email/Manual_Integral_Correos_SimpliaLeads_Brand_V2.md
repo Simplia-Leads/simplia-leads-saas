@@ -69,9 +69,9 @@ Fondo `#F5F5F8`, superficie `#FFFFFF`, navy `#071D4F`, violeta `#773AFB/#8F64F4`
 | OPS-MONITOR-TEST | operations | internal | Prueba manual autorizada | [SimpliaLeads][{{provider}}][{{state}}] {{incidentTitle}} | active | supabase/functions/provider-status-api/index.ts |
 | PAY-INITIAL-APPROVED | payments | customer | Al aprobar el pago inicial | Tu pago fue aprobado | active | supabase/functions/payments-onboarding-api/index.ts |
 | PAY-INITIAL-INFORMATION | payments | customer | Al solicitar información adicional | Necesitamos información para validar tu pago | active | supabase/functions/payments-onboarding-api/index.ts |
-| PAY-INITIAL-INTERNAL-REVIEW | payments | internal | Al recibir un comprobante inicial | [SimpliaLeads][Pagos][Revisión pendiente] {{businessName}} | active | supabase/functions/payments-onboarding-api/index.ts |
+| PAY-INITIAL-INTERNAL-REVIEW | payments | internal | Al recibir un comprobante inicial, o cuando una tarjeta del primer pago necesita a Simplia (en verificación, monto distinto, posible pago doble, checkout cerrado, sin respuesta de PayPhone, rechazada después de verificar o aviso tardío) | [SimpliaLeads][Pagos][Revisión pendiente] {{businessName}} | active | supabase/functions/payments-onboarding-api/index.ts |
 | PAY-INITIAL-PROOF-RECEIVED | payments | customer | Al enviar el comprobante inicial | Recibimos tu comprobante | active | supabase/functions/payments-onboarding-api/index.ts |
-| PAY-INITIAL-REJECTED | payments | customer | Al rechazar el comprobante | No pudimos validar tu comprobante | active | supabase/functions/payments-onboarding-api/index.ts |
+| PAY-INITIAL-REJECTED | payments | customer | Al rechazar el comprobante o un pago con tarjeta en verificación | No pudimos validar tu comprobante | active | supabase/functions/payments-onboarding-api/index.ts |
 | PAY-RECURRING-INTERNAL-REVIEW | payments | internal | Al cargar un comprobante recurrente | [SimpliaLeads][Facturación][Revisión pendiente] {{organizationName}} | active | supabase/functions/payments-onboarding-api/index.ts |
 | PAY-STATUS-LINK | payments | customer | Al solicitar un nuevo enlace seguro desde /checkout/status | Consulta el estado de tu pago | active | supabase/functions/payments-onboarding-api/index.ts |
 | PAY-TRIAL-CONVERSION-ACTIVE | payments | customer | Al aprobar el primer pago de una conversión | Tu plan está activo | active | supabase/functions/payments-onboarding-api/index.ts |
@@ -853,11 +853,13 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 ### PAY-INITIAL-INTERNAL-REVIEW — Nuevo comprobante por revisar
 
-**Proceso y momento.** Pago inicial. Al recibir un comprobante inicial.
+**Proceso y momento.** Pago inicial. Al recibir un comprobante inicial, o cuando una tarjeta del primer pago necesita a Simplia (en verificación, monto distinto, posible pago doble, checkout cerrado, sin respuesta de PayPhone, rechazada después de verificar o aviso tardío).
 
-**Disparador.** payments-onboarding-api · submit_payment_proof.
+**Disparador.** payments-onboarding-api · submit_payment_proof / settleCheckoutCardPayment (cardAlert).
 
 **Motivo.** El negocio envió un comprobante. Revisa la referencia y el monto esperado en el portal interno.
+
+Los avisos de una tarjeta del primer pago usan esta plantilla con el asunto «[SimpliaLeads][Pago con tarjeta][…]» y dicen qué hacer en /admin → Pagos.
 
 **Audiencia y destinatario.** internal; Correo interno admin_notification_email. Fallback: Sin envío si no existe configuración.
 
@@ -870,6 +872,8 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 **Título.** Nuevo comprobante por revisar
 
 **Contenido completo.** El negocio envió un comprobante. Revisa la referencia y el monto esperado en el portal interno.
+
+Los avisos de una tarjeta del primer pago usan esta plantilla con el asunto «[SimpliaLeads][Pago con tarjeta][…]» y dicen qué hacer en /admin → Pagos.
 
 **Variables.** `businessName/organizationName`, `token`, `amount/comment`
 
@@ -921,11 +925,13 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 
 ### PAY-INITIAL-REJECTED — No pudimos validar tu comprobante
 
-**Proceso y momento.** Pago inicial. Al rechazar el comprobante.
+**Proceso y momento.** Pago inicial. Al rechazar el comprobante o un pago con tarjeta en verificación.
 
 **Disparador.** payments-onboarding-api · reviewPayment(rejected).
 
 **Motivo.** Revisamos el comprobante. Corrige la observación visible y vuelve a cargar la información solicitada.
+
+Si era un pago con tarjeta, el asunto y el título dicen «No pudimos aprobar tu pago con tarjeta»: no hay comprobante que corregir, así que puede volver a pagar con tarjeta o por transferencia.
 
 **Audiencia y destinatario.** customer; Correo administrativo y correo de facturación del checkout. Fallback: Se deduplican ambos correos.
 
@@ -938,6 +944,8 @@ Si no realizaste este cambio, contacta a soporte de inmediato.
 **Título.** No pudimos validar tu comprobante
 
 **Contenido completo.** Revisamos el comprobante. Corrige la observación visible y vuelve a cargar la información solicitada.
+
+Si era un pago con tarjeta, el asunto y el título dicen «No pudimos aprobar tu pago con tarjeta»: no hay comprobante que corregir, así que puede volver a pagar con tarjeta o por transferencia.
 
 **Variables.** `businessName/organizationName`, `token`, `amount/comment`
 

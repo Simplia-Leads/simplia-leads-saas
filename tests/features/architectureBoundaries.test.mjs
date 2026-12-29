@@ -150,7 +150,7 @@ const KNOWN_SUPABASE_CLIENT_USERS = Object.freeze([
 const OVERSIZED = Object.freeze({
     "supabase/functions/onboarding-bre-api/index.ts": 9369,
     "supabase/functions/organization-integrations-api/index.ts": 5637,
-    "supabase/functions/payments-onboarding-api/index.ts": 5142,
+    "supabase/functions/payments-onboarding-api/index.ts": 5116,
     "supabase/functions/_shared/ai-reporting.ts": 2267,
     "supabase/functions/send-scheduled-reports/index.ts": 1952,
     "supabase/functions/qualification-runtime-api/index.ts": 1875,
@@ -172,7 +172,7 @@ const OVERSIZED = Object.freeze({
     "src/features/onboarding-bre/model/onboardingBreModel.ts": 1078,
     "supabase/functions/lead-workflow-api/index.ts": 1064,
     "supabase/functions/marketing-api/index.ts": 1061,
-    "src/pages/CheckoutPage.tsx": 1030,
+    "src/pages/CheckoutPage.tsx": 1026,
     "scripts/qualification/fix-welcome-labels-all-businesses-2026-10-14.mjs": 1027,
 });
 

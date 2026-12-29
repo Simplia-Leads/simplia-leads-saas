@@ -296,8 +296,9 @@ export const paymentsOnboardingClient = {
         return { cajita: response.cajita, checkout: response.checkout };
     },
 
-    async confirmPayphoneCajita(input: { token: string; id: string; clientTransactionId: string; statusCode?: number; transactionStatus?: string; authorizationCode?: string }): Promise<{ paymentStatus: string; checkout: CheckoutState }> {
-        const response = await invokePublic<ApiBaseResponse & { paymentStatus: string; checkout: CheckoutState }>({
+    // Sin token (la «Url de respuesta» del panel de PayPhone) el servidor registra el pago igual y responde sin checkout.
+    async confirmPayphoneCajita(input: { token: string; id: string; clientTransactionId: string; statusCode?: number; transactionStatus?: string; authorizationCode?: string }): Promise<{ paymentStatus: string; checkout: CheckoutState | null }> {
+        const response = await invokePublic<ApiBaseResponse & { paymentStatus: string; checkout: CheckoutState | null }>({
             action: "confirm_payphone_cajita",
             token: input.token,
             id: input.id,

@@ -164,10 +164,11 @@ test("rechazar un pago con tarjeta en revisión avisa de la tarjeta, no de un co
     // Una transferencia rechazada sigue hablando de su comprobante.
     assert.equal(renderBillingTransactionalEmail({ templateCode: "COB-11" }).subject, "No pudimos validar tu comprobante");
 
-    // Los tres lugares que mandan COB-10/COB-11 (rechazar una mensualidad, rechazar una cuota y reenviar el aviso
-    // desde /admin) le dicen al correo si el pago fue con tarjeta.
+    // Los cuatro lugares que avisan un rechazo le dicen al correo si el pago fue con tarjeta: los tres que mandan
+    // COB-10/COB-11 (rechazar una mensualidad, rechazar una cuota y reenviar el aviso desde /admin) y el rechazo del
+    // primer pago (PAY-INITIAL-REJECTED, `checkoutReviewEmailCopy`).
     const api = readFileSync(new URL("../../supabase/functions/payments-onboarding-api/index.ts", import.meta.url), "utf8");
-    assert.equal((api.match(/cardPayment: isCardPaymentIntent\(/g) ?? []).length, 3, "mensualidad, cuota y reenvío");
+    assert.equal((api.match(/cardPayment: isCardPaymentIntent\(/g) ?? []).length, 4, "mensualidad, cuota, reenvío y primer pago");
     assert.match(api, /cardPayment: params\.cardPayment/);
 });
 
