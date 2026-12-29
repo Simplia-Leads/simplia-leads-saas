@@ -126,7 +126,14 @@ misma sesión:
    defaults de `invoiceSellerSnapshot()` cuando el objeto `seller_snapshot` completo estaba vacío
    (`{}`) — un snapshot con claves presentes pero valores vacíos (documentos creados antes de que
    `billing_settings.invoice_seller` tuviera datos completos) nunca activaba el fallback. Ahora se
-   completa **campo por campo**.
+   completa **campo por campo** (`sellerFromSnapshot`, `_shared/invoice-seller.ts`).
+   **El emisor congelado manda sobre el de hoy** (2026-12-28, Codex en el PR #167): el pago inicial y la
+   segunda cuota lo guardan en camelCase (`legalName`, `taxId`…), y las mensualidades
+   (`create_invoice_for_billing_period()`) copian la fila `invoice_seller` en snake_case (`legal_name`…).
+   Hasta ese día la forma snake_case se ignoraba y una mensualidad mostraba los datos fiscales de Simplia del
+   día en que se abría, no los de cuando se creó; y la factura de la segunda cuota quedaba con `{}`. Ahora se
+   leen las dos formas y la segunda cuota congela el emisor (`20261228140000`). Solo lo que el congelado no
+   tiene se completa con el de hoy.
 4. **Monto destacado en `USD 0.00` para un documento ya pagado**: `INVOICE_AMOUNT_LABELS.receipt` era
    siempre "Monto a pagar", y cuando `paymentStatus !== "pending"` el monto destacado se forzaba a `0`
    — un comprobante ya cobrado se veía como una factura de $0. `InvoiceViewModel` ganó dos campos nuevos,
@@ -246,3 +253,7 @@ después de cada correo existente:
 Ambos puntos son no bloqueantes (`try/catch` con `console.error`, igual que el resto de correos
 best-effort de este archivo): un fallo al generar/enviar el comprobante nunca debe revertir la
 aprobación del pago ya confirmada.
+
+## 12. Segunda cuota del onboarding (2026-12-15)
+
+La segunda cuota de la modalidad «2 pagos» genera su propio `tax_documents` al aprobarse el pago (`tax_documents.one_time_charge_id`, concepto «Onboarding SimpliaLeads - Segunda cuota (entrega de MVP)»). Sigue la misma regla de siempre: «Comprobante de cobro» hasta que se registra el número SRI. No lleva `billing_period_id`, así que `COB-14` («comprobante disponible») no sale para ella; el negocio lo ve en «Facturas» con su estado de pago. Cobro, tarjeta y mora: `docs/payments-qa/SEGUNDA_CUOTA_Y_TARJETA_DE_MIEMBROS.md`.

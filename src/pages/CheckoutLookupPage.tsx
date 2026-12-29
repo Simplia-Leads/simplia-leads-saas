@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { validateTaxId } from "@/domain/billing/taxId";
 import { TaxIdField } from "@/shared/ui/billing/TaxIdField";
 import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
-import { runPayphoneCajitaConfirm } from "@/features/payments-onboarding/infrastructure/payphoneCajitaReturn";
+import { isStoredMemberCajita, memberCajitaReturnPath, runPayphoneCajitaConfirm } from "@/features/payments-onboarding/infrastructure/payphoneCajitaReturn";
 import { PublicAccessHeader, publicCardClass, publicContentContainerClass, publicInputClass, publicPrimaryButtonClass } from "@/shared/ui/public-access/PublicAccessShell";
 
 const GENERIC_SUCCESS_MESSAGE = "Si encontramos una solicitud vigente con esos datos, enviaremos el enlace al correo administrativo.";
@@ -35,6 +35,12 @@ const CheckoutLookupPage = () => {
     useEffect(() => {
         if (!isPayphoneReturn || returnStartedRef.current) return;
         returnStartedRef.current = true;
+        // La Url de respuesta estática del panel de PayPhone cae aquí también cuando el pago lo inició un negocio
+        // desde Facturación: se le devuelve a su pantalla, que confirma con su sesión.
+        if (isStoredMemberCajita(payphoneClientTx ?? "")) {
+            navigate(memberCajitaReturnPath(payphoneId ?? "", payphoneClientTx ?? ""), { replace: true });
+            return;
+        }
         void (async () => {
             try {
                 const { checkoutToken } = await runPayphoneCajitaConfirm({

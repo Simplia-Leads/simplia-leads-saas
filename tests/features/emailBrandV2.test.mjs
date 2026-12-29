@@ -27,7 +27,7 @@ const productionEmailSources = [
 
 test("email catalog has one complete, unique entry per stable template", () => {
   assert.equal(catalog.schemaVersion, "2.0.0");
-  assert.equal(catalog.entries.length, 68);
+  assert.equal(catalog.entries.length, 69);
   assert.equal(new Set(catalog.entries.map((entry) => entry.id)).size, catalog.entries.length);
   const required = ["id", "family", "process", "moment", "trigger", "reason", "audience", "recipient", "fallback", "sender", "replyTo", "subject", "preheader", "title", "body", "variables", "attachments", "links", "retries", "idempotency", "failure", "source", "operationalStatus", "evidence"];
   for (const entry of catalog.entries) {

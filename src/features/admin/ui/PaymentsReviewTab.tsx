@@ -12,13 +12,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { paymentsOnboardingClient } from "@/features/payments-onboarding/infrastructure/PaymentsOnboardingClient";
 import type { AdminPaymentListItem, PaymentIntentStatus } from "@/features/payments-onboarding/model/types";
 import type { OrgFilter } from "@/features/admin/model/types";
-import { PAYMENT_INTENT_STATUS_LABELS, PAYMENT_PROVIDER_LABELS, paymentIntentStatusVariant } from "@/features/admin/model/statusLabels";
+import { PAYMENT_INTENT_STATUS_LABELS, PAYMENT_ORIGIN_LABELS, PAYMENT_PROVIDER_LABELS, paymentIntentStatusVariant } from "@/features/admin/model/statusLabels";
 import { PaymentReviewDialog } from "./PaymentReviewDialog";
 import { AdminDateRangeFilter } from "./shared/AdminDateRangeFilter";
 
 const money = new Intl.NumberFormat("es-EC", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 
 const ALL_STATUSES = "all";
+
+const paymentBusinessName = (row: AdminPaymentListItem) => row.checkout_intents?.business_name ?? row.organization?.name ?? "";
 
 interface PaymentsReviewTabProps {
     orgFilter: OrgFilter | null;
@@ -41,9 +43,11 @@ export const PaymentsReviewTab = ({ orgFilter, onClearOrgFilter }: PaymentsRevie
 
     const query = useQuery({
         queryKey: ["admin", "payments-review", statusFilter],
+        // Las mensualidades también: con el filtro de estado, Simplia llega a cualquier intento de un cobro (una
+        // tarjeta apartada o sin respuesta de PayPhone), no solo al que muestra Facturas (Codex, PR #167).
         queryFn: () => paymentsOnboardingClient.adminListPayments(
             statusFilter.length ? statusFilter as PaymentIntentStatus[] : undefined,
-            "initial",
+            ["initial", "one_time_charge", "recurring"],
         ),
     });
     const detailQuery = useQuery({
@@ -58,7 +62,7 @@ export const PaymentsReviewTab = ({ orgFilter, onClearOrgFilter }: PaymentsRevie
         const needle = searchText.trim().toLowerCase();
         const fromTime = dateRange?.from ? dateRange.from.getTime() : null;
         const toTime = dateRange?.to ? new Date(new Date(dateRange.to).setHours(23, 59, 59, 999)).getTime() : null;
-        return rows.filter((row) => (row.checkout_intents?.business_name ?? "").toLowerCase().includes(needle))
+        return rows.filter((row) => paymentBusinessName(row).toLowerCase().includes(needle))
             .filter((row) => {
                 const rowTime = new Date(row.created_at).getTime();
                 if (fromTime !== null && rowTime < fromTime) return false;
@@ -89,7 +93,7 @@ export const PaymentsReviewTab = ({ orgFilter, onClearOrgFilter }: PaymentsRevie
         <div className="space-y-4">
             <div className="flex items-center justify-between">
                 <p className="text-sm text-muted-foreground">
-                    Cola de comprobantes y pagos iniciales. Aprobar aquí habilita el registro real del cliente.
+                    Cola de comprobantes y pagos: el inicial, la segunda cuota del onboarding y las mensualidades. Aprobar un pago inicial habilita el registro real del cliente.
                 </p>
                 <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>
                     <RefreshCw className="mr-2 h-4 w-4" />
@@ -165,10 +169,16 @@ export const PaymentsReviewTab = ({ orgFilter, onClearOrgFilter }: PaymentsRevie
                                 {filteredRows.map((row) => (
                                     <TableRow key={row.id}>
                                         <TableCell>
-                                            <p className="font-medium">{row.checkout_intents?.business_name ?? "Sin nombre"}</p>
-                                            <p className="text-xs text-muted-foreground">{row.checkout_intents?.admin_email}</p>
+                                            <p className="font-medium">{paymentBusinessName(row) || "Sin nombre"}</p>
+                                            <p className="text-xs text-muted-foreground">{row.checkout_intents?.admin_email ?? row.billing_profile?.billing_email}</p>
                                         </TableCell>
-                                        <TableCell>{row.checkout_intents?.plan_name_snapshot ?? "—"} · {row.checkout_intents?.billing_cycle ?? "monthly"}</TableCell>
+                                        <TableCell>
+                                            {row.origin === "one_time_charge"
+                                                ? PAYMENT_ORIGIN_LABELS.one_time_charge
+                                                : row.origin === "recurring"
+                                                    ? `${PAYMENT_ORIGIN_LABELS.recurring} · ${(row.organization_billing_periods?.period_start ?? "").slice(0, 10) || "—"} – ${(row.organization_billing_periods?.period_end ?? "").slice(0, 10) || "—"}`
+                                                    : `${row.checkout_intents?.plan_name_snapshot ?? "—"} · ${row.checkout_intents?.billing_cycle ?? "monthly"}`}
+                                        </TableCell>
                                         <TableCell>{PAYMENT_PROVIDER_LABELS[row.provider] ?? row.provider}</TableCell>
                                         <TableCell className="font-mono text-xs">{row.provider_reference}</TableCell>
                                         <TableCell>{money.format(Number(row.total_amount_usd ?? 0))}</TableCell>
@@ -190,11 +200,17 @@ export const PaymentsReviewTab = ({ orgFilter, onClearOrgFilter }: PaymentsRevie
 
             {selected && (
                 <PaymentReviewDialog
+                    key={selected.id}
                     payment={selected}
                     detail={detailQuery.data ?? null}
                     open={Boolean(selected)}
                     onOpenChange={(open) => { if (!open) setSelected(null); }}
-                    onSaved={() => void queryClient.invalidateQueries({ queryKey: ["admin", "payments-review"] })}
+                    onSaved={() => {
+                        void queryClient.invalidateQueries({ queryKey: ["admin", "payments-review"] });
+                        void queryClient.invalidateQueries({ queryKey: ["admin", "payments-review-detail"] });
+                    }}
+                    // Otro pago del mismo cobro: comparte origen, así que basta cambiar el id.
+                    onOpenPayment={(paymentIntentId) => setSelected((current) => current ? { ...current, id: paymentIntentId } : current)}
                 />
             )}
         </div>

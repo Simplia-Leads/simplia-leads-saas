@@ -231,12 +231,22 @@ export interface UploadPaymentProofInput {
     comment?: string;
 }
 
+export type PaymentOrigin = "initial" | "recurring" | "one_time_charge";
+
 export interface AdminPaymentListItem {
     id: string;
     checkout_intent_id: string | null;
     billing_period_id: string | null;
     organization_id: string | null;
-    origin: "initial" | "recurring";
+    origin: PaymentOrigin;
+    one_time_charge_id?: string | null;
+    one_time_charge?: {
+        id?: string;
+        installment_number?: number;
+        status?: string;
+        total_usd?: number | string;
+        due_at?: string;
+    } | null;
     provider: string;
     status: PaymentIntentStatus;
     provider_reference: string;
@@ -276,15 +286,26 @@ export interface AdminPaymentListItem {
 
 export interface AdminPaymentDetail {
     payment: Record<string, unknown>;
+    /** Los demás pagos del mismo cobro (mensualidad o segunda cuota), del más nuevo al más viejo. */
+    relatedPayments?: Array<{
+        id: string;
+        status: string;
+        provider: string;
+        provider_reference?: string | null;
+        external_transaction_id?: string | null;
+        total_amount_usd?: number | string | null;
+        created_at?: string | null;
+    }>;
     proofs: Array<Record<string, unknown> & { signedUrl?: string | null }>;
     reviews: Record<string, unknown>[];
     terms: Record<string, unknown>[];
     taxDocuments: Record<string, unknown>[];
     billingContext?: {
-        origin: "initial" | "recurring";
+        origin: PaymentOrigin;
         organization?: Record<string, unknown> | null;
         billingProfile?: Record<string, unknown> | null;
         period?: Record<string, unknown> | null;
+        charge?: Record<string, unknown> | null;
         deliveries?: Record<string, unknown>[];
         holds?: Record<string, unknown>[];
         chargeAttempts?: Record<string, unknown>[];

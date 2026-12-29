@@ -309,13 +309,15 @@ El primero es `admin@simpliaconsulting.com`.
 
 ### 13.8 PayPhone
 
-**Transferencia manual y tarjeta por PayPhone están activas** (`billing_settings.active_payment_provider`). El panel ya autoriza `simplialeads.com`, y el dueño confirmó un pago real con tarjeta. Antes de tocar PayPhone, lee [`PAYPHONE_GOLIVE_ESTADO.md`](docs/payments-qa/PAYPHONE_GOLIVE_ESTADO.md).
+**Transferencia manual y tarjeta por PayPhone están activas** (`billing_settings.active_payment_provider`). El panel ya autoriza `simplialeads.com`, y el dueño confirmó un pago real con tarjeta. Antes de tocar PayPhone, lee [`PAYPHONE_GOLIVE_ESTADO.md`](docs/payments-qa/PAYPHONE_GOLIVE_ESTADO.md)
+
+**Segunda cuota del onboarding y tarjeta con sesión** (en producción desde el 2026-12-29): Simplia envía a cobrar la segunda cuota desde `/admin`, y el negocio paga desde Facturación la cuota y las mensualidades, con tarjeta (Cajita de PayPhone) o por transferencia. Detalle: [`SEGUNDA_CUOTA_Y_TARJETA_DE_MIEMBROS.md`](docs/payments-qa/SEGUNDA_CUOTA_Y_TARJETA_DE_MIEMBROS.md)..
 
 ---
 
 ## 14. «Entrar como administrador»
 
-`platform_admin` abre la app real de un negocio. `src/lib/adminViewContext.ts` guarda el objetivo en memoria y `src/lib/supabase.ts` agrega `x-admin-view-account` y `x-admin-view-organization` solo a `/rest/v1/*` y a las funciones de `ADMIN_VIEW_EDGE_FUNCTIONS`. Una función nueva que respalde una pantalla necesita ese tratamiento, o dará 403 o vacío.
+`platform_admin` abre la app real de un negocio. `src/lib/adminViewContext.ts` guarda el objetivo por pestaña (`sessionStorage`, para que la vista sobreviva al volver de PayPhone, Google o Microsoft) y `src/lib/supabase.ts` agrega `x-admin-view-account` y `x-admin-view-organization` solo a `/rest/v1/*` y a las funciones de `ADMIN_VIEW_EDGE_FUNCTIONS`. Una función nueva que respalde una pantalla necesita ese tratamiento, o dará 403 o vacío.
 
 ### 14.2 Punto único de control
 
@@ -378,6 +380,7 @@ Lo que falta construir o decidir. **Esto no se borra por antiguo:** sale de aqu�
 | Recordatorios de pago | Pospuesto. Se retoma con plantillas utility; la carga de cartera vencida va aparte | SL-PMO-018 |
 | Campañas puntuales | Construidas por WhatsApp (ventana abierta, plantillas, Excel, tandas, insights). Desplegadas en producción el 2026-11-09. Falta la QA en vivo, que hará el dueño con Prodeseg Test en Chatwoot Cloud. Faltan también el canal Email, la baja automática por «BAJA», plantillas con multimedia y estados de entrega/lectura. Costos de WhatsApp: falta descontar los 1 000 mensajes de servicio gratis del mes y tomar el costo real de los webhooks de estado de Meta | [manual](docs/campaigns/CAMPANAS_PUNTUALES_Y_PLANTILLAS_WHATSAPP.md) §9 y §11, [costos](docs/campaigns/COSTOS_Y_TARIFAS_WHATSAPP.md) §7 |
 | Cobro recurrente con tarjeta | **Hace falta un VPS en Ecuador**, porque PayPhone bloquea llamadas de servidores de fuera y el cobro corre sin navegador. El proxy ya está escrito (`infra/payphone-proxy/`). Hoy el recurrente es manual | [checklist](docs/payments-qa/PAYPHONE_GOLIVE_ESTADO.md) §6, SL-PMO-003, SL-PMO-006 |
+| Checkout inicial y webhook de PayPhone ante retornos simultáneos | `confirmPayphoneCajita` y `reconcilePayphoneTransaction` cancelan el intento sin mirar su estado, así que un «no aprobado» tardío pisa una aprobación hecha en paralelo. La tarjeta de miembros ya no lo hace (PR #167); aquí no se cambió porque ese «no aprobado» puede ser un reverso real de PayPhone. Falta decidir la respuesta: avisar a Simplia sin pisar la aprobación ni ignorarla | [runbook §8](docs/payments-qa/SEGUNDA_CUOTA_Y_TARJETA_DE_MIEMBROS.md) |
 | Factura electrónica SRI | Emisión automática; recomendación API-first: Dátil. Hoy es manual | SL-PMO-002 |
 | Varios proyectos por negocio | Solo falta la interfaz: mostrar `ProjectList` a `company_owner` y `company_admin`. El backend ya lo soporta | §9.2 |
 | LinkedIn como fuente | «Próximamente» en el onboarding | — |

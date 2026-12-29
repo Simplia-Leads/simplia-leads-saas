@@ -129,7 +129,7 @@ Lo que queda es un webhook de ~140 líneas, solo para eventos de entrega (`Send`
   y sustituirlos por "crear remitente → `providerStatus === verified` si el dominio ya está verificado en
   AWS, `pending_dns` si no".
 - `scripts/docs_generation/render_email_evidence.mjs` — igual: el import roto se corrigió, pero su
-  comando `send` sigue hablando con la API HTTP de Resend. El catálogo de 68 variantes está cerrado y
+  comando `send` sigue hablando con la API HTTP de Resend. El catálogo de 69 variantes está cerrado y
   su evidencia congelada, así que no estorba mientras no haya que recapturar evidencia.
 - **Clave de AWS de un solo uso `simplialeads-ses-config`**: se deja viva a propósito por decisión del
   usuario (2026-10-20). Está acotada a crear configuration sets y tópicos SNS; no puede enviar correo.
