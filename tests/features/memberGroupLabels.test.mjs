@@ -72,9 +72,10 @@ test("Excel: el grupo solo identifica al responsable, igual que el nombre o el c
     assert.deepEqual(resolveResponsible("operador 1", members), { ok: true, userId: "u1" });
     assert.deepEqual(resolveResponsible("Lukas", members), { ok: true, userId: "u1" });
     assert.deepEqual(resolveResponsible("Operador 3", members), { ok: false, reason: "unknown" });
-    for (const file of ["src/features/import/model/leadImportTemplate.ts", "src/features/manual-sale/model/manualSaleBulkTemplate.ts"]) {
-        assert.match(read(file), /memberGroupLabel\(/, `${file}: la hoja del equipo muestra el grupo`);
-    }
+    assert.match(read("src/features/manual-sale/model/manualSaleBulkTemplate.ts"), /memberGroupLabel\(/, "la hoja del equipo de la venta manual muestra el grupo");
+    // «Importar leads» ya no trae asesor ni hoja «Equipo» (2026-12-29): el reparto se elige en la pantalla, antes de subir.
+    const leadTemplate = read("src/features/import/model/leadImportTemplate.ts");
+    assert.doesNotMatch(leadTemplate, /memberGroupLabel\(|"Equipo"/, "la plantilla de importar leads no lista al equipo");
 });
 
 test("las pantallas nombran por grupo", () => {

@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,6 +12,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { ConversationMessage } from "@/domain/lead";
 import type { PlanTier } from "@/domain/billing/planTier";
+import { importedLeadDetails } from "@/domain/lead/importedLead";
 import { ConversationComposer } from "@/shared/ui/conversation/ConversationComposer";
 import { ConversationMessageList } from "@/shared/ui/conversation/ConversationMessageList";
 import { isAgentHandoffEnabled } from "@/shared/conversation/composerModel";
@@ -18,6 +20,7 @@ import { getChatwootUrl, getLeadName, getLeadNameHint, isWhatsappChannel } from 
 import { useLeadCard } from "@/hooks/useLeadCard";
 import { useConversationTemplateSend } from "@/hooks/useConversationTemplateSend";
 import { SendTemplateDialog } from "@/shared/ui/conversation/SendTemplateDialog";
+import { ImportedLeadPanel } from "@/shared/ui/lead-card/ImportedLeadPanel";
 import { LeadCardPanel } from "@/shared/ui/lead-card/LeadCardPanel";
 
 type HistoryLead = Parameters<typeof getLeadName>[0] & {
@@ -62,6 +65,9 @@ export const LeadMessageHistoryDialog = ({
     const chatwootUrl = lead ? getChatwootUrl(lead) : "";
     const leadCard = useLeadCard(isOpen ? lead?.id ?? null : null);
     const templateSend = useConversationTemplateSend({ conversationId: isOpen ? lead?.id ?? null : null, onSent: onTemplateSent });
+    // Un lead importado: lo que se cargó va donde irían los mensajes si todavía no escribe, y si no, arriba de la ficha.
+    const imported = useMemo(() => importedLeadDetails(lead), [lead]);
+    const importedInConversation = Boolean(imported?.notYetContacted) && !loading && messages.length === 0;
 
     return (
         <>
@@ -86,11 +92,16 @@ export const LeadMessageHistoryDialog = ({
                     columna angosta con scroll propio. */}
                 <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
                     <ScrollArea className="min-h-0 flex-1 bg-muted/10">
-                        <ConversationMessageList messages={messages} loading={loading} />
+                        {importedInConversation && imported ? (
+                            <ImportedLeadPanel details={imported} showNotYetContacted />
+                        ) : (
+                            <ConversationMessageList messages={messages} loading={loading} />
+                        )}
                     </ScrollArea>
 
                     <div className="flex w-full shrink-0 flex-col border-t sm:w-[420px] sm:border-l sm:border-t-0">
                         <ScrollArea className="min-h-0 flex-1">
+                            {imported && !importedInConversation && <ImportedLeadPanel details={imported} />}
                             <LeadCardPanel card={leadCard.card} loading={leadCard.loading} />
                             {lead && (
                                 <ConversationComposer

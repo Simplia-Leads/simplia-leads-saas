@@ -10,6 +10,8 @@
 | 1.5 | 2026-12-27 | §3 bis: «Verificación» medida en el PR #157 (2 min 43 s con la caché vacía) |
 | 1.6 | 2026-12-27 | Publicar es un comando por entorno (`scripts/publicar.mjs`): calcula lo que falta y publica solo eso (§2 y §3 bis). «Verificación» medida con la caché guardada: 1 min 38 s a 2 min 11 s |
 | 1.7 | 2026-12-28 | §3 bis: publicar en pruebas medido (36 s sin app, 2 min 43 s con la app) y la auditoría de producción de 11 a 28 s. §4: hallazgos de Codex en los PR #163 y #164 |
+| 1.9 | 2026-12-29 | §4: un push nuevo no dispara otra revisión de Codex; en un cambio de núcleo se pide con «@codex review» |
+| 1.8 | 2026-12-29 | §3 ter: verificar según lo que toca el cambio (núcleo, pantalla, documentación) con `npm run test:afectadas` en local; nunca `npm run check` completo en local; la rama sale siempre de `staging` (el PR #185 repitió toda la «Verificación» por salir de `main`); no se espera a Codex en pantalla, documentación ni en el PR `staging` → `main` (§4). §8: por qué `test:afectadas` no repite el error de elegir por imports |
 
 Cómo viaja un cambio desde una rama hasta producción, qué lo revisa en el camino y qué avisos llegan. El detalle de
 cada entorno (llaves, Supabase, n8n) está en [`ENTORNO_DE_PRUEBAS.md`](ENTORNO_DE_PRUEBAS.md) §4.
@@ -30,10 +32,11 @@ de publicación la usan por su nombre.
 
 ## 2. El camino de un cambio
 
-1. **Rama desde `staging`**, por ejemplo `feat/aviso-de-version-nueva`, en su propia carpeta de trabajo
-   (`git worktree add`).
-2. **PR a `staging`.** Corre «Verificación» (§3) y Codex deja su revisión (§4). Se leen sus comentarios y se
-   corrige lo que sea real antes de unir.
+1. **Rama desde `origin/staging`**, nunca desde `main`, por ejemplo `feat/aviso-de-version-nueva`, en su propia
+   carpeta de trabajo (`git worktree add`). Desde `main`, el paso 5 vuelve a verificar todo (§3 ter).
+2. **PR a `staging`.** Corre «Verificación» (§3) y Codex deja su revisión (§4). En un cambio de núcleo se leen sus
+   comentarios y se corrige lo que sea real antes de unir; en uno de pantalla o documentación se une con
+   «Verificación» en verde y sus comentarios se leen al llegar (§3 ter).
 3. **Se une, y la rama desaparece en los tres lugares:** GitHub borra la remota sola («Automatically delete head
    branches»); en la máquina se borran la local (`git branch -d`) y su carpeta (`git worktree remove`). Si la carpeta
    tiene `node_modules` enlazado a otra, primero se quita el enlace (`cmd /c rmdir <carpeta>\node_modules`), o
@@ -43,7 +46,7 @@ de publicación la usan por su nombre.
    app (con `deploy:staging`, que no repite la verificación si GitHub ya aprobó ese código), los pasos de datos y la
    sonda (`ENTORNO_DE_PRUEBAS.md` §4, política 12). Sin `--apply` solo dice qué falta.
 5. **«a producción»** (lo dice el dueño): PR de `staging` a `main`. Su «Verificación» pasa en segundos, porque es
-   el mismo código que ya pasó en el último PR a `staging` (§3), y se une.
+   el mismo código que ya pasó en el último PR a `staging` (§3), y se une sin esperar a Codex: ya revisó ese código.
 6. **Producción:**
    - Cloudflare publica la app ~4 min después del merge (§5);
    - enseguida, desde `main`: `node scripts/publicar.mjs --env=produccion` (la auditoría, sin escribir) y después
@@ -139,10 +142,41 @@ Medido con el PR #153 (1 h 25 min de punta a punta, con una ronda de corrección
   `index-C3mC5dPg.js` que servía Cloudflare), revisa el bundle y espera hasta 12 min a que `simplialeads.com` sirva
   el mismo archivo de entrada. No publica: eso lo hace Cloudflare al unir (§5). `-- --publicar` publica con
   `wrangler`, solo si Cloudflare falló.
-- **No hay hook de push.** Nada corre al hacer `git push`; la puerta es «Verificación». Correr `npm run check`
-  entero antes de subir es opcional. Lo que conviene correr es lo que toca el cambio: sus pruebas y
-  `npm run typecheck`.
-- **Codex se queda**, aunque agregue minutos (§4).
+- **No hay hook de push.** Nada corre al hacer `git push`; la puerta es «Verificación». En local no se corre
+  `npm run check` entero: se corre lo que toca el cambio (§3 ter).
+- **Codex se queda**, aunque agregue minutos (§4), pero no se le espera en todo (§3 ter).
+
+## 3 ter. Verificar según lo que toca el cambio (2026-12-29)
+
+El dueño, el 2026-12-29: cambiar un color o un logo tardaba casi lo mismo que un cambio de datos, porque se volvía a
+verificar lo que ya estaba verificado. Regla global, para pruebas y producción: **se verifica según lo que toca el
+cambio, y nunca dos veces lo mismo.**
+
+`scripts/lib/change-risk.mjs` (`classifyChange`) clasifica los archivos cambiados:
+
+| Tipo | Qué archivos | En local | «Verificación» | Codex | Pruebas |
+|---|---|---|---|---|---|
+| **Núcleo** | `supabase/` (migraciones y funciones), `n8n/`, `scripts/`, `.github/`, `src/domain/`, `src/application/`, `src/infrastructure/`, `src/context/`, `src/app/`, `src/services/`, la sesión (`src/lib/supabase.ts`, `ProtectedRoute`), dependencias, configuración del build y todo lo de cobros y pagos | `npm run test:afectadas`, `npm run typecheck` y, si cambió una función, `npm run typecheck:functions` + `deno check` de esa función | Completa | Se espera y se leen sus comentarios antes de unir | QA en pruebas antes de «a producción» |
+| **Pantalla** | El resto de `src/` y `public/`: componentes, textos, colores, logos | `npm run test:afectadas`, `npm run typecheck` y `npm run build` | Completa (2-3 min, en paralelo) | No se espera: se une con «Verificación» en verde y sus comentarios se leen y responden al llegar | Lo mira el dueño |
+| **Documentación** | `docs/` y los `.md` | Nada | Completa (hay guardas que leen documentos) | No se espera | — |
+
+- **`npm run test:afectadas`** (`scripts/test-afectadas.mjs`): toma lo cambiado contra `origin/staging` (commits,
+  cambios sin confirmar y archivos nuevos) y corre con `scripts/run-tests.mjs --archivos=…` solo las pruebas que lo
+  **nombran en su texto** (la ruta sin `src/` ni extensión, o el nombre del archivo si tiene 8 letras o más), las
+  que cambiaron, las guardas de migraciones si cambió una (`migrationsReplayGuards`, `schemaConvergence`,
+  `noTruncateGrants`) y siempre `architectureBoundaries` y `testRunnerCoverage` si cambió código. Al final dice qué
+  tipo de cambio es y qué más pide. `--listar` solo las muestra; `--base=<ref>` compara con otra rama. Medido en el
+  PR de este cambio: 32 de ~330 archivos de prueba en 49 s.
+- **Nunca `npm run check` completo en local**: lo corre «Verificación» en cada PR, repartido en paralelo, y es la
+  única puerta (§3). Correrlo antes de subir solo repetía esos minutos.
+- **La rama sale siempre de `origin/staging`.** «Plan» salta la «Verificación» del PR `staging` → `main` solo si la
+  base ya está dentro de la punta (§3 bis). El 2026-12-29, la rama de #184 salió de `main`: `staging` no estaba
+  dentro de su punta, el merge armó un árbol que nadie había verificado y el PR #185 lo corrió todo otra vez.
+- **El PR `staging` → `main` no espera a Codex**: ya revisó ese mismo código en los PR a `staging`.
+- **Publicar solo lo que falta** sigue igual (`scripts/publicar.mjs`, §3 bis): un cambio de pantalla solo publica la
+  app; uno de documentación, nada.
+- Ante la duda, es núcleo. Un cambio mezclado (una pantalla y una migración) es núcleo.
+- Guarda: `tests/features/changeRisk.test.mjs`.
 
 ## 4. Reglas de `main` y `staging`
 
@@ -168,7 +202,12 @@ formato es lo que en los correos parecía una marca de agua.
   - #163: la prueba de arquitectura contaba como import uno escrito dentro de un comentario;
   - #164: la auditoría de pruebas daba por buena una sonda que se cayó a la mitad.
 - **Se queda** (decisión del dueño, 2026-12-27).
-- Sus comentarios se leen antes de unir y se responden en el mismo hilo. «@codex review» pide otra revisión.
+- En un cambio de núcleo sus comentarios se leen antes de unir y se responden en el mismo hilo. En uno de pantalla o
+  documentación, y en el PR `staging` → `main`, no se le espera (decisión del dueño, 2026-12-29, §3 ter): sus
+  comentarios se leen y responden cuando llegan, y lo real se corrige en otro PR. «@codex review» pide otra revisión.
+- **Un push nuevo al mismo PR no dispara otra revisión de Codex** (2026-12-29, PR #187: una hora esperando la
+  revisión del arreglo, que nunca empezó). En un cambio de núcleo, después de corregir lo que señaló se pide con un
+  comentario «@codex review»; llega en unos minutos.
 - Los correos que manda: §6.
 
 ## 5. Cloudflare Workers Builds
@@ -250,10 +289,12 @@ a forzar la rama.
   pruebas.
 - **Un correo propio por SES se descartó.** Necesitaba credenciales de SES en GitHub o en la máquina que publica, y
   la Release de GitHub ya da un correo con formato, el historial y el enlace al código, sin secretos nuevos.
-- **«Correr solo las pruebas afectadas» se descartó** (decisión del dueño, 2026-12-27: todas, en paralelo). De 300
-  pruebas, 159 leen archivos como texto (las guardas de paridad y de cableado), 38 leen migraciones y 26 levantan
+- **En GitHub no se corren «solo las pruebas afectadas»** (decisión del dueño, 2026-12-27: todas, en paralelo). De
+  300 pruebas, 159 leen archivos como texto (las guardas de paridad y de cableado), 38 leen migraciones y 26 levantan
   PGlite. Un grafo de `import` no ve esas dependencias, así que elegir por imports dejaría sin correr justo las
-  guardas que atrapan errores entre capas. Lo que no se repite es el mismo árbol completo (§3 bis).
+  guardas que atrapan errores entre capas. Lo que no se repite es el mismo árbol completo (§3 bis). **En local sí**
+  (§3 ter, 2026-12-29), pero eligiendo por **mención en el texto** de la prueba, no por imports: una guarda que lee un
+  archivo como texto nombra su ruta, así que entra. Y no es la puerta: «Verificación» sigue corriendo todas.
 - **Guardar la caché desde un PR no le sirve a otro PR:** GitHub la encierra en ese PR. Por eso la guarda
   `cache-verificacion.yml` desde `staging` y `main`, que todo PR puede leer como rama base.
 - **Para la regla de GitHub, un trabajo saltado cuenta como aprobado.** Si el obligatorio pudiera saltarse, un PR

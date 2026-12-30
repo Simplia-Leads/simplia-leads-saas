@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import { invokeAuthenticatedFunction } from '@/infrastructure/supabase/EdgeFunctionClient';
 import type { RedistributionCandidate, RedistributionPlan } from '@/domain/assignment/redistribution';
+import type { ImportCandidate } from '@/domain/assignment/importDistribution';
 import { readLeadNoticeSummary, type LeadNoticeSummary } from '@/domain/lead/leadAssignmentNotice';
 
 /**
@@ -147,4 +148,25 @@ export async function rejectAvailabilityRequest(requestId: string, note?: string
         await invokeAuthenticatedFunction<ActionResponse>(FUNCTION_NAME, { action: 'reject', requestId, note: note ?? '' }),
         'No se pudo rechazar la solicitud.',
     );
+}
+
+/**
+ * Carga masiva de leads (2026-12-29): entre quiénes se reparte. Los mismos candidatos que el asistente; con producto, solo
+ * quienes lo tienen. Solo lectura y solo para un administrador (la acción `import_pool`).
+ */
+export async function fetchImportDistributionPool(product?: string | null): Promise<ImportCandidate[]> {
+    const result = ensureOk(
+        await invokeAuthenticatedFunction<ActionResponse & { candidates?: ImportCandidate[] }>(FUNCTION_NAME, {
+            action: 'import_pool',
+            product: product?.trim() || null,
+        }),
+        'No se pudo leer el equipo para repartir.',
+    );
+    return (result.candidates ?? []).map((candidate) => ({
+        userId: candidate.userId,
+        name: candidate.name,
+        weight: candidate.weight,
+        openLeads: candidate.openLeads,
+        products: Array.isArray(candidate.products) ? candidate.products.map(String) : [],
+    }));
 }

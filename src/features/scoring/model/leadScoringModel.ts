@@ -15,14 +15,6 @@ type LabelLead = {
     resolvedLabels?: unknown[];
 };
 
-type CampaignLead = {
-    resolvedAttrs?: {
-        utm_campaign?: unknown;
-        campana?: unknown;
-        origen?: unknown;
-    };
-};
-
 export const unique = (values: string[]) =>
     Array.from(new Set(values.map((value) => value?.trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b));
 
@@ -80,10 +72,10 @@ export const buildScoreAttributeOptions = (definitions: ContactAttributeDefiniti
 export const extractLeadLabels = (lead: LabelLead) =>
     unique([...(lead?.resolvedLabels || []), ...(lead?.labels || [])].map((label) => String(label || "")));
 
-export const resolveLeadCampaign = (lead: CampaignLead) =>
-    String(
-        lead?.resolvedAttrs?.utm_campaign ||
-        lead?.resolvedAttrs?.campana ||
-        lead?.resolvedAttrs?.origen ||
-        "",
-    ).trim() || "Sin campaña";
+/**
+ * La campaña de Calidad es la del ANUNCIO por el que llegó el lead (`lead_ad_attributions`, `useLeadAdCampaigns`), igual
+ * que en el Listado de conversaciones (decisión del dueño, 2026-12-29: «como el Listado»). Nunca `campana`,
+ * `utm_campaign` ni `origen`: así la columna, el filtro y el gráfico por campaña dicen lo mismo que en Conversaciones.
+ */
+export const resolveLeadCampaign = (adCampaign: string | null | undefined) =>
+    String(adCampaign ?? "").trim() || "Sin campaña";

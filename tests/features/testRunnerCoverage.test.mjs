@@ -171,6 +171,9 @@ test("package.json: las pruebas solo pasan por el corredor, y test:unit corre to
     const { scripts } = JSON.parse(read("package.json"));
     const testScripts = Object.entries(scripts).filter(([name]) => name.startsWith("test:"));
     for (const [name, command] of testScripts) {
+        // test:afectadas elige las pruebas de un cambio y las corre con el mismo corredor (`--archivos`, 2026-12-29;
+        // tests/features/changeRisk.test.mjs comprueba que lo llame): no es una cadena aparte.
+        if (name === "test:afectadas" && command === "node scripts/test-afectadas.mjs") continue;
         assert.match(command, /^node scripts\/run-tests\.mjs(?: --[a-z-]+(?:=[\w/,.-]+)?)*$/, `${name} debe llamar al corredor`);
     }
     assert.equal(scripts["test:unit"], "node scripts/run-tests.mjs");

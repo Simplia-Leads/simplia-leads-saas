@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Versión** | 3.0 |
-| **Fecha** | 2026-12-21 |
-| **Estado** | Código y pruebas listos. Falta desplegar (migración `20261221150000`, `qualification-handoff-dispatcher`, `qualification-runtime-api`) y la prueba de punta a punta en vivo con asesores reales. |
+| **Versión** | 3.1 |
+| **Fecha** | 2026-12-29 |
+| **Estado** | En producción desde el 2026-12-29 (migración `20261221150000`, `qualification-handoff-dispatcher` y `qualification-runtime-api`, con la publicación de ese día). Pendiente: la prueba de punta a punta en vivo con asesores reales. 3.1: «Importar leads» reparte con la misma regla (§3 ter). |
 | **Alcance** | Ajustes → Equipo, Ajustes → Notificaciones, Seguimiento, `assign_lead_to_advisor`, `qualification-handoff-dispatcher`, `qualification-runtime-api`, workflows de citas y reuniones |
 | **Decisión del dueño** | 2026-11-30: configuración por asesor; productos exclusivos; el producto gana al turno; sin nadie en turno se reparte igual; casilla «Enviar copia al negocio»; avisar solo lo crítico que hay que gestionar. 2026-12-01: el asesor **pide** quedar ausente y un administrador lo aprueba repartiendo sus leads por atender (§2 bis). 2026-12-20: el producto sale de la salida de las preguntas (producto relacionado); sin producto va a quien no tiene productos; un lead abierto que vuelve con otro producto pasa al asesor del producto nuevo y el anterior lo ve como «Cambió de producto» (§3 bis, §4) |
 
@@ -141,6 +141,27 @@ Decisión del dueño: **el producto se reemplaza y el lead pasa al asesor del pr
 - **Borrar un producto del catálogo no toca nada de esto.** `lead_assignments.product_value` y
   `lead_history_entries.product_value` son texto, sin llave foránea al catálogo: ni el Historial ni los leads abiertos
   cambian (probado en `productRoutingSql.test.mjs`, que además escanea las migraciones para que nadie añada una).
+
+## 3 ter. «Importar leads»: la misma regla, elegida antes de subir (2026-12-29)
+
+La carga masiva de «Importar leads» pregunta primero a quién van los leads (decisión del dueño, 2026-12-29;
+`docs/operacion/BANDEJAS_Y_APROBACIONES.md` §5 «Importar leads y Venta manual»). «Repartir entre el equipo» y «Por
+producto» usan esta escalera, con dos diferencias decididas:
+
+| Escalón | El asistente (`assign_lead_to_advisor`) | La carga masiva |
+|---|---|---|
+| Candidatos | Activos, no ausentes, con rol de asesor o con productos | Los mismos: `public.lead_import_distribution_pool` (migración `20261229190000`, solo `service_role`), vía `lead-availability-api` → `import_pool` |
+| Grupo, sin producto | Generalistas → todos | Igual (`importDistributionGroup`): la pantalla dice que quien tiene productos no entra |
+| Grupo, con producto | Quienes lo cubren → generalistas → todos | **Solo quienes lo cubren.** Sin nadie disponible con ese producto **no deja importar** y lo dice (decisión del dueño) |
+| Turno | Se prefiere a quien está en turno | **No cuenta**: una carga no es una derivación en vivo, y repartirla según quién está en turno en ese minuto se la daría entera a unos pocos |
+| Carga | Menor `(abiertos + 1) / peso`, `random()` desempata | Igual, sumando lo que cada uno ya recibió en esta carga (`planImportDistribution`, `src/domain/assignment/importDistribution.ts`) |
+
+El plan lo arma el navegador con los candidatos del servidor y se muestra antes de importar («Operador 1: 17 ·
+Operador 2: 16»); cada fila viaja con su asesor y el servidor la valida como siempre. Los leads nuevos de una carga
+«por producto» quedan con ese producto (`producto` y `lead_assignments.product_value`), así el reparto los trata como
+de ese producto si vuelven por el asistente; y si la persona escribe después por su canal, la unión con su conversación real conserva el producto (si la real no trae uno, migración `20261229191000`) y, si su asesor ya no está activo, la reparte esta misma escalera con ese producto. Cada carga lee el equipo otra vez: los leads abiertos que cuenta son los de ese momento. Un lead que ya tenía asesor no se mueve. Pruebas:
+`tests/domain/importDistribution.test.mjs` y `tests/features/leadImportDistributionPoolSql.test.mjs` (la función en
+PGlite, con los mismos candidatos que la escalera).
 
 ## 4. De dónde sale el producto
 

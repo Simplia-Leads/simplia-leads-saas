@@ -5,6 +5,7 @@
  *   node scripts/run-tests.mjs                          todas las de tests/ (npm run test:unit)
  *   node scripts/run-tests.mjs --carpeta=tests/domain   solo esa carpeta (npm run test:domain y las demás)
  *   node scripts/run-tests.mjs --parte=1/2              una de dos partes de duración parecida (GitHub)
+ *   node scripts/run-tests.mjs --archivos=a,b           solo esas pruebas (npm run test:afectadas las elige)
  *   node scripts/run-tests.mjs --listar                 qué correría, sin correr nada
  *   node scripts/run-tests.mjs --guardar-tiempos        todas, y reescribe tests/tiempos.json (npm run test:tiempos)
  *   --concurrencia=N (o TEST_CONCURRENCY) cambia cuántas a la vez.
@@ -37,22 +38,28 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const option = (name) => args.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
 const flag = (name) => args.includes(`--${name}`);
-const unknown = args.filter((arg) => !/^--(carpeta|parte|concurrencia)=/.test(arg) && !["--listar", "--guardar-tiempos"].includes(arg));
+const unknown = args.filter((arg) => !/^--(carpeta|parte|concurrencia|archivos)=/.test(arg) && !["--listar", "--guardar-tiempos"].includes(arg));
 if (unknown.length) throw new Error(`Opción desconocida: ${unknown.join(" ")}. Las opciones están al inicio de scripts/run-tests.mjs.`);
 
 const folders = option("carpeta")?.split(",").filter(Boolean) ?? DEFAULT_TEST_FOLDERS;
 const part = parsePart(option("parte"));
 const saveTimings = flag("guardar-tiempos");
-if (saveTimings && (part || option("carpeta"))) {
-    throw new Error("--guardar-tiempos mide todas las pruebas juntas: no va con --parte ni con --carpeta.");
+const onlyFiles = option("archivos")?.split(",").map((file) => file.trim().replace(/\\/g, "/")).filter(Boolean) ?? null;
+if (saveTimings && (part || option("carpeta") || onlyFiles)) {
+    throw new Error("--guardar-tiempos mide todas las pruebas juntas: no va con --parte, --carpeta ni --archivos.");
 }
+if (onlyFiles && part) throw new Error("--archivos ya dice qué correr: no va con --parte.");
 const FILE_TIMEOUT_MS = 10 * 60 * 1000;
 
 const timingsPath = path.join(root, TIMINGS_FILE);
 const timings = existsSync(timingsPath) ? parseTimings(readFileSync(timingsPath, "utf8")) : {};
 const discovered = discoverTestFiles(root, folders);
 const durations = expectedDurations(discovered, timings);
-const selected = part ? partitionTests(discovered, part.total, durations)[part.index - 1].files : discovered;
+if (onlyFiles) {
+    const outside = onlyFiles.filter((file) => !discovered.includes(file));
+    if (outside.length) throw new Error(`--archivos: no son pruebas de tests/: ${outside.join(", ")}.`);
+}
+const selected = onlyFiles ?? (part ? partitionTests(discovered, part.total, durations)[part.index - 1].files : discovered);
 const files = longestFirst(selected, durations);
 
 if (flag("listar")) {

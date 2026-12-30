@@ -25,6 +25,7 @@ import { memberGroupNames } from "../_shared/member-group-names.ts";
 import { memberDisplayName } from "../_shared/lead-workflow-executor.ts";
 import { sendLeadAssignedNotice, type LeadNoticeOutcome } from "../_shared/lead-assigned-notice.ts";
 import { resolveAppBaseUrl } from "../_shared/environment.ts";
+import { asUntypedRpcClient } from "../_shared/chatwoot-test-instances.ts";
 
 const serve = Deno.serve;
 
@@ -302,6 +303,32 @@ serve(async (req) => {
                 pendingLeads: await pendingLeadCount(supabase, caller.organizationId, row.user_id),
             })));
             return jsonResponse({ ok: true, requests: items });
+        }
+
+        // ===== Carga masiva de leads: entre quiénes se reparte (2026-12-29) ===============================
+        // Solo lectura. Los mismos candidatos que el asistente (`lead_import_distribution_pool`); con producto, solo
+        // quienes lo tienen. La pantalla reparte (src/domain/assignment/importDistribution.ts) y muestra el plan antes
+        // de importar; cada fila viaja después con su asesor a lead-workflow-api, que lo valida como siempre.
+        if (action === "import_pool") {
+            const product = cleanText(body.product).slice(0, 200) || null;
+            const { data, error } = await asUntypedRpcClient(supabase).rpc("lead_import_distribution_pool", {
+                p_organization_id: caller.organizationId,
+                p_product: product,
+            });
+            if (error) throw new Error(error.message);
+            const rows = (Array.isArray(data) ? data : []) as Array<{ user_id: string; weight: unknown; open_leads: unknown; products: unknown }>;
+            const names = await memberNames(supabase, caller.organizationId, rows.map((row) => row.user_id));
+            return jsonResponse({
+                ok: true,
+                product,
+                candidates: rows.map((row) => ({
+                    userId: row.user_id,
+                    name: names.get(row.user_id) || "Asesor",
+                    weight: Number(row.weight) > 0 ? Number(row.weight) : 1,
+                    openLeads: Number(row.open_leads) || 0,
+                    products: Array.isArray(row.products) ? row.products.map(String) : [],
+                })),
+            });
         }
 
         /** El asesor de una solicitud pendiente del negocio, o el que pide el administrador desde Equipo. */
