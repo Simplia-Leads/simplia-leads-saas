@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -6,9 +6,11 @@ import { MessageSquare } from "lucide-react";
 import { getLeadName, getLeadNameHint } from "@/lib/leadDisplay";
 import type { ResolvedConversation } from "@/context/dashboardDataTypes";
 import type { ConversationMessage } from "@/domain/lead";
+import { importedLeadDetails } from "@/domain/lead/importedLead";
 import { ConversationMessageList } from "@/shared/ui/conversation/ConversationMessageList";
 import { useLeadAuditTrail } from "../hooks/useLeadAuditTrail";
 import { useLeadCard } from "@/hooks/useLeadCard";
+import { ImportedLeadPanel } from "@/shared/ui/lead-card/ImportedLeadPanel";
 import { LeadCardPanel } from "@/shared/ui/lead-card/LeadCardPanel";
 import { LeadAuditTrailPanel } from "./LeadAuditTrailPanel";
 
@@ -32,6 +34,9 @@ export const ScoringHistoryDialog: React.FC<ScoringHistoryDialogProps> = ({
         viewingLead ? Number(viewingLead.id) : null,
     );
     const leadCard = useLeadCard(viewingLead ? Number(viewingLead.id) : null);
+    // Un lead importado: lo que se cargó va donde irían los mensajes si todavía no escribe, y si no, arriba de la ficha.
+    const imported = useMemo(() => importedLeadDetails(viewingLead), [viewingLead]);
+    const importedInConversation = Boolean(imported?.notYetContacted) && !loadingHistory && historyMessages.length === 0;
 
     return (
         <Dialog open={!!viewingLead} onOpenChange={(open) => !open && closeHistory()}>
@@ -55,11 +60,16 @@ export const ScoringHistoryDialog: React.FC<ScoringHistoryDialogProps> = ({
                     con scroll propio. */}
                 <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
                     <ScrollArea className="min-h-0 flex-1 bg-muted/10">
-                        <ConversationMessageList messages={historyMessages} loading={loadingHistory} />
+                        {importedInConversation && imported ? (
+                            <ImportedLeadPanel details={imported} showNotYetContacted />
+                        ) : (
+                            <ConversationMessageList messages={historyMessages} loading={loadingHistory} />
+                        )}
                     </ScrollArea>
 
                     <div className="flex w-full shrink-0 flex-col border-t sm:w-[420px] sm:border-l sm:border-t-0">
                         <ScrollArea className="min-h-0 flex-1">
+                            {imported && !importedInConversation && <ImportedLeadPanel details={imported} />}
                             <LeadCardPanel card={leadCard.card} loading={leadCard.loading} />
                             <LeadAuditTrailPanel
                                 classifications={classifications}

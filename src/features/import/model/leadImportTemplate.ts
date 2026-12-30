@@ -1,71 +1,72 @@
 import * as xlsx from "xlsx";
-import { applyPlainHeaderStyle } from "@/infrastructure/report/excelSheetStyles";
-import { IMPORT_CHANNELS, type BulkMember } from "@/domain/lead/leadBulkRules";
-import { memberGroupLabel } from "@/domain/team/memberGroups";
+import { IMPORT_CHANNELS } from "@/domain/lead/leadBulkRules";
 import {
+    LEAD_IMPORT_EXAMPLE_PREFIX,
     LEAD_IMPORT_MAX_FILE_SIZE_BYTES,
     LEAD_IMPORT_MAX_ROWS,
     LEAD_IMPORT_TEMPLATE_COLUMNS,
 } from "../domain/leadImportTypes";
 
+/**
+ * La plantilla de la carga masiva de «Importar leads» (pedido del dueño, 2026-12-29: «que cualquier persona, incluso un
+ * niño, pueda entender qué tiene que llenar»):
+ *   - «Leads»: una línea que dice qué hacer, los títulos y una fila de EJEMPLO que no se importa (el lector la salta);
+ *   - «Cómo llenarla»: los pasos, y por cada columna qué escribir, si es obligatoria, un ejemplo y el error que evita.
+ * Sin «Asesor» ni hoja de equipo: a quién van los leads se elige en la pantalla antes de subir el archivo.
+ */
+
+export const LEAD_IMPORT_SHEET_NOTE =
+    "Llena un lead por fila, debajo del EJEMPLO. La fila de EJEMPLO no se importa: puedes dejarla. Cómo llenar cada columna: hoja «Cómo llenarla».";
+
+/** La hoja «Leads»: la línea de qué hacer, los títulos y la fila de ejemplo. */
+export const buildLeadImportDataRows = (): unknown[][] => [
+    [LEAD_IMPORT_SHEET_NOTE],
+    LEAD_IMPORT_TEMPLATE_COLUMNS.map((column) => column.header),
+    LEAD_IMPORT_TEMPLATE_COLUMNS.map((column) => (column.key === "nombre" ? `${LEAD_IMPORT_EXAMPLE_PREFIX} ${column.example}` : column.example)),
+];
+
+/** La hoja «Cómo llenarla». */
 export const buildLeadImportInstructionsRows = (): unknown[][] => {
     const rows: unknown[][] = [
-        ["Importar leads — instrucciones"],
+        ["Importar leads: cómo llenar esta plantilla"],
         [],
-        ["Para qué sirve: los leads que subas entran a «Leads por atender» del asesor que elijas, para darles seguimiento. No cuentan como ventas ni como citas."],
+        ["Para qué sirve: cada lead que subas entra a «Leads por atender» del asesor que le toque, para darle seguimiento. No cuenta como venta ni como cita."],
         [],
-        ["Columna", "Obligatoria", "Formato / valores válidos"],
+        ["Paso a paso"],
+        ["1. A quién van los leads ya lo elegiste en la pantalla (un asesor, repartir entre el equipo o por producto). Aquí NO se escribe el asesor."],
+        ["2. Escribe un lead por fila en la hoja «Leads», debajo de la fila de EJEMPLO."],
+        ["3. No cambies ni borres la fila de títulos (Nombre, Canal, Teléfono…)."],
+        ["4. La fila de EJEMPLO no se importa: puedes dejarla tal cual."],
+        ["5. Guarda el archivo y súbelo en la pantalla. Una fila con un error no se carga y la pantalla te dice por qué; las demás siguen adelante."],
+        [],
+        ["Columna", "¿Obligatoria?", "Qué escribir", "Ejemplo", "Evita"],
     ];
-    LEAD_IMPORT_TEMPLATE_COLUMNS.forEach((column) => rows.push([column.header, column.required ? "Sí" : "No", column.hint]));
+    LEAD_IMPORT_TEMPLATE_COLUMNS.forEach((column) => rows.push([column.header, column.requirement, column.hint, column.example, column.avoid]));
     rows.push([]);
-    rows.push(["Valores válidos para \"Canal\":"]);
+    rows.push(["Canales válidos (escríbelos tal cual)"]);
     IMPORT_CHANNELS.forEach((channel) => rows.push([channel.label]));
     rows.push([]);
-    rows.push(["Cómo se reconoce a un lead que ya existe"]);
-    rows.push(["Primero por teléfono y, si no coincide, por correo. Si ya existe, no se duplica: pasa a Leads por atender del asesor elegido (salvo que ya tenga asesor, esté en Citas Agendadas o ya se haya cerrado)."]);
+    rows.push(["Si el lead ya existe"]);
+    rows.push(["Se reconoce por teléfono y, si no coincide, por correo: no se duplica. Si ya tiene asesor, se queda con el suyo; si ya tiene una cita agendada o una venta, no se mueve."]);
     rows.push(["Volver a subir el mismo archivo no duplica los leads."]);
     rows.push([]);
-    rows.push(["Límites de esta carga"]);
-    rows.push([`Máximo ${LEAD_IMPORT_MAX_ROWS} filas por archivo.`]);
-    rows.push([`Máximo ${Math.round(LEAD_IMPORT_MAX_FILE_SIZE_BYTES / (1024 * 1024))} MB por archivo.`]);
-    rows.push(["Una fila sin teléfono ni correo, o con un dato obligatorio vacío, no se carga; el resto del archivo sigue adelante."]);
-    rows.push(["El asesor debe ser una persona de la hoja Equipo. Quien no esté ahí se invita primero al equipo."]);
-    rows.push(["Si quien sube el archivo es asesor, los leads no entran al momento: quedan en Aprobaciones hasta que un administrador los apruebe."]);
+    rows.push(["Límites"]);
+    rows.push([`Máximo ${LEAD_IMPORT_MAX_ROWS} filas y ${Math.round(LEAD_IMPORT_MAX_FILE_SIZE_BYTES / (1024 * 1024))} MB por archivo.`]);
     return rows;
 };
 
-/** La hoja con las personas del equipo: lo que se puede escribir en «Asesor». */
-export const buildLeadImportTeamRows = (members: readonly BulkMember[]): unknown[][] => [
-    ["Personas del equipo (escribe el grupo, el nombre o el correo en la columna Asesor)"],
-    [],
-    ["Nombre", "Correo", "Como lo muestra la aplicación"],
-    ...members.map((member) => [
-        member.displayName ?? "",
-        member.email ?? "",
-        memberGroupLabel({ displayName: member.displayName, email: member.email, groupName: member.groupName ?? null }) ?? "",
-    ]),
-];
-
-export const downloadLeadImportTemplate = (members: readonly BulkMember[] = []) => {
+export const downloadLeadImportTemplate = () => {
     const workbook = xlsx.utils.book_new();
 
-    const exampleAdvisor = members[0]?.email || members[0]?.displayName || "";
-    const headerRow = LEAD_IMPORT_TEMPLATE_COLUMNS.map((column) => column.header);
-    const exampleRow = LEAD_IMPORT_TEMPLATE_COLUMNS.map((column) => (column.key === "asesor" && exampleAdvisor ? exampleAdvisor : column.example));
-    const dataSheet = xlsx.utils.aoa_to_sheet([headerRow, exampleRow]);
-    applyPlainHeaderStyle(dataSheet);
-    dataSheet["!cols"] = LEAD_IMPORT_TEMPLATE_COLUMNS.map(() => ({ wch: 22 }));
+    const dataSheet = xlsx.utils.aoa_to_sheet(buildLeadImportDataRows());
+    // La línea de qué hacer ocupa todo el ancho de la tabla. (SheetJS CE no escribe estilos: no se intenta poner negritas.)
+    dataSheet["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: LEAD_IMPORT_TEMPLATE_COLUMNS.length - 1 } }];
+    dataSheet["!cols"] = LEAD_IMPORT_TEMPLATE_COLUMNS.map((column) => ({ wch: column.key === "resumen" ? 48 : 24 }));
     xlsx.utils.book_append_sheet(workbook, dataSheet, "Leads");
 
     const instructionsSheet = xlsx.utils.aoa_to_sheet(buildLeadImportInstructionsRows());
-    instructionsSheet["!cols"] = [{ wch: 32 }, { wch: 14 }, { wch: 70 }];
-    xlsx.utils.book_append_sheet(workbook, instructionsSheet, "Instrucciones");
-
-    // SheetJS (edición comunitaria) no escribe listas desplegables dentro de la celda: el equipo y los canales van en
-    // hojas aparte y la validación ocurre al subir el archivo, fila por fila.
-    const teamSheet = xlsx.utils.aoa_to_sheet(buildLeadImportTeamRows(members));
-    teamSheet["!cols"] = [{ wch: 28 }, { wch: 32 }, { wch: 50 }];
-    xlsx.utils.book_append_sheet(workbook, teamSheet, "Equipo");
+    instructionsSheet["!cols"] = [{ wch: 26 }, { wch: 30 }, { wch: 70 }, { wch: 30 }, { wch: 60 }];
+    xlsx.utils.book_append_sheet(workbook, instructionsSheet, "Cómo llenarla");
 
     xlsx.writeFile(workbook, "plantilla_importar_leads.xlsx");
 };

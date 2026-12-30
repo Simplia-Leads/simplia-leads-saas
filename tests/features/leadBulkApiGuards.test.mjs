@@ -151,7 +151,8 @@ test("el diálogo de importar pide asesor, canal en desplegable, y teléfono o c
     assert.match(dialog, /teléfono o correo, uno es obligatorio/);
     assert.match(dialog, /useOrganizationMembers/);
     const columns = read("src/features/import/domain/leadImportTypes.ts");
-    assert.match(columns, /key: "asesor",[^}]*required: true/);
+    // La carga masiva ya no trae asesor (2026-12-29): se elige en la pantalla antes de subir; «Un lead» sí lo pide.
+    assert.doesNotMatch(columns, /key: "asesor"/);
     assert.match(columns, /key: "canal",[^}]*required: true/);
     assert.ok(!/\bbot\b/i.test(dialog + columns), "la interfaz dice «asistente», nunca «bot»");
 });

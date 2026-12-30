@@ -1,13 +1,15 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { History as HistoryIcon, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { describeLeadChannel } from "@/domain/channels/leadChannel";
 import type { ConversationSurface } from "@/domain/conversation/leadViewActions";
+import { importedLeadDetails, type ImportedLeadInput } from "@/domain/lead/importedLead";
 import type { LeadCardView } from "@/domain/lead/leadCard";
 import { formatBusinessLabel } from "@/lib/displayCopy";
 import { ConversationMessageList } from "@/shared/ui/conversation/ConversationMessageList";
+import { ImportedLeadPanel } from "@/shared/ui/lead-card/ImportedLeadPanel";
 import { LeadCardPanel, LeadSuggestion } from "@/shared/ui/lead-card/LeadCardPanel";
 import type { ConversationMessage } from "@/domain/lead";
 import type { PreviousLead } from "@/features/conversations/hooks/usePreviousLead";
@@ -34,6 +36,8 @@ type LeadConversationDialogProps = {
     actions: ReactNode;
     /** La caja para escribir y «Seguimiento manual»: solo en «Leads por atender». `null` en las otras dos vistas. */
     composer: ReactNode | null;
+    /** La conversación abierta: si vino de «Importar leads», se muestra lo que se cargó (`importedLeadDetails`). */
+    lead?: ImportedLeadInput | null;
 };
 
 type DialogTab = "conversacion" | "ficha";
@@ -55,8 +59,11 @@ const READ_ONLY_NOTE: Record<ConversationSurface, string> = {
  */
 export const LeadConversationDialog = ({
     open, onClose, surface, title, nameHint, messages, loadingHistory, card, cardLoading, channelName, suggestion,
-    previousLead, canOpenPreviousLead, onOpenPreviousLead, actions, composer,
+    previousLead, canOpenPreviousLead, onOpenPreviousLead, actions, composer, lead = null,
 }: LeadConversationDialogProps) => {
+    const imported = useMemo(() => importedLeadDetails(lead), [lead]);
+    // Un lead importado que todavía no escribe no tiene mensajes: en su lugar se ve lo que se cargó (2026-12-29).
+    const showImportedInConversation = Boolean(imported?.notYetContacted) && !loadingHistory && messages.length === 0;
     const [tab, setTab] = useState<DialogTab>("conversacion");
 
     // Otro lead abierto: siempre se empieza por la conversación.
@@ -98,7 +105,11 @@ export const LeadConversationDialog = ({
                 {tab === "conversacion" ? (
                     <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
                         <ScrollArea className="min-h-0 flex-1 bg-muted/10">
-                            <ConversationMessageList messages={messages} loading={loadingHistory} />
+                            {showImportedInConversation && imported ? (
+                                <ImportedLeadPanel details={imported} showNotYetContacted />
+                            ) : (
+                                <ConversationMessageList messages={messages} loading={loadingHistory} />
+                            )}
                         </ScrollArea>
 
                         <div className="flex w-full shrink-0 flex-col border-t sm:w-[420px] sm:border-l sm:border-t-0">
@@ -130,6 +141,7 @@ export const LeadConversationDialog = ({
                                 )}
                             </div>
                         )}
+                        {imported && <ImportedLeadPanel details={imported} />}
                         {card || cardLoading ? (
                             <LeadCardPanel
                                 card={card}
@@ -140,10 +152,10 @@ export const LeadConversationDialog = ({
                                 layout="wide"
                             />
                         ) : (
-                            // Sin ficha del asistente (un negocio sin preguntas filtro), «Qué hacer» igual se muestra.
+                            // Sin ficha del asistente (un negocio sin preguntas filtro, o un lead importado), «Qué hacer» igual se muestra.
                             <div className="space-y-3 px-4 py-4 sm:px-6">
                                 {suggestion && <LeadSuggestion text={suggestion} />}
-                                <p className="text-sm text-muted-foreground">Este lead no tiene ficha del asistente.</p>
+                                {!imported && <p className="text-sm text-muted-foreground">Este lead no tiene ficha del asistente.</p>}
                             </div>
                         )}
                     </ScrollArea>
