@@ -66,6 +66,12 @@ export function LeadImportBulkPanel({ callingCode, onSuccess, onClose }: LeadImp
     const problems = bulk.results.filter((row) => row.status === "failed" || row.status === "skipped");
     const validCount = bulk.validRows.length;
 
+    // Cada carga se reparte con el equipo de ese momento: se vuelve a leer al leer el archivo y al terminar de importar.
+    const { refresh } = distribution;
+    useEffect(() => {
+        if (bulk.step === "preview" || bulk.step === "done") void refresh();
+    }, [bulk.step, refresh]);
+
     // El plan se calcula una vez por cada cambio de lo que lo decide, para que lo que se ve sea lo que se importa.
     const modeKey = JSON.stringify(distribution.mode);
     const candidatesKey = distribution.candidates.map((candidate) => `${candidate.userId}:${candidate.openLeads}:${candidate.weight}`).join("|");
@@ -269,7 +275,9 @@ export function LeadImportBulkPanel({ callingCode, onSuccess, onClose }: LeadImp
                             <CheckCircle2 className="h-4 w-4 text-emerald-700" />
                             <AlertTitle className="text-emerald-900">Listo para importar {validCount} leads</AlertTitle>
                             <AlertDescription className="text-emerald-900" data-testid="import-distribution-plan">
-                                {planText ? `Se repartirán así: ${planText}.` : "Elige a quién van los leads (paso 1)."}{" "}
+                                {planText
+                                    ? `Se repartirán así: ${planText}.`
+                                    : distribution.loading ? "Leyendo el equipo para repartir…" : "Elige a quién van los leads (paso 1)."}{" "}
                                 {bulk.invalidRows.length > 0 && `Las ${bulk.invalidRows.length} filas con error no se cargarán. `}
                                 Los que ya existían se reconocen por teléfono o correo y no se duplican; si ya tienen asesor, se quedan con el suyo.
                             </AlertDescription>

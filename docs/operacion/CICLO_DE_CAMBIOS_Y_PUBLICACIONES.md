@@ -10,6 +10,7 @@
 | 1.5 | 2026-12-27 | §3 bis: «Verificación» medida en el PR #157 (2 min 43 s con la caché vacía) |
 | 1.6 | 2026-12-27 | Publicar es un comando por entorno (`scripts/publicar.mjs`): calcula lo que falta y publica solo eso (§2 y §3 bis). «Verificación» medida con la caché guardada: 1 min 38 s a 2 min 11 s |
 | 1.7 | 2026-12-28 | §3 bis: publicar en pruebas medido (36 s sin app, 2 min 43 s con la app) y la auditoría de producción de 11 a 28 s. §4: hallazgos de Codex en los PR #163 y #164 |
+| 1.9 | 2026-12-29 | §4: un push nuevo no dispara otra revisión de Codex; en un cambio de núcleo se pide con «@codex review» |
 | 1.8 | 2026-12-29 | §3 ter: verificar según lo que toca el cambio (núcleo, pantalla, documentación) con `npm run test:afectadas` en local; nunca `npm run check` completo en local; la rama sale siempre de `staging` (el PR #185 repitió toda la «Verificación» por salir de `main`); no se espera a Codex en pantalla, documentación ni en el PR `staging` → `main` (§4). §8: por qué `test:afectadas` no repite el error de elegir por imports |
 
 Cómo viaja un cambio desde una rama hasta producción, qué lo revisa en el camino y qué avisos llegan. El detalle de
@@ -204,6 +205,9 @@ formato es lo que en los correos parecía una marca de agua.
 - En un cambio de núcleo sus comentarios se leen antes de unir y se responden en el mismo hilo. En uno de pantalla o
   documentación, y en el PR `staging` → `main`, no se le espera (decisión del dueño, 2026-12-29, §3 ter): sus
   comentarios se leen y responden cuando llegan, y lo real se corrige en otro PR. «@codex review» pide otra revisión.
+- **Un push nuevo al mismo PR no dispara otra revisión de Codex** (2026-12-29, PR #187: una hora esperando la
+  revisión del arreglo, que nunca empezó). En un cambio de núcleo, después de corregir lo que señaló se pide con un
+  comentario «@codex review»; llega en unos minutos.
 - Los correos que manda: §6.
 
 ## 5. Cloudflare Workers Builds

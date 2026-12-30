@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useCallback, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/useAuth";
 import { useCatalogProducts } from "@/hooks/useLeadAdCampaigns";
 import { useOrganizationMembers } from "@/hooks/useOrganizationMembers";
@@ -18,8 +18,12 @@ export type ImportDistributionKind = ImportDistributionMode["kind"];
  * asesor, repartidos parejo entre el equipo o entre quienes tienen un producto. Los candidatos los da el servidor
  * (`lead-availability-api` → `import_pool`); la regla de reparto es `src/domain/assignment/importDistribution.ts`.
  */
+/** La consulta de candidatos de un negocio (todas las variantes de producto comparten este prefijo). */
+export const importDistributionPoolKey = (organizationId: string | null | undefined) => ["import-distribution-pool", organizationId] as const;
+
 export const useImportDistribution = () => {
     const { organizationId } = useAuth();
+    const queryClient = useQueryClient();
     const { responsableOptions } = useOrganizationMembers();
     const catalogProducts = useCatalogProducts();
     const [kind, setKind] = useState<ImportDistributionKind>("team");
@@ -35,7 +39,7 @@ export const useImportDistribution = () => {
     const poolProduct = kind === "product" ? product.trim() : "";
     const poolEnabled = Boolean(organizationId) && (kind === "team" || poolProduct !== "");
     const pool = useQuery({
-        queryKey: ["import-distribution-pool", organizationId, poolProduct || null],
+        queryKey: [...importDistributionPoolKey(organizationId), poolProduct || null],
         queryFn: () => fetchImportDistributionPool(poolProduct || null),
         enabled: poolEnabled,
         staleTime: 30_000,
@@ -56,7 +60,14 @@ export const useImportDistribution = () => {
         return map;
     }, [responsableOptions, candidates]);
 
-    const loading = poolEnabled && pool.isLoading;
+    // Los leads abiertos cambian con cada carga y alguien puede quedar «No disponible»: se vuelve a leer el equipo
+    // al preparar cada carga y al terminarla, nunca se reparte con los números de la anterior (Codex, PR #187).
+    const refresh = useCallback(
+        () => queryClient.invalidateQueries({ queryKey: importDistributionPoolKey(organizationId) }),
+        [queryClient, organizationId],
+    );
+
+    const loading = poolEnabled && (pool.isLoading || pool.isFetching);
     const problem = loading
         ? null
         : pool.isError && kind !== "advisor"
@@ -77,6 +88,7 @@ export const useImportDistribution = () => {
         loading,
         problem,
         ready: !loading && problem === null,
+        refresh,
         responsableOptions,
         catalogProducts,
     };

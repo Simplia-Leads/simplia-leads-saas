@@ -65,10 +65,10 @@ const makePorts = ({ candidates = [synthetic()], snapshot = listado, active = tr
         inspectReal: async () => snapshot,
         realProduct: () => realProduct,
         isActiveMember: async () => active,
-        moveReal: async (plan, owner) => {
+        moveReal: async (plan, owner, productHint) => {
             if (failOn === "move") throw new Error("Chatwoot 502");
             log.order.push("move");
-            log.moved.push({ plan, owner });
+            log.moved.push({ plan, owner, productHint });
         },
         retireSynthetic: async (id) => {
             if (failOn === "retire") throw new Error("PostgREST 504");
@@ -162,6 +162,24 @@ await test("si la conversación real ya tiene producto, el de la importación no
     assert.equal("producto" in log.moved[0].plan.attributes, false);
     assert.deepEqual(merge.carriedAttributes({ summary: null, lastInteraction: null, cedula: null, product: "Hogar" }), { producto: "Hogar" });
     assert.deepEqual(merge.carriedAttributes({ summary: null, lastInteraction: null, cedula: null, product: "Hogar" }, "Hogar"), {});
+});
+
+await test("sin el asesor de la importación, el reparto automático recibe el producto importado (Codex, PR #187)", async () => {
+    const { ports, log } = makePorts({ candidates: [synthetic({ product: "Seguro Vehicular" })], active: false });
+    await merge.mergeImportedLead(ports, { phones: ["+593990000001"], emails: [] });
+    const { plan, owner, productHint } = log.moved[0];
+    assert.deepEqual(plan.assignment, { kind: "assign_auto" });
+    assert.equal(owner, null);
+    assert.equal(productHint, "Seguro Vehicular", "elige entre quienes tienen el producto, no entre los generalistas");
+});
+
+await test("el producto que va al reparto es el de la conversación real si ya tiene uno; sin ninguno, nulo", async () => {
+    const withReal = makePorts({ candidates: [synthetic({ product: "Seguro Vehicular" })], realProduct: "Plan de Salud", active: false });
+    await merge.mergeImportedLead(withReal.ports, { phones: ["+593990000001"], emails: [] });
+    assert.equal(withReal.log.moved[0].productHint, "Plan de Salud");
+    const none = makePorts({ candidates: [synthetic({ product: null })] });
+    await merge.mergeImportedLead(none.ports, { phones: ["+593990000001"], emails: [] });
+    assert.equal(none.log.moved[0].productHint, null);
 });
 
 await test("lo que el Excel no trajo no se escribe vacío", async () => {

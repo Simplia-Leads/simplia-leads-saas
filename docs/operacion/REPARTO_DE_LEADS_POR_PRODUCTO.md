@@ -159,7 +159,7 @@ producto» usan esta escalera, con dos diferencias decididas:
 El plan lo arma el navegador con los candidatos del servidor y se muestra antes de importar («Operador 1: 17 ·
 Operador 2: 16»); cada fila viaja con su asesor y el servidor la valida como siempre. Los leads nuevos de una carga
 «por producto» quedan con ese producto (`producto` y `lead_assignments.product_value`), así el reparto los trata como
-de ese producto si vuelven por el asistente; y si la persona escribe después por su canal, la unión con su conversación real conserva el producto (si la real no trae uno, migración `20261229191000`). Un lead que ya tenía asesor no se mueve. Pruebas:
+de ese producto si vuelven por el asistente; y si la persona escribe después por su canal, la unión con su conversación real conserva el producto (si la real no trae uno, migración `20261229191000`) y, si su asesor ya no está activo, la reparte esta misma escalera con ese producto. Cada carga lee el equipo otra vez: los leads abiertos que cuenta son los de ese momento. Un lead que ya tenía asesor no se mueve. Pruebas:
 `tests/domain/importDistribution.test.mjs` y `tests/features/leadImportDistributionPoolSql.test.mjs` (la función en
 PGlite, con los mismos candidatos que la escalera).
 
