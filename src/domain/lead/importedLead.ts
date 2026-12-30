@@ -1,5 +1,6 @@
 import { asRecord, isRecord } from "../common/types";
 import { resolveLeadAttributes } from "./leadAttributes";
+import { IMPORT_ORIGIN_ATTRIBUTE } from "./leadBulkRules";
 
 /** `source_system` de un lead que nació en «Importar leads» (`_shared/lead-bulk-executor.ts`). */
 export const LEAD_IMPORT_SOURCE = "lead_import";
@@ -64,15 +65,17 @@ const markedImported = (lead: ImportedLeadInput, attrs: Record<string, unknown>)
 
 /**
  * Los datos de importación de un lead, o `null` si no vino de «Importar leads». Un lead sintético se reconoce por su
- * marca (`source_system = lead_import`); uno real que ya escribió, por el resumen que le dejó la unión. Un id negativo
- * solo no basta: la venta manual también crea leads sin conversación.
+ * marca (`source_system = lead_import`); uno real que ya escribió, por la marca que le deja la unión
+ * (`origen_importacion`, desde el 2026-12-30) o, en las uniones de antes, por su resumen. Un id negativo solo no basta:
+ * la venta manual también crea leads sin conversación.
  */
 export const importedLeadDetails = (lead: ImportedLeadInput | null | undefined): ImportedLeadDetails | null => {
     if (!lead) return null;
     const attrs = resolveLeadAttributes(lead);
     const synthetic = markedImported(lead, attrs);
+    const merged = text(attrs[IMPORT_ORIGIN_ATTRIBUTE]) === LEAD_IMPORT_SOURCE;
     const summary = text(attrs.resumen_historial);
-    if (!synthetic && !summary) return null;
+    if (!synthetic && !merged && !summary) return null;
     return {
         notYetContacted: synthetic,
         name: text(attrs.nombre_completo),

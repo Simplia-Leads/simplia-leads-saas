@@ -31,7 +31,7 @@ import type { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { Database } from "./database.types.ts";
 import type { ChatwootConversationAccess } from "./bot-labels.ts";
 import { decideImportMove, phoneTail, resolveImportCallingCode } from "./lead-bulk-executor.ts";
-import { matchExistingLead, type ExistingLeadCandidate } from "./lead-bulk-rules.ts";
+import { IMPORT_ORIGIN_ATTRIBUTE, matchExistingLead, SOURCE_SYSTEM_IMPORT, type ExistingLeadCandidate } from "./lead-bulk-rules.ts";
 import {
     executeLeadPlan,
     isActiveMember,
@@ -81,13 +81,14 @@ export interface SyntheticImport extends ExistingLeadCandidate {
 
 /**
  * Lo que la sintética trajo del Excel y la conversación real no tiene. Nada de esto es del cliente en Chatwoot. El
- * producto de una carga «por producto» pasa solo si la real no tiene uno (Codex, PR #187): el del asistente manda.
+ * producto de una carga «por producto» pasa solo si la real no tiene uno (Codex, PR #187): el del asistente manda. La
+ * marca de origen va siempre: sin ella, una importación sin resumen dejaba de reconocerse al unirse (Codex, PR #188).
  */
 export const carriedAttributes = (
     synthetic: Pick<SyntheticImport, "summary" | "lastInteraction" | "cedula"> & { product?: string | null },
     realProduct: string | null = null,
 ): Record<string, string> => {
-    const attributes: Record<string, string> = {};
+    const attributes: Record<string, string> = { [IMPORT_ORIGIN_ATTRIBUTE]: SOURCE_SYSTEM_IMPORT };
     if (synthetic.summary) attributes.resumen_historial = synthetic.summary;
     if (synthetic.lastInteraction) attributes.ultima_interaccion = synthetic.lastInteraction;
     if (synthetic.cedula) attributes.cedula = synthetic.cedula;

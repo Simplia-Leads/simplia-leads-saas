@@ -142,6 +142,7 @@ await test("la conversación real recibe al asesor, la etiqueta y lo del Excel; 
     assert.equal(plan.label, "gestion_humana");
     assert.deepEqual(plan.assignment, { kind: "assign", userId: ADVISOR, assignedBy: "admin" });
     assert.deepEqual(plan.attributes, {
+        origen_importacion: "lead_import",
         resumen_historial: "Pidió cotización en una feria.",
         ultima_interaccion: "2026-12-01",
         cedula: "0000000001",
@@ -160,8 +161,8 @@ await test("si la conversación real ya tiene producto, el de la importación no
     const { ports, log } = makePorts({ candidates: [synthetic({ product: "Seguro Vehicular" })], realProduct: "Plan de Salud" });
     await merge.mergeImportedLead(ports, { phones: ["+593990000001"], emails: [] });
     assert.equal("producto" in log.moved[0].plan.attributes, false);
-    assert.deepEqual(merge.carriedAttributes({ summary: null, lastInteraction: null, cedula: null, product: "Hogar" }), { producto: "Hogar" });
-    assert.deepEqual(merge.carriedAttributes({ summary: null, lastInteraction: null, cedula: null, product: "Hogar" }, "Hogar"), {});
+    assert.deepEqual(merge.carriedAttributes({ summary: null, lastInteraction: null, cedula: null, product: "Hogar" }), { origen_importacion: "lead_import", producto: "Hogar" });
+    assert.deepEqual(merge.carriedAttributes({ summary: null, lastInteraction: null, cedula: null, product: "Hogar" }, "Hogar"), { origen_importacion: "lead_import" });
 });
 
 await test("sin el asesor de la importación, el reparto automático recibe el producto importado (Codex, PR #187)", async () => {
@@ -185,7 +186,8 @@ await test("el producto que va al reparto es el de la conversación real si ya t
 await test("lo que el Excel no trajo no se escribe vacío", async () => {
     const { ports, log } = makePorts({ candidates: [synthetic({ summary: null, cedula: null })] });
     await merge.mergeImportedLead(ports, { phones: ["+593990000001"], emails: [] });
-    assert.deepEqual(log.moved[0].plan.attributes, { ultima_interaccion: "2026-12-01" });
+    // Sin resumen la marca de origen va igual: es lo que deja reconocer la importación después (Codex, PR #188).
+    assert.deepEqual(log.moved[0].plan.attributes, { origen_importacion: "lead_import", ultima_interaccion: "2026-12-01" });
 });
 
 await test("una conversación real que ya tiene dueño no se le quita, y la sintética se retira igual", async () => {
