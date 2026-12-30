@@ -1033,7 +1033,7 @@ const ConversationsLayer = () => {
                 loadingHistory={loadingHistory}
                 card={leadCard.card}
                 cardLoading={leadCard.loading}
-                channelName={viewingConv ? getChannelName(viewingConv) : null}
+                channelName={viewingConv ? getChannelName(viewingConv) : null} lead={viewingLead}
                 suggestion={surface === 'atender' && viewingAttendEntry ? describeLeadToAttend(viewingAttendEntry) : null}
                 previousLead={previousLead}
                 canOpenPreviousLead={Boolean(previousLead) && (

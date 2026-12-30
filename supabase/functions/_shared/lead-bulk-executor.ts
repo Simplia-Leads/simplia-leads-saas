@@ -213,6 +213,7 @@ export const coerceImportLeadRow = (raw: unknown): Partial<ImportLeadRowInput> =
         summary: text(row.summary),
         responsibleUserId: text(row.responsibleUserId),
         lastInteraction: text(row.lastInteraction),
+        product: text(row.product),
     };
 };
 
@@ -536,6 +537,8 @@ export const createBulkPorts = (input: CreateBulkPortsInput): BulkPorts => {
                 canal: lead.channelLabel,
                 source_system: SOURCE_SYSTEM_IMPORT,
                 external_lead_id: externalLeadId,
+                // Carga «por producto» (2026-12-29): el lead nuevo queda con el producto con el que se repartió.
+                ...(lead.product ? { producto: lead.product } : {}),
             };
             const conversationAttrs = {
                 ...contactAttrs,
@@ -631,6 +634,14 @@ export const createBulkPorts = (input: CreateBulkPortsInput): BulkPorts => {
                 p_assigned_by: "admin",
             });
             if (assignError) throw new Error(assignError.message);
+            if (lead.product) {
+                // El producto de la asignación es el que lee la ficha («Producto relacionado») y el reparto.
+                const { error: productError } = await db.from("lead_assignments")
+                    .update({ product_value: lead.product })
+                    .eq("organization_id", organizationId)
+                    .eq("conversation_id", String(conversationId));
+                if (productError) throw new Error(productError.message);
+            }
             // Came in an Excel import: origin «Cola de seguimiento humano» (advisor reminder).
             await markAssignmentOrigin(db, organizationId, String(conversationId), "followup_queue", { assignedUserId: lead.responsibleUserId });
         },

@@ -26,6 +26,7 @@
     "test:conversation": "node scripts/run-tests.mjs --carpeta=tests/conversation",
     "test:unit": "node scripts/run-tests.mjs",
     "test:tiempos": "node scripts/run-tests.mjs --guardar-tiempos",
+    "test:afectadas": "node scripts/test-afectadas.mjs",
     "check": "npm run check:sin-build && npm run build",
     "check:sin-build": "npm run typecheck && npm run typecheck:functions && npm run typecheck:functions:full && npm run test:unit",
     "typecheck:functions:all": "deno check supabase/functions/**/index.ts",

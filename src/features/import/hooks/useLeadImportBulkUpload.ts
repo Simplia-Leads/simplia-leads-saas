@@ -5,6 +5,7 @@ import { ensureActingForMember } from "@/hooks/useActingForMember";
 import { useOrganizationMembers } from "@/hooks/useOrganizationMembers";
 import { DIRECT_BULK_CHUNK_SIZE, chunkBulkRows } from "@/domain/lead/leadBulkSubmit";
 import type { BulkRowOutcome } from "@/domain/lead/leadBulkRules";
+import { describeImportDistribution, summarizeImportDistribution } from "@/domain/assignment/importDistribution";
 import { leadImportRepository } from "../infrastructure/LeadImportRepository";
 import { LeadImportFileError, readLeadImportFile } from "../model/leadImportParser";
 import { toLeadImportSubmitRow } from "../model/leadImportValidation";
@@ -75,7 +76,11 @@ export const useLeadImportBulkUpload = (callingCode: string, onSuccess?: () => v
         }
     };
 
-    const handleProcess = async () => {
+    /**
+     * Importa con el reparto que la persona vio y confirmó (2026-12-29): `assignees[i]` es el asesor de la fila válida i.
+     * Por producto, cada fila lleva además el producto. El servidor valida cada asesor como siempre.
+     */
+    const handleProcess = async (plan: { assignees: readonly string[]; product?: string; names: ReadonlyMap<string, string> }) => {
         // Simplia mirando el negocio importa a nombre de un miembro; el servidor también lo exige (fase 2, 2026-12-01).
         try {
             ensureActingForMember(isAdminViewingAs);
@@ -86,6 +91,10 @@ export const useLeadImportBulkUpload = (callingCode: string, onSuccess?: () => v
             toast.error("No hay filas válidas para importar.");
             return;
         }
+        if (plan.assignees.length !== validRows.length || plan.assignees.some((userId) => !userId)) {
+            toast.error("El reparto no está listo: vuelve a elegir a quién van los leads.");
+            return;
+        }
 
         setStep("processing");
         setProcessedCount(0);
@@ -94,9 +103,10 @@ export const useLeadImportBulkUpload = (callingCode: string, onSuccess?: () => v
 
         let offset = 0;
         for (const batch of chunkBulkRows(validRows, DIRECT_BULK_CHUNK_SIZE)) {
+            const start = offset;
             try {
                 const response = await leadImportRepository.submit(
-                    batch.map((row) => toLeadImportSubmitRow(row.values, bulkMembers)),
+                    batch.map((row, index) => toLeadImportSubmitRow({ ...row.values, asesor: plan.assignees[start + index] }, bulkMembers, plan.product)),
                     { defaultCallingCode: callingCode || undefined },
                 );
                 if (response.mode === "direct") {
@@ -122,9 +132,11 @@ export const useLeadImportBulkUpload = (callingCode: string, onSuccess?: () => v
 
         setStep("done");
         const failed = finalResults.filter((row) => row.status === "failed").length;
-        const done = finalResults.filter((row) => ["created", "updated", "moved"].includes(row.status)).length;
+        const received = finalResults.flatMap((row, index) => (["created", "updated", "moved"].includes(row.status) ? [plan.assignees[index]] : []));
+        const done = received.length;
         if (failed === 0) {
-            toast.success(`${done} leads importados a Leads por atender.`);
+            const shares = describeImportDistribution(summarizeImportDistribution(received, plan.names));
+            toast.success(`${done} leads importados a Leads por atender${shares ? `: ${shares}` : ""}.`);
         } else {
             toast.error(`${done} listos, ${failed} con error. Revisa el detalle para corregir y volver a subir.`);
         }

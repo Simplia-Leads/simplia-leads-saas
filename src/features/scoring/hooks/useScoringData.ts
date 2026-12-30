@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useDashboardContext } from "@/context/useDashboardContext";
+import { useLeadAdCampaigns } from "@/hooks/useLeadAdCampaigns";
 import type { ResolvedConversation } from "@/context/dashboardDataTypes";
 import { getLeadChannelName, normalize, getLeadPhone, getRawLeadPhone, getLeadName, getMessagePreview, formatDateTime, getMessageTimestamp } from "@/lib/leadDisplay";
 import { bucketFromScore, parseNumericScore, formatScoreValue, SCORE_BUCKET_COPY, SCORE_BUCKET_ORDER, type ScoreBucket } from "@/lib/leadScoreClassification";
@@ -14,7 +15,10 @@ export interface PreparedLead {
     bucket: ScoreBucket;
     bucketLabel: string;
     channel: string;
+    /** La del anuncio (`lead_ad_attributions`), como en el Listado; «Sin campaña» si no vino de uno. */
     campaign: string;
+    /** El producto del lead (`producto`), como en el Listado; vacío si no tiene. */
+    product: string;
     owner: string;
     attributeKey: string;
     attributeLabel: string;
@@ -31,6 +35,8 @@ export const useScoringData = (config: {
     actualLabels: string[];
 }) => {
     const { conversations, inboxes, globalFilters } = useDashboardContext();
+    // Campaña = el anuncio por el que llegó, igual que en Conversaciones (2026-12-29).
+    const { campaignOf } = useLeadAdCampaigns(conversations);
 
     const [campaignFilter, setCampaignFilter] = useState("all");
     const [labelFilters, setLabelFilters] = useState<string[]>([]);
@@ -61,17 +67,19 @@ export const useScoringData = (config: {
             const inbox = lead.inbox_id ? inboxMap.get(Number(lead.inbox_id)) : null;
             const score = config.activeScoreAttributeKey ? parseNumericScore(lead.resolvedAttrs[config.activeScoreAttributeKey]) : null;
             const bucket = bucketFromScore(score, config.activeScoreThresholds);
+            const product = lead.resolvedAttrs.producto;
             return {
                 lead, score, bucket,
                 bucketLabel: BUCKET_COPY[bucket].label,
                 channel: getLeadChannelName(lead, inbox),
-                campaign: resolveLeadCampaign(lead),
+                campaign: resolveLeadCampaign(campaignOf(lead.id)),
+                product: typeof product === "string" || typeof product === "number" ? String(product).trim() : "",
                 owner: String(lead.resolvedAttrs.responsable || lead.meta?.assignee?.name || "").trim() || "Sin responsable",
                 attributeKey: config.activeScoreAttributeKey,
                 attributeLabel: selectedAttributeLabel,
             };
         });
-    }, [dateFilteredLeads, inboxMap, config.activeScoreAttributeKey, config.activeScoreThresholds, config.selectedScoreAttribute]);
+    }, [dateFilteredLeads, inboxMap, campaignOf, config.activeScoreAttributeKey, config.activeScoreThresholds, config.selectedScoreAttribute]);
 
     const scorablePreparedLeads = useMemo(() => preparedLeads.filter((i): i is PreparedLead & { score: number } => i.score !== null), [preparedLeads]);
     const scoreVisibleLabels = useMemo(() => unique(scorablePreparedLeads.flatMap(i => extractLeadLabels(i.lead))), [scorablePreparedLeads]);
@@ -172,7 +180,7 @@ export const useScoringData = (config: {
         return detailRows.filter(item => {
             const labels = extractLeadLabels(item.lead);
             const phone = getLeadPhone(item.lead, item.channel);
-            const haystack = [item.lead.id, getLeadName(item.lead), phone, getRawLeadPhone(item.lead), item.channel, item.campaign, item.owner, item.bucketLabel, item.score, formatScoreValue(item.score), getMessagePreview(item.lead), formatDateTime(item.lead.created_at || item.lead.timestamp), formatDateTime(item.lead.timestamp || item.lead.created_at), ...labels, ...labels.map(formatBusinessLabel)].map(normalize).join(" ");
+            const haystack = [item.lead.id, getLeadName(item.lead), phone, getRawLeadPhone(item.lead), item.channel, item.campaign, item.product, item.owner, item.bucketLabel, item.score, formatScoreValue(item.score), getMessagePreview(item.lead), formatDateTime(item.lead.created_at || item.lead.timestamp), formatDateTime(item.lead.timestamp || item.lead.created_at), ...labels, ...labels.map(formatBusinessLabel)].map(normalize).join(" ");
             return haystack.includes(query);
         });
     }, [detailRows, detailSearch]);

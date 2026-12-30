@@ -42,6 +42,25 @@ Calidad (ni Conversaciones ni Seguimiento), ya no le escribe a un lead en ningun
 `CONVERSATION_TEMPLATE_ROLES` (`campaigns-api`) dejó de incluirlo. Guarda:
 `tests/features/scoringHistoryReadOnly.test.mjs`.
 
+**La tabla de Calidad es la del Listado, más Nivel y Puntaje (decisión del dueño, 2026-12-29).** Columnas, en este
+orden: Nombre del lead (con «ID · teléfono» debajo), Canal (logo), Campaña, Producto, Estado, Nivel, Puntaje,
+Historial de mensajes, URL, Fecha de ingreso y Última interacción (`ScoringLeadsTable.tsx`, `SCORING_TABLE_COLUMNS`).
+Usa las mismas celdas del Listado (`src/shared/ui/lead-table/LeadTableCells.tsx`) y la misma pastilla de etiqueta, y
+no tiene ningún botón que cambie algo: solo «Ver historial de conversación», que abre la ventana de solo lectura.
+«Número» dejó de ser columna (el teléfono va bajo el nombre). **La campaña es la del anuncio**, como en el Listado
+(`useLeadAdCampaigns`, `lead_ad_attributions`), y la usan también el filtro y el gráfico por campaña de Calidad, para
+que los tres digan lo mismo; un lead sin anuncio dice «Sin campaña». Antes Calidad leía `campana`/`utm_campaign`, que
+no coincidía con el Listado. Guarda: `tests/features/scoringLeadsTable.test.mjs`.
+
+**Un lead importado se lee en las tres ventanas (2026-12-29).** Un lead de «Importar leads» que todavía no escribe
+por su canal no tiene mensajes ni ficha del asistente, así que la ventana salía vacía aunque se hubiera cargado su
+resumen. Ahora Conversaciones, Seguimiento y Calidad muestran `ImportedLeadPanel`
+(`src/shared/ui/lead-card/ImportedLeadPanel.tsx`, solo presentación): «Este lead se importó el {fecha} y todavía no
+escribe por su canal. Esto es lo que se cargó», con nombre, celular, correo, cédula, canal, asesor, producto, última
+interacción, el resumen completo y «Copiar datos». Sin mensajes va en lugar de la conversación; con mensajes (la
+importación ya se unió con su conversación real), junto a la ficha. Detalle: `docs/operacion/BANDEJAS_Y_APROBACIONES.md`
+§5 «Importar leads y Venta manual». Guarda: `tests/features/importedLeadPanel.test.mjs`.
+
 **Botón más visible (2026-11-26):** la celda de la tabla ya era clicable entera, pero el único
 indicio era un texto gris de 10px ("Ver historial"). Ahora es una píldora con icono y el texto
 completo "Ver historial de conversación", para que se note que ahí hay una acción.

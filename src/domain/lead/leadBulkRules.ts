@@ -212,6 +212,11 @@ export interface ImportLeadRowInput {
     responsibleUserId: string;
     /** AAAA-MM-DD: la última vez que el lead escribió. La fecha de ingreso la pone el sistema. */
     lastInteraction: string;
+    /**
+     * Carga masiva «por producto» (2026-12-29): el producto con el que se repartió. El lead NUEVO queda con él
+     * (`producto` y la asignación); a uno que ya existía no se le cambia el suyo.
+     */
+    product?: string;
 }
 
 export const IMPORT_SUMMARY_MAX = 1500;
@@ -231,6 +236,7 @@ export interface NormalizedImportLead {
     summary: string;
     responsibleUserId: string;
     lastInteraction: string;
+    product: string;
 }
 
 export type ImportLeadValidation =
@@ -282,6 +288,7 @@ export const validateImportLeadInput = (row: Partial<ImportLeadRowInput>, contex
             summary: text(row.summary),
             responsibleUserId: responsible,
             lastInteraction: text(row.lastInteraction),
+            product: text(row.product).slice(0, 200),
         },
     };
 };

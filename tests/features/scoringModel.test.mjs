@@ -64,9 +64,11 @@ test("extractLeadLabels merges resolved and raw labels", () => {
     }), ["caliente", "nuevo", "seguimiento"]);
 });
 
-test("resolveLeadCampaign uses known campaign attrs and falls back clearly", () => {
-    assert.equal(resolveLeadCampaign({ resolvedAttrs: { campana: "Meta Mayo" } }), "Meta Mayo");
-    assert.equal(resolveLeadCampaign({ resolvedAttrs: {} }), "Sin campaña");
+test("resolveLeadCampaign: la campaña de Calidad es la del anuncio, como en el Listado (2026-12-29)", () => {
+    assert.equal(resolveLeadCampaign(" Meta Mayo "), "Meta Mayo");
+    assert.equal(resolveLeadCampaign(""), "Sin campaña");
+    assert.equal(resolveLeadCampaign(null), "Sin campaña");
+    assert.equal(resolveLeadCampaign(undefined), "Sin campaña");
 });
 
 test("scoreAverage and percent handle empty totals", () => {
