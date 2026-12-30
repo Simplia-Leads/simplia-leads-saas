@@ -71,6 +71,20 @@ test("la conversación real que ya escribió conserva el resumen que trajo la im
     assert.equal(details.idNumber, "0911111111");
 });
 
+test("una conversación real unida SIN resumen se reconoce por la marca que deja la unión (Codex, PR #188)", () => {
+    const merged = {
+        id: 4513,
+        source: "supabase",
+        conversation_custom_attributes: { origen_importacion: "lead_import", ultima_interaccion: "2026-11-30", cedula: "0922222222" },
+    };
+    const details = importedLeadDetails(merged);
+    assert.equal(details?.notYetContacted, false, "ya escribió: el panel va junto a la ficha");
+    assert.equal(details.summary, "");
+    assert.equal(details.idNumber, "0922222222");
+    // Otra marca de origen no cuenta.
+    assert.equal(importedLeadDetails({ id: 4514, conversation_custom_attributes: { origen_importacion: "otro" } }), null);
+});
+
 test("un lead normal, o una venta manual (id negativo sin marca), no es una importación", () => {
     assert.equal(importedLeadDetails({ id: 77, conversation_custom_attributes: { nombre_completo: "Juan", celular: "+593..." } }), null);
     assert.equal(importedLeadDetails({ id: -9, conversation_custom_attributes: { source_system: "manual_sale", monto_operacion: "100" } }), null);

@@ -293,7 +293,13 @@ export const validateImportLeadInput = (row: Partial<ImportLeadRowInput>, contex
     };
 };
 
-const SOURCE_SYSTEM_IMPORT = "lead_import";
+export const SOURCE_SYSTEM_IMPORT = "lead_import";
+
+/**
+ * La marca que deja la unión de una importación con su conversación real (`_shared/lead-import-merge.ts`), con el valor
+ * `SOURCE_SYSTEM_IMPORT`: así la app la reconoce como importada aunque el Excel no trajera resumen (Codex, PR #188).
+ */
+export const IMPORT_ORIGIN_ATTRIBUTE = "origen_importacion";
 
 /** La identidad de un lead importado: el teléfono normalizado y, sin teléfono, el correo. */
 export const importLeadIdentity = (lead: Pick<NormalizedImportLead, "phoneE164" | "email">) => {
