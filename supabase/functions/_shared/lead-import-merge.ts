@@ -75,14 +75,23 @@ export interface SyntheticImport extends ExistingLeadCandidate {
     summary: string | null;
     lastInteraction: string | null;
     cedula: string | null;
+    /** El producto de una carga «por producto» (atributo o `product_value` de su asignación); nulo si no tiene. */
+    product: string | null;
 }
 
-/** Lo que la sintética trajo del Excel y la conversación real no tiene. Nada de esto es del cliente en Chatwoot. */
-export const carriedAttributes = (synthetic: Pick<SyntheticImport, "summary" | "lastInteraction" | "cedula">): Record<string, string> => {
+/**
+ * Lo que la sintética trajo del Excel y la conversación real no tiene. Nada de esto es del cliente en Chatwoot. El
+ * producto de una carga «por producto» pasa solo si la real no tiene uno (Codex, PR #187): el del asistente manda.
+ */
+export const carriedAttributes = (
+    synthetic: Pick<SyntheticImport, "summary" | "lastInteraction" | "cedula"> & { product?: string | null },
+    realProduct: string | null = null,
+): Record<string, string> => {
     const attributes: Record<string, string> = {};
     if (synthetic.summary) attributes.resumen_historial = synthetic.summary;
     if (synthetic.lastInteraction) attributes.ultima_interaccion = synthetic.lastInteraction;
     if (synthetic.cedula) attributes.cedula = synthetic.cedula;
+    if (synthetic.product && !realProduct) attributes.producto = synthetic.product;
     return attributes;
 };
 
@@ -115,6 +124,8 @@ export interface MergePorts {
     findSynthetic(phoneTails: string[], emails: string[]): Promise<SyntheticImport[]>;
     /** Dónde está hoy la conversación real. `null` = Chatwoot no la devuelve ahora. */
     inspectReal(): Promise<LeadWorkflowSnapshot | null>;
+    /** El producto que la conversación real ya tiene (atributo `producto` del contacto); se pide después de `inspectReal`. */
+    realProduct(): string | null;
     isActiveMember(userId: string): Promise<boolean>;
     /** Aplica el plan sobre la conversación real (Chatwoot y base). */
     moveReal(plan: LeadEffectPlan, ownerUserId: string | null): Promise<void>;
@@ -180,7 +191,7 @@ export const mergeImportedLead = async (ports: MergePorts, identity: RealLeadIde
             ownerUserId: synthetic.ownerUserId,
             ownerIsActive,
             fromHistory: decision.fromHistory,
-            carried: carriedAttributes(synthetic),
+            carried: carriedAttributes(synthetic, ports.realProduct()),
         });
         await ports.moveReal(plan, ownerIsActive ? synthetic.ownerUserId : null);
         result = "moved";
@@ -224,6 +235,7 @@ export const createMergePorts = (context: MergeContext): MergePorts => {
                 summary: row.summary ? text(row.summary) : null,
                 lastInteraction: row.last_interaction ? text(row.last_interaction) : null,
                 cedula: row.cedula ? text(row.cedula) : null,
+                product: row.product ? text(row.product) : null,
             }));
         },
 
@@ -236,6 +248,8 @@ export const createMergePorts = (context: MergeContext): MergePorts => {
 
         isActiveMember: (userId) => isActiveMember(supabase, organizationId, userId),
 
+        realProduct: () => text(state?.live.contactAttributes.producto) || null,
+
         async moveReal(plan, ownerUserId) {
             if (!access || !state) throw new Error("La conversación real no se leyó antes de moverla.");
             await executeLeadPlan({
@@ -245,6 +259,18 @@ export const createMergePorts = (context: MergeContext): MergePorts => {
                 // Came in an Excel import (advisor reminder, `_shared/assignment-origin.ts`).
                 assignmentOrigin: "followup_queue",
             });
+            // El producto de una carga «por producto» también en la asignación de la real, como en la sintética
+            // (`lead-bulk-executor.ts`), si nadie le puso uno. Mejor esfuerzo: el atributo ya quedó escrito.
+            const product = text(plan.attributes.producto);
+            if (product) {
+                const { error } = await db.from("lead_assignments")
+                    .update({ product_value: product })
+                    .eq("organization_id", organizationId)
+                    .eq("conversation_id", realId)
+                    .eq("status", "open")
+                    .is("product_value", null);
+                if (error) console.error("No se pudo dejar el producto en la asignación del lead unido (no bloqueante):", error.message);
+            }
         },
 
         async retireSynthetic(syntheticConversationId) {

@@ -22,6 +22,8 @@ const migrations = path.join(here, "..", "..", "supabase", "migrations");
 const read = (name) => fs.readFileSync(path.join(migrations, name), "utf8");
 const SCHEMA = read("20261216100000_lead_history_and_approvals.sql");
 const MERGE = read("20261221170000_lead_import_merge.sql");
+// La misma candidata con el producto de una carga «por producto» (Codex, PR #187).
+const MERGE_PRODUCT = read("20261229191000_lead_import_merge_product.sql");
 
 // Las piezas que las migraciones dan por existentes, tal como las arma la prueba de la fase 4 (una sola definición).
 const phase4 = fs.readFileSync(path.join(here, "leadWorkflowSql.test.mjs"), "utf8");
@@ -62,6 +64,7 @@ const fresh = async () => {
     await db.exec(EXTRA);
     await db.exec(SCHEMA);
     await db.exec(MERGE);
+    await db.exec(MERGE_PRODUCT);
     await db.exec(`
         insert into auth.users values ('${ADVISOR}');
         insert into public.organizations values ('${ORG}'), ('${OTHER_ORG}');
@@ -96,7 +99,7 @@ const realLead = (org, id, phone, email) => `
 `;
 const candidates = async (db, org, tails, emails) =>
     (await db.query(
-        "select conversation_id::text as id, owner_user_id, history_open, summary, last_interaction, cedula from public.lead_import_merge_candidates($1, $2::text[], $3::text[]) order by 1",
+        "select conversation_id::text as id, owner_user_id, history_open, summary, last_interaction, cedula, product from public.lead_import_merge_candidates($1, $2::text[], $3::text[]) order by 1",
         [org, tails, emails],
     )).rows;
 const retire = async (db, org, synthetic, real) =>
@@ -104,8 +107,36 @@ const retire = async (db, org, synthetic, real) =>
 const count = async (db, sql) => Number((await db.query(sql)).rows[0].n);
 
 await test("la migración se aplica sobre una base vacía y se puede aplicar dos veces", async () => {
+    // `fresh` ya aplicó las dos, en orden. La vigente (20261229191000) se puede repetir: borra y crea. La anterior no
+    // se repite encima de ella (cambia las columnas, 42P13), y no hace falta: las migraciones corren una vez y en orden.
     const db = await fresh();
-    await db.exec(MERGE);
+    await db.exec(MERGE_PRODUCT);
+    await db.close();
+    const onlyFirst = new PGlite();
+    await onlyFirst.exec("set check_function_bodies = off;");
+    await onlyFirst.exec(STUBS);
+    await onlyFirst.exec(EXTRA);
+    await onlyFirst.exec(SCHEMA);
+    await onlyFirst.exec(MERGE);
+    await onlyFirst.exec(MERGE);
+    await onlyFirst.exec(MERGE_PRODUCT);
+    await onlyFirst.close();
+});
+
+await test("la candidata trae el producto de la carga «por producto»: el atributo o, sin él, el de su asignación", async () => {
+    const db = await fresh();
+    await db.exec(importedLead(ORG, -1001, "+593990000001", null));
+    await db.exec(importedLead(ORG, -1002, "+593990000002", null));
+    await db.exec(importedLead(ORG, -1003, "+593990000003", null));
+    await db.exec(`
+        update cw.conversations_current_v2
+           set conversation_custom_attributes = conversation_custom_attributes || '{"producto":"Seguro Vehicular"}'::jsonb
+         where chatwoot_conversation_id = -1001;
+        update public.lead_assignments set product_value = 'Plan de Salud' where conversation_id = '-1002';
+    `);
+    await as(db, "service_role");
+    const rows = await candidates(db, ORG, ["90000001", "90000002", "90000003"], []);
+    assert.deepEqual(rows.map((row) => [row.id, row.product]), [["-1001", "Seguro Vehicular"], ["-1002", "Plan de Salud"], ["-1003", null]]);
     await db.close();
 });
 

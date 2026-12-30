@@ -30,6 +30,8 @@ const [OPERATOR_A, OPERATOR_B, SPECIALIST, ADMIN, AWAY, GONE, ADMIN_WITH_PRODUCT
 
 const STUBS = `
     create role anon nologin; create role authenticated nologin; create role service_role nologin;
+    create schema auth;
+    create function auth.role() returns text language sql as $$ select nullif(current_setting('test.role', true), '') $$;
     create type public.app_role as enum ('company_owner','company_admin','project_admin','marketing','operator','viewer');
     create table public.organization_members (
         organization_id uuid, user_id uuid, status text default 'active', role public.app_role, primary key (organization_id, user_id));
@@ -107,6 +109,15 @@ await test("por producto: solo quienes lo tienen, sin distinguir mayúsculas ni 
     assert.deepEqual(await ids("Seguro de Hogar"), [], "nadie lo tiene: la pantalla no deja importar");
     // Un producto vacío es el equipo entero.
     assert.equal((await ids("   ")).length, 4);
+    await db.close();
+});
+
+await test("y lo comprueba adentro: una sesión que no es service_role recibe 42501 (Codex, PR #187)", async () => {
+    const db = await fresh();
+    await db.exec("select set_config('test.role', 'authenticated', false);");
+    await assert.rejects(() => pool(db), (error) => error.code === "42501");
+    await db.exec("select set_config('test.role', 'service_role', false);");
+    assert.ok((await pool(db)).length > 0);
     await db.close();
 });
 
